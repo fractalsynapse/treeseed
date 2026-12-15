@@ -17,7 +17,7 @@ test('an independent npm consumer replaces a service and page and adds a contrac
     writeFile(join(project, name), typeof value === 'string' ? value : JSON.stringify(value));
   await write('package.json', { name: 'treeseed-derivative-fixture', private: true, type: 'module' });
   const dependency = version ? `@fractalsynapse/treeseed@${version}` : resolve(pack!);
-  execFileSync('npm', ['install', '--save-exact', '--ignore-scripts', '--no-audit', '--no-fund',
+  execFileSync('npm', ['install', '--save-exact', '--ignore-scripts', '--no-audit', '--no-fund', '--prefer-online',
     '--registry', 'https://registry.npmjs.org/', dependency, 'astro@7.4.14', '@astrojs/node@11.1.15'], { cwd: project });
   if (version) {
     assert.ok(integrity, 'Registry installs require the reviewed archive integrity.');

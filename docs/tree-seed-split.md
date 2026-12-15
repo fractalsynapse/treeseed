@@ -21,7 +21,7 @@ The initial public package is already available. After `release.yml` reaches Git
 
 Update the version in `packages/platform/package.json` and sync the root npm lock with `npm install --package-lock-only`. Review the package file list and both consumers' cutover evidence. After the reviewed commit is on `main`, push a new bare version tag matching the package version. Prereleases use the npm `next` tag and stable releases use `latest`. GHCR uses the exact version as its release tag. If release verification fails after either registry has accepted an artifact, rerun the failed jobs with the preserved artifacts. A retry accepts an existing npm version only when its integrity matches the tested archive.
 
-The verify job allows up to 20 minutes for npm to make a newly published version installable. If scanning or manual review takes longer, rerun the verify job when the version appears in the registry. [npm publish-time scanning](https://blog.github.com/changelog/2026-07-28-npm-publish-time-malware-scanning-and-dual-use-metadata/)
+The verify job waits up to 20 minutes for the version and integrity to appear in the package metadata used by npm install. If scanning or manual review takes longer, rerun the verify job when the version is installable. [npm publish-time scanning](https://blog.github.com/changelog/2026-07-28-npm-publish-time-malware-scanning-and-dual-use-metadata/)
 
 ## Check each consumer
 

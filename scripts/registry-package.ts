@@ -6,6 +6,7 @@ import { setTimeout } from 'node:timers/promises';
 
 const registry = 'https://registry.npmjs.org/';
 const name = '@fractalsynapse/treeseed';
+const packagePath = name.replace('/', '%2f');
 const [mode, directory] = process.argv.slice(2);
 const version = process.env.GITHUB_REF_NAME ?? '';
 if ((mode !== 'publish' && mode !== 'verify') || !directory || !version) {
@@ -23,14 +24,23 @@ const archive = resolve(directory, filename);
 const integrity = 'sha512-' + createHash('sha512').update(readFileSync(archive)).digest('base64');
 if (integrity !== metadata.integrity) throw new Error('The archive integrity differs from the pack report.');
 
+type RegistryVersion = { dist?: { integrity?: string } };
+
 async function checkRegistry() {
-  const response = await fetch(new URL(`${encodeURIComponent(name)}/${encodeURIComponent(version)}`, registry), {
-    headers: { 'cache-control': 'no-cache' },
+  // The version endpoint can update before the package metadata used by npm install.
+  const path = mode === 'verify' ? packagePath : `${packagePath}/${encodeURIComponent(version)}`;
+  const accept = mode === 'verify'
+    ? 'application/vnd.npm.install-v1+json; q=1.0, application/json; q=0.8, */*'
+    : 'application/json';
+  const response = await fetch(new URL(path, registry), {
+    headers: { accept, 'cache-control': 'no-cache' },
     signal: AbortSignal.timeout(10_000),
   });
   if (response.status === 404) return false;
   if (!response.ok) throw new Error(`npm registry returned HTTP ${response.status}.`);
-  const installed = await response.json() as { dist?: { integrity?: string } };
+  const registryDocument = await response.json() as RegistryVersion & { versions?: Record<string, RegistryVersion> };
+  const installed = mode === 'verify' ? registryDocument.versions?.[version] : registryDocument;
+  if (!installed) return false;
   if (installed.dist?.integrity !== integrity) {
     throw new Error(`${name}@${version} already exists with different integrity.`);
   }
