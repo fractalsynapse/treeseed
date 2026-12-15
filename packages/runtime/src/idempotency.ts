@@ -1,10 +1,10 @@
-import { createHash } from 'node:crypto';
+import { digestJson, type Json } from '../../platform/src/digest.ts';
 import type { Pool, PoolClient } from 'pg';
 import { inTransaction } from './postgres.ts';
 import { OperationProblem } from './problem.ts';
 import { appendWorkEvent, type WorkEvent } from './work-events.ts';
 
-export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
+export { digestJson, type Json } from '../../platform/src/digest.ts';
 type Intent = {
   workspaceId: string;
   actorId: string;
@@ -13,16 +13,6 @@ type Intent = {
   idempotencyKey: string;
   normalizedInput: Json | ((transaction: PoolClient) => Promise<Json>);
 };
-
-function canonicalize(value: Json): Json {
-  if (Array.isArray(value)) return value.map(canonicalize);
-  if (value === null || typeof value !== 'object') return value;
-  return Object.fromEntries(Object.keys(value).sort().map((key) => [key, canonicalize(value[key])]));
-}
-
-export function digestJson(value: Json) {
-  return createHash('sha256').update(JSON.stringify(canonicalize(value))).digest('hex');
-}
 
 export class IdempotencyConflict extends OperationProblem {
   override name = 'IdempotencyConflict';

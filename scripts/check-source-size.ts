@@ -5,6 +5,7 @@ const roots = ['apps', 'packages', 'scripts', 'tests', 'config', 'docs'];
 const javascript = /\.(?:[cm]?js|jsx)$/;
 const source = /\.(?:[cm]?[jt]sx?|astro|css)$/;
 const themeOutput = fileURLToPath(new URL('../config/keycloak/themes/teamseed/login/resources/js/', import.meta.url));
+const platformOutput = fileURLToPath(new URL('../packages/platform/dist/', import.meta.url));
 let violations = 0;
 for (const file of readdirSync(new URL('../', import.meta.url), { withFileTypes: true })) {
   if (file.isFile() && javascript.test(file.name)) {
@@ -17,7 +18,7 @@ for (const root of roots) {
   for (const file of readdirSync(directory, { recursive: true, withFileTypes: true })) {
     if (!file.isFile() || !source.test(file.name)) continue;
     const path = `${file.parentPath}/${file.name}`;
-    if (path.startsWith(themeOutput)) continue;
+    if (path.startsWith(themeOutput) || path.startsWith(platformOutput)) continue;
     if (javascript.test(file.name)) {
       violations++;
       console.error(`${path} must be authored in TypeScript.`);

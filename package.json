@@ -1,5 +1,5 @@
 {
-  "name": "teamseed",
+  "name": "treeseed",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -9,8 +9,8 @@
   "scripts": {
     "dev": "astro dev",
     "check:contracts": "node scripts/check-contracts.ts",
-    "build": "npm run check:contracts && astro build",
-    "start": "node scripts/start.ts",
+    "build": "npm run build:platform && node packages/platform/dist/cli.js plugin check",
+    "start": "node packages/platform/dist/cli.js serve",
     "setup:credential": "node scripts/setup-credential.ts",
     "audit": "sh scripts/audit.sh",
     "test": "npm run check:contracts && npm run check:types && npm run check:source && npm run test:unit && npm run test:visual-gate",
@@ -21,7 +21,11 @@
     "test:visual-gate": "node --test tests/visual/gate.test.mts",
     "test:unit": "node --test packages/*/tests/*.unit.test.ts",
     "test:integration": "node --test --test-concurrency=1 packages/*/tests/*.integration.test.ts",
-    "mockups": "vite docs --host 127.0.0.1"
+    "mockups": "vite docs --host 127.0.0.1",
+    "build:platform": "tsc -p packages/platform/tsconfig.json",
+    "audit:publishing": "sh scripts/audit-publishing.sh",
+    "build:compat": "npm run check:contracts && astro build",
+    "start:compat": "node scripts/start.ts"
   },
   "dependencies": {
     "@astrojs/node": "11.1.15",

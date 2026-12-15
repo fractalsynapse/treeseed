@@ -1,0 +1,11 @@
+{
+  "id": "publishing-records",
+  "sdk": 1,
+  "entry": "./dist/publishing/records.js",
+  "requires": [
+    "publishingDatabase"
+  ],
+  "provides": [
+    "publishingRecords"
+  ]
+}

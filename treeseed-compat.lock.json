@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "digest": "57c2ffe35cbd9fd80ba9de1c9b0910a31c985ac457e8260404bc1e1387a50c15",
+  "name": "teamseed",
+  "plugins": [
+    "teamseed"
+  ],
+  "routes": [],
+  "profile": {
+    "name": "teamseed",
+    "base": [
+      {
+        "manifest": "./scripts/teamseed-plugin.json"
+      }
+    ],
+    "required": [
+      "treeseedApplication"
+    ],
+    "webBuild": true
+  }
+}

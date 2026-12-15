@@ -1,0 +1,40 @@
+---
+interface Props {
+  typeLabel: string;
+  title: string;
+  summary: string;
+  preview?: boolean;
+  compactReader?: boolean;
+}
+const { typeLabel, title, summary, preview, compactReader } = Astro.props;
+const Title = preview ? 'h3' : 'h1';
+---
+<header class:list={['edition-heading', { preview, 'compact-reader-heading': compactReader }]}>
+  <p class="edition-type">{typeLabel}</p>
+  <Title>{title}</Title>
+  <p class="edition-summary">{summary}</p>
+  <slot />
+</header>
+
+<style>
+  .edition-heading { padding: 23px 25px; border-radius: 9px; background: var(--positive-tint); }
+  .edition-heading :is(h1, h3) { margin: 0; font-weight: 650; line-height: 1.08; letter-spacing: -.038em; }
+  .edition-heading h1 { margin-top: 8px; font-size: clamp(36px, 4.05vw, 60px); text-wrap: balance; }
+  .edition-heading h3 { margin-top: 7px; font-size: clamp(28px, 3.3vw, 45px); }
+  .edition-type { margin: 0; color: var(--primary); font-size: 14px; font-weight: 680; }
+  .edition-summary { margin: 16px 0 0; max-width: 61ch; color: var(--text); font-size: 19px; }
+  .compact-reader-heading { padding: 24px; }
+  .compact-reader-heading h1 { margin: 8px 0 12px; text-wrap: initial; font-size: clamp(36px, 4.2vw, 60px); font-weight: 700; line-height: 1.12; }
+  .compact-reader-heading .edition-type { color: var(--secondary); font-size: 15px; font-weight: 700; }
+  .compact-reader-heading .edition-summary { margin: 0; max-width: none; color: var(--secondary); font-size: 15px; }
+  .compact-reader-heading.preview { padding: 21px 22px; }
+  .compact-reader-heading.preview h3 { margin: 7px 0 10px; font-size: 23px; font-weight: 700; line-height: 1.12; }
+  .compact-reader-heading.preview .edition-type { font-weight: 400; }
+  @media (max-width: 680px) {
+    .edition-heading { padding-inline: 17px; }
+    .edition-heading .edition-summary { font-size: 17px; }
+    .compact-reader-heading { padding: 17px; }
+    .compact-reader-heading.preview { padding: 16px 15px; }
+    .compact-reader-heading .edition-summary { font-size: 15px; }
+  }
+</style>

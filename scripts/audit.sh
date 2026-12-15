@@ -57,7 +57,7 @@ if [ "$mode" = export-recovery ] || [ "$mode" = phase-1-rollback ] || [ "$mode" 
   restored_project=$TEAMSEED_AUDIT_PROJECT-restored
   check_project_available "$restored_project"
 fi
-COMPOSE_FILE="$PWD/compose.yaml"
+COMPOSE_FILE="$PWD/compose.compat.yaml"
 fixture_dir=
 baseline_image=
 historical_dir=
