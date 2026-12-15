@@ -1,0 +1,9 @@
+# TreeSeed on Platfolio
+
+Import the reviewed TreeSeed version tag with [compose.platfolio.yaml](../compose.platfolio.yaml). Select the release’s prebuilt image for `app`. The `component-release.json` asset binds the image to the tag’s source commit and GHCR digest. Give Platfolio read access to the GHCR package. Review the HTTPS port (4322), `/readyz`, and the PostgreSQL mappings from [.platfolio/hosting.yaml](../.platfolio/hosting.yaml).
+
+Create a separate PostgreSQL database and identity realm for each environment. Set `TREESEED_ORIGIN` to the public HTTPS origin, `TREESEED_ISSUER` to the exact HTTPS OIDC issuer, and `TREESEED_ADMIN_EMAIL` to the verified address of the initial administrator. If the identity provider has a private backchannel, set `TREESEED_IDENTITY_ORIGIN` to its origin. Configure the `treeseed-web` public OIDC client for authorization code with PKCE and register the public application origin plus `/auth/callback` as its redirect URI. Configure the identity provider’s verification and recovery email before onboarding users. Use [the local realm](../config/keycloak/treeseed-realm.json) as the client reference.
+
+Before starting a new image, run `node scripts/prepare-publishing.ts` once from the same image with the reviewed PostgreSQL settings. The command uses TreeSeed’s own migration ledger. Keep the migration step under the deployment review so its credentials, target database and result are recorded before the app is exposed. Editions, releases, and generated Markdown use the publishing database.
+
+Record the prior image digest and take a consistent snapshot of PostgreSQL and identity data before upgrades. Check readiness, public sign-in, group access, exact release reads, Markdown export and withdrawal on a disposable copy before traffic is enabled. To roll back, use the prior digest on compatible storage or restore the coordinated snapshot after accounting for writes since the snapshot.

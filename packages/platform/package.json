@@ -1,6 +1,6 @@
 {
   "name": "@fractalsynapse/treeseed",
-  "version": "0.1.0-beta.9",
+  "version": "0.1.0-beta.10",
   "description": "TreeSeed publishing runtime and extension SDK",
   "license": "Apache-2.0",
   "repository": {
@@ -33,6 +33,7 @@
     "./theme.css": "./assets/theme.css",
     "./publishing": "./dist/publishing.js",
     "./postgres": "./dist/postgres.js",
+    "./migrations": "./dist/migrations.js",
     "./book-sections": "./dist/book-sections.js",
     "./artifacts": "./dist/artifacts.js",
     "./digest": "./dist/digest.js",

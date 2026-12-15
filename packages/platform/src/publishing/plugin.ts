@@ -1,6 +1,6 @@
 import { getRequestListener } from '@hono/node-server';
 import { definePlugin } from '../sdk.ts';
-import { publishingOrigin } from './services.ts';
+import { publishingOrigin } from './config.ts';
 import { publishingWeb } from './web.ts';
 
 export default definePlugin({

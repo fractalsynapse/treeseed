@@ -2,6 +2,7 @@
 .agents
 .astro
 .teamseed
+.treeseed
 .env*
 context
 dist
@@ -11,8 +12,3 @@ playwright-report
 test-results
 tests
 docs/*
-config/keycloak/themes/teamseed/login/resources/js/
-!docs/contract-lock.json
-!docs/mcp.yaml
-!docs/openapi.yaml
-!docs/sitemap.yaml
