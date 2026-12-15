@@ -13,11 +13,11 @@ Thumbs.db
 *.swp
 *.swo
 
-# Teamseed local runtime
+# Local builds and acceptance evidence
 node_modules/
 .astro/
 dist/
 .teamseed/
-/config/keycloak/themes/teamseed/login/resources/js/
+.treeseed/
 test-results/
 playwright-report/

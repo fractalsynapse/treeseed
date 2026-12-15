@@ -141,3 +141,12 @@ jobs:
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           docker pull "$TREESEED_AUDIT_IMAGE"
           npm run audit:publishing -- full
+
+  platfolio:
+    name: Record the verified image digest for Platfolio
+    needs: [ghcr, verify]
+    permissions:
+      contents: write
+    uses: ./.github/workflows/platfolio-release.yml
+    with:
+      image: ${{ needs.ghcr.outputs.image }}

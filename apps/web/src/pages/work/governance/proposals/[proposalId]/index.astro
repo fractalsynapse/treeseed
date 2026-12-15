@@ -1,9 +1,0 @@
----
-import ProposalPage from '../../../../../ProposalPage.astro';
-import { proposalEntry } from '../../../../../proposal-client.ts';
-
-const entry = await proposalEntry(Astro, false);
-if (entry.redirect) return Astro.redirect(entry.redirect);
-if (!entry.detail || !entry.account) return Astro.rewrite('/404');
----
-<ProposalPage {entry} />

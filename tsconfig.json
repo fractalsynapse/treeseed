@@ -8,8 +8,14 @@
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true,
     "erasableSyntaxOnly": true,
-    "jsx": "react-jsx",
-    "types": ["node"]
+    "types": [
+      "node"
+    ]
   },
-  "include": ["apps/**/*.ts", "packages/**/*.ts", "packages/**/*.tsx", "scripts/**/*.ts", "tests/**/*.ts", "playwright.config.ts", "astro.config.ts", "config/keycloak/scripts/*.ts"]
+  "include": [
+    "packages/platform/src/**/*.ts",
+    "packages/platform/tests/**/*.ts",
+    "scripts/**/*.ts",
+    "tests/**/*.mts"
+  ]
 }

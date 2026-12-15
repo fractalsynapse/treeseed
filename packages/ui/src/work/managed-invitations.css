@@ -1,8 +1,0 @@
-.managed-invitation-form .named-picker { gap: 5px; }
-.managed-invitation-form .named-picker-trigger { padding-inline-start: 11px; font-size: 14px; font-weight: 650; }
-.managed-invitation-form .managed-organization { display: grid; gap: 18px; }
-.managed-invitation-form .managed-organization h3 { margin: 0; font-size: 23px; letter-spacing: -.038em; line-height: 1.12; }
-.managed-invitation-form .organization-panel.managed-organization > .chamber-config-actions { margin-top: 0; }
-.managed-invitation-form .organization-inline-action { justify-self: start; padding: 0; border: 0; color: var(--link);
-  background: none; font: inherit; font-weight: 650; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
-.managed-invitation-form button.primary-action.editorial-button:disabled { opacity: .55; }

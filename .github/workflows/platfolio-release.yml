@@ -1,0 +1,55 @@
+name: Record the release image for Platfolio
+
+on:
+  workflow_call:
+    inputs:
+      image:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  metadata:
+    if: github.ref_type == 'tag' && (github.repository == 'fractalsynapse/treeseed' || github.repository == 'fractalsynapse/teamseed')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Attach the tested image digest to the existing tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE_REFERENCE: ${{ inputs.image }}
+        shell: bash
+        run: |
+          commit=$(git rev-parse HEAD)
+          repository=${IMAGE_REFERENCE%@*}
+          digest=${IMAGE_REFERENCE#*@}
+          [[ "$repository" == "ghcr.io/$GITHUB_REPOSITORY" && "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          mkdir -p "$RUNNER_TEMP/platfolio-release" "$RUNNER_TEMP/platfolio-existing"
+          metadata="$RUNNER_TEMP/platfolio-release/component-release.json"
+          jq -n --arg tag "$GITHUB_REF_NAME" --arg source "$GITHUB_REPOSITORY" --arg commit "$commit" \
+            --arg repository "$repository" --arg digest "$digest" '{
+              schemaVersion: "treeseed.component-release/v1",
+              applicationVersion: $tag,
+              source: {repository: $source, commit: $commit},
+              images: [{service: "app", repository: $repository, digest: $digest}]
+            }' > "$metadata"
+          if existing=$(gh release view "$GITHUB_REF_NAME" --json isDraft,assets); then
+            jq -e '.isDraft == false' <<< "$existing" > /dev/null
+            if jq -e '.assets | any(.name == "component-release.json")' <<< "$existing" > /dev/null; then
+              gh release download "$GITHUB_REF_NAME" --pattern component-release.json --dir "$RUNNER_TEMP/platfolio-existing"
+              cmp "$metadata" "$RUNNER_TEMP/platfolio-existing/component-release.json"
+            else
+              gh release upload "$GITHUB_REF_NAME" "$metadata"
+            fi
+          else
+            options=()
+            if [[ "$GITHUB_REF_NAME" == *-* ]]; then options+=(--prerelease); fi
+            gh release create "$GITHUB_REF_NAME" "$metadata" --verify-tag --title "$GITHUB_REF_NAME" "${options[@]}"
+          fi

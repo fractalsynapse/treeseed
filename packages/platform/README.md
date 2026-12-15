@@ -8,6 +8,7 @@ TreeSeed composes trusted product extensions inside one Cordis runtime. The npm 
 - `@fractalsynapse/treeseed/operations` validates the selected contract and dispatches operations under the product's authorization policy.
 - `@fractalsynapse/treeseed/astro` registers the resolved profile's browser routes and writes its build digest.
 - `@fractalsynapse/treeseed/publishing` and `/postgres` supply the default PostgreSQL publishing store and pool.
+- `@fractalsynapse/treeseed/migrations` applies or verifies an installation’s ordered PostgreSQL migrations using a caller-supplied directory.
 - `@fractalsynapse/treeseed/artifacts` provides retained artifact storage. `/digest` provides stable JSON digests for reviewed content and idempotency.
 - `@fractalsynapse/treeseed/book-sections` parses, joins, and compares Markdown book sections.
 - `@fractalsynapse/treeseed/client`, `/reader`, and `/theme.css` supply the public publishing client, Markdown renderer and design tokens.

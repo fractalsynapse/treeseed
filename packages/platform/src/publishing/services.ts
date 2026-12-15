@@ -9,7 +9,3 @@ declare module 'cordis' {
     publishingIdentity: Awaited<ReturnType<typeof publishingIdentity>>;
   }
 }
-
-export function publishingOrigin() {
-  return new URL(process.env.TREESEED_ORIGIN ?? 'http://127.0.0.1:4322');
-}
