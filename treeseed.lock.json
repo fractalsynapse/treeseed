@@ -1,9 +1,11 @@
 {
   "version": 2,
-  "digest": "b1041acf539f03407b624cf8d9bdf646e47fa3292da80a25c3c58f43dd1c5e48",
+  "digest": "528260000b9568b2c086a34e391533291ed3690ce2654b02ad2dc58512fe4734",
   "name": "treeseed",
   "plugins": [
     "publishing-database",
+    "publishing-policy",
+    "publishing-presentation",
     "publishing-records",
     "publishing-identity",
     "publishing-web"
@@ -16,10 +18,16 @@
         "manifest": "./packages/platform/treeseed-plugin-publishing-database.json"
       },
       {
+        "manifest": "./packages/platform/treeseed-plugin-publishing-policy.json"
+      },
+      {
         "manifest": "./packages/platform/treeseed-plugin-publishing-records.json"
       },
       {
         "manifest": "./packages/platform/treeseed-plugin-publishing-identity.json"
+      },
+      {
+        "manifest": "./packages/platform/treeseed-plugin-publishing-presentation.json"
       },
       {
         "manifest": "./packages/platform/treeseed-plugin-publishing-web.json"

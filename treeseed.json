@@ -5,10 +5,16 @@
       "manifest": "./packages/platform/treeseed-plugin-publishing-database.json"
     },
     {
+      "manifest": "./packages/platform/treeseed-plugin-publishing-policy.json"
+    },
+    {
       "manifest": "./packages/platform/treeseed-plugin-publishing-records.json"
     },
     {
       "manifest": "./packages/platform/treeseed-plugin-publishing-identity.json"
+    },
+    {
+      "manifest": "./packages/platform/treeseed-plugin-publishing-presentation.json"
     },
     {
       "manifest": "./packages/platform/treeseed-plugin-publishing-web.json"

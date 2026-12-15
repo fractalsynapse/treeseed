@@ -2,11 +2,12 @@ import { readFileSync } from 'node:fs';
 import { createMcpHandler, McpServer, ResourceNotFoundError, ResourceTemplate } from '@modelcontextprotocol/server';
 import { parse } from 'yaml';
 import type { Env, Hono } from 'hono';
+import type { SelectedOperation } from '../sdk.ts';
 import { loadContracts } from '../contracts.ts';
 import { createOperationRegistry } from '../operations.ts';
 import { PublishingError, type publishingStore } from '../publishing.ts';
 
-export function publicPublishingApi<Environment extends Env>(app: Hono<Environment>, origin: URL, store: ReturnType<typeof publishingStore>) {
+export function publicPublishingApi<Environment extends Env>(app: Hono<Environment>, origin: URL, store: ReturnType<typeof publishingStore>, contributions: readonly SelectedOperation[]) {
   const contracts = loadContracts(filename => parse(readFileSync(new URL('../../assets/publishing/' + filename, import.meta.url), 'utf8')));
   const registry = createOperationRegistry(contracts, { problem: (status, _code, message) => new PublishingError(status, message) });
   registry.register('listPublishedCollections', () => store.publicLibrary());
@@ -14,6 +15,7 @@ export function publicPublishingApi<Environment extends Env>(app: Hono<Environme
     const { id, title, manifest, markdown } = await store.publicRelease(String(path.slug), String(path.release));
     return { id, title, manifest, markdown };
   });
+  registry.applyContributions(contributions);
   for (const [id, { method }] of registry.entries()) {
     app.get(method.path.replace(/\{([^}]+)\}/g, ':$1'), async context => {
       try {

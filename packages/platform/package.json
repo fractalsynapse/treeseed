@@ -1,6 +1,6 @@
 {
   "name": "@fractalsynapse/treeseed",
-  "version": "0.1.0-beta.10",
+  "version": "0.1.0-beta.11",
   "description": "TreeSeed publishing runtime and extension SDK",
   "license": "Apache-2.0",
   "repository": {
@@ -34,6 +34,7 @@
     "./publishing": "./dist/publishing.js",
     "./postgres": "./dist/postgres.js",
     "./migrations": "./dist/migrations.js",
+    "./editions": "./dist/editions.js",
     "./book-sections": "./dist/book-sections.js",
     "./artifacts": "./dist/artifacts.js",
     "./digest": "./dist/digest.js",
@@ -46,7 +47,10 @@
     "./publishing/records": "./dist/publishing/records.js",
     "./publishing/web": "./dist/publishing/plugin.js",
     "./publishing/migrate": "./dist/publishing/migrate.js",
-    "./ui/EditionHeading.astro": "./ui/EditionHeading.astro"
+    "./ui/EditionHeading.astro": "./ui/EditionHeading.astro",
+    "./treeseed-plugin-publishing-policy.json": "./treeseed-plugin-publishing-policy.json",
+    "./treeseed-plugin-publishing-presentation.json": "./treeseed-plugin-publishing-presentation.json",
+    "./publishing/presentation": "./dist/publishing/presentation.js"
   },
   "files": [
     "dist",

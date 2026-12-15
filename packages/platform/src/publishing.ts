@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
-import { digestJson } from './digest.ts';
+import { reviewDigest } from './editions.ts';
 import { inTransaction } from './postgres.ts';
 
 type Database = Pick<PoolClient, 'query'>;
@@ -41,7 +41,16 @@ async function requireRole(db: Database, actor: Actor, group: string, role: Role
   if (!actor.administrator && ranks[membership.role!] < ranks[role]) throw new PublishingError(403, 'Your group role does not permit this change.');
 }
 
-export function publishingStore(pool: Pool) {
+export type SaveEdition = {
+  title: string; markdown: string; group: string; book?: string; base?: string; related?: string;
+};
+
+export type PublishingPolicy = {
+  checkEdition?(actor: Readonly<Actor>, edition: Readonly<SaveEdition>): void | Promise<void>;
+  checkRelease?(actor: Readonly<Actor>, collection: Readonly<Collection>, manifest: ReadonlyArray<Readonly<Edition>>): void | Promise<void>;
+};
+
+export function publishingStore(pool: Pool, policy: PublishingPolicy = {}) {
   async function collections(actor: Actor) {
     const { rows } = await pool.query<Collection>(
       'SELECT c.* FROM tree_collections c LEFT JOIN tree_members m ON m.group_id = c.group_id AND m.user_id = $1 WHERE $2 OR m.role IS NOT NULL ORDER BY c.title',
@@ -88,7 +97,7 @@ export function publishingStore(pool: Pool) {
     return { group: record.group_id, editions: rows };
   }
 
-  async function saveEdition(actor: Actor, input: { title: string; markdown: string; group: string; book?: string; base?: string; related?: string }) {
+  async function saveEdition(actor: Actor, input: SaveEdition) {
     if (!input.markdown.trim() || input.markdown.length > 2_000_000) throw new PublishingError(400, 'Enter a Markdown document of up to two million characters.');
     return inTransaction(pool, async db => {
       await requireRole(db, actor, input.group, 'editor');
@@ -106,6 +115,7 @@ export function publishingStore(pool: Pool) {
         const { rowCount } = await db.query('SELECT e.id FROM tree_editions e JOIN tree_books b ON b.id = e.book_id WHERE e.id = $1 AND b.group_id = $2', [related, input.group]);
         if (!rowCount) throw new PublishingError(400, 'Choose a linked edition from this working group.');
       }
+      await policy.checkEdition?.({ ...actor }, { ...input, title: titleText(input.title) });
       await db.query('INSERT INTO tree_editions VALUES ($1, $2, $3, $4, $5, $6, $7)',
         [randomUUID(), book, number, titleText(input.title), input.markdown, related, actor.id]);
       return book;
@@ -140,6 +150,7 @@ export function publishingStore(pool: Pool) {
       throw new PublishingError(400, 'Choose one available edition per book in the working group.');
     }
     const projected = manifest.map(({ related, ...edition }) => ({ ...edition, related: related && pins.includes(related) ? related : null }));
+    if (policy.checkRelease) await policy.checkRelease({ ...actor }, { ...entry }, projected.map(edition => ({ ...edition })));
     return { entry, manifest: projected };
   }
 
@@ -149,7 +160,7 @@ export function publishingStore(pool: Pool) {
       const reviewId = randomUUID();
       await db.query(`INSERT INTO tree_release_reviews (id, collection_id, reviewer_id, edition_ids, projection_digest, expires_at)
         VALUES ($1,$2,$3,$4,$5,clock_timestamp() + interval '30 minutes')`,
-      [reviewId, id, actor.id, pins, digestJson(projection)]);
+      [reviewId, id, actor.id, pins, reviewDigest(projection)]);
       return { ...projection, reviewId };
     });
   }
@@ -167,7 +178,7 @@ export function publishingStore(pool: Pool) {
       if (rowCount) return { slug: entry.slug, id: reviewId };
       if (review.expired) throw new PublishingError(409, 'This release review expired. Preview the collection again.');
       const projection = await projectRelease(actor, id, review.edition_ids, db);
-      if (digestJson(projection) !== review.projection_digest) {
+      if (reviewDigest(projection) !== review.projection_digest) {
         throw new PublishingError(409, 'The collection changed. Preview the release again.');
       }
       const { entry: reviewed, manifest } = projection;

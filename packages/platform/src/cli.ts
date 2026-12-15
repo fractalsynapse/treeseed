@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-import { closeSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
 import { parseArgs } from 'node:util';
 import { checkProfileLock, describeProfile, lockPath, profileLock, readProfile, resolveLockedProfile, resolveProfile, type Profile } from './profile.ts';
 import { serveProfile } from './runtime.ts';
@@ -20,13 +21,14 @@ function replaceFile(filename: string, content: unknown) {
 }
 
 function writeProfile(filename: string, action: () => void) {
-  const guard = lockPath(filename) + '.writer';
-  const token = openSync(guard, 'wx');
+  // An OS-backed transaction releases the writer lock even if the CLI is killed.
+  const writer = new DatabaseSync(lockPath(filename) + '.writer.sqlite', { timeout: 5_000 });
   try {
+    writer.exec('BEGIN IMMEDIATE');
     action();
+    writer.exec('COMMIT');
   } finally {
-    closeSync(token);
-    unlinkSync(guard);
+    writer.close();
   }
 }
 
@@ -56,7 +58,7 @@ function initialProfile(bundle?: string): Profile {
   const { name, version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { name: string; version: string };
   return {
     name: 'treeseed',
-    base: ['database', 'records', 'identity', 'web'].map(service => ({ package: name, version, plugin: 'publishing-' + service })),
+    base: ['database', 'policy', 'records', 'identity', 'presentation', 'web'].map(service => ({ package: name, version, plugin: 'publishing-' + service })),
     required: ['treeseedApplication'],
   };
 }

@@ -3,7 +3,7 @@ import { once } from 'node:events';
 import { pathToFileURL } from 'node:url';
 import { Context } from 'cordis';
 import { checkWebProfile, type PluginPlan } from './profile.ts';
-import type { Plugin } from './sdk.ts';
+import type { Plugin, SelectedOperation } from './sdk.ts';
 
 export async function usePlugin<T>(
   context: Context,
@@ -19,12 +19,24 @@ export async function usePlugin<T>(
 
 export async function mountProfile(plan: PluginPlan) {
   const root = new Context();
+  const contributions = new Map<string, SelectedOperation>();
   try {
     for (const { manifest, entry, config } of plan.plugins) {
       try {
         const { default: plugin } = await import(pathToFileURL(entry).href) as { default?: Plugin };
         if (typeof plugin?.mount !== 'function') throw new Error('Expected a default TreeSeed plugin export.');
-        await usePlugin(root, { inject: manifest.requires, apply: (ctx, options) => plugin.mount(ctx, options) }, config);
+        await usePlugin(root, { inject: manifest.requires, async apply(ctx, options) {
+          await plugin.mount(ctx, options);
+          const exported = plugin.operations?.(ctx, options) ?? {};
+          const declared = manifest.operations ?? [];
+          if (Object.keys(exported).length !== declared.length ||
+            declared.some(id => !Object.hasOwn(exported, id) || typeof exported[id] !== 'function')) {
+            throw new Error('Exported operations differ from the manifest.');
+          }
+          for (const { id, replace } of plan.operations.filter(item => item.owner === manifest.id)) {
+            contributions.set(id, { id, replace, handle: exported[id]! });
+          }
+        } }, config);
         for (const service of manifest.provides ?? []) {
           if (root.get(service) === undefined) throw new Error(`Declared service ${service} was not provided.`);
         }
@@ -32,6 +44,9 @@ export async function mountProfile(plan: PluginPlan) {
         throw new Error(`TreeSeed plugin ${manifest.id} failed: ${cause instanceof Error ? cause.message : String(cause)}`, { cause });
       }
     }
+    const application = root.get('treeseedApplication');
+    if (contributions.size && !application?.configureOperations) throw new Error('The application does not accept operation contributions.');
+    application?.configureOperations?.([...contributions.values()]);
     return root;
   } catch (cause) {
     await root.fiber.dispose();

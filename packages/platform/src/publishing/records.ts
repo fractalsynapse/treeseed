@@ -4,6 +4,6 @@ import type {} from './services.ts';
 
 export default definePlugin({
   mount(ctx) {
-    ctx.provide('publishingRecords', publishingStore(ctx.publishingDatabase));
+    ctx.provide('publishingRecords', publishingStore(ctx.publishingDatabase, ctx.publishingPolicy));
   },
 });

@@ -3,7 +3,8 @@
   "sdk": 1,
   "entry": "./dist/publishing/records.js",
   "requires": [
-    "publishingDatabase"
+    "publishingDatabase",
+    "publishingPolicy"
   ],
   "provides": [
     "publishingRecords"

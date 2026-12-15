@@ -19,6 +19,7 @@ export type Profile = {
 type ResolvedPlugin = { manifest: PluginManifest; entry: string; boundary: string; location: string; config?: unknown };
 export type PluginPlan = {
   name: string; profile: Profile; plugins: ResolvedPlugin[]; routes: RouteContribution[]; digest: string; webDirectory?: URL;
+  operations: { id: string; owner: string; replace: boolean }[];
 };
 
 const localName = /^[a-z][a-z0-9-]{0,78}$/;
@@ -44,7 +45,7 @@ const validateManifest = ajv.compile<PluginManifest>({
   type: 'object', required: ['id', 'sdk', 'entry'], additionalProperties: false,
   properties: {
     id: { type: 'string', pattern: localName.source }, sdk: { type: 'integer' }, entry: string,
-    requires: names, provides: names, configSchema: { anyOf: [{ type: 'object' }, { type: 'boolean' }] },
+    requires: names, provides: names, operations: names, configSchema: { anyOf: [{ type: 'object' }, { type: 'boolean' }] },
     routes: { type: 'array', items: {
       type: 'object', required: ['id', 'pattern', 'entrypoint'], additionalProperties: false,
       properties: { id: string, pattern: { type: 'string', pattern: '^/' }, entrypoint: string },
@@ -100,10 +101,11 @@ function resolvePlugin(root: string, chosen: Selection): ResolvedPlugin {
   return { manifest, boundary, location, entry: inside(boundary, location, manifest.entry), config: chosen.config ?? {} };
 }
 
-function select(plugins: ResolvedPlugin[], kind: 'service' | 'route', replace: Record<string, string>, used: Set<string>) {
+function select(plugins: ResolvedPlugin[], kind: 'service' | 'route' | 'operation', replace: Record<string, string>, used: Set<string>) {
   const candidates = new Map<string, string[]>();
   for (const { manifest } of plugins) {
-    const keys = kind === 'service' ? manifest.provides ?? [] : (manifest.routes ?? []).map(route => route.id);
+    const keys = kind === 'service' ? manifest.provides ?? [] :
+      kind === 'operation' ? manifest.operations ?? [] : (manifest.routes ?? []).map(route => route.id);
     for (const key of keys) candidates.set(key, [...candidates.get(key) ?? [], manifest.id]);
   }
   return new Map([...candidates].map(([key, owners]) => {
@@ -155,6 +157,8 @@ export function resolveProfile(filename: string, profile = readProfile(filename)
   const services = select(plugins, 'service', replacements, used);
   const ordered = orderPlugins(plugins, services, profile.required ?? []);
   const owners = select(plugins, 'route', replacements, used);
+  const operations = [...select(ordered, 'operation', replacements, used)]
+    .map(([id, owner]) => ({ id, owner, replace: Object.hasOwn(replacements, `operation:${id}`) }));
   for (const key of Object.keys(replacements)) {
     if (!used.has(key)) throw new Error(`Unknown replacement: ${key}.`);
   }
@@ -170,7 +174,7 @@ export function resolveProfile(filename: string, profile = readProfile(filename)
     npmLock: existsSync(npmLock) ? readFileSync(npmLock, 'utf8') : null,
   })).digest('hex');
   const webDirectory = profile.webBuild || routes.length ? pathToFileURL(resolve(root, 'dist/client') + sep) : undefined;
-  return { name: profile.name, profile, plugins: ordered, routes, digest, webDirectory };
+  return { name: profile.name, profile, plugins: ordered, routes, operations, digest, webDirectory };
 }
 
 export function lockPath(filename: string) {
@@ -179,7 +183,8 @@ export function lockPath(filename: string) {
 
 export function describeProfile(plan: PluginPlan) {
   return { digest: plan.digest, name: plan.name, plugins: plan.plugins.map(({ manifest }) => manifest.id),
-    routes: plan.routes.map(({ id, pattern }) => ({ id, pattern })) };
+    routes: plan.routes.map(({ id, pattern }) => ({ id, pattern })),
+    ...(plan.operations.length ? { operations: plan.operations } : {}) };
 }
 
 export function profileLock(plan: PluginPlan) {

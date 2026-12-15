@@ -2,19 +2,18 @@ import { Hono } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { html } from 'hono/html';
 import { readFileSync } from 'node:fs';
+import type { SelectedOperation } from '../sdk.ts';
 import type { publishingIdentity } from './identity.ts';
 import { publicPublishingApi } from './public-api.ts';
-import { editor, page, releaseReader } from './pages.ts';
+import type { PublishingPresentation } from './presentation.ts';
+import { editionComparison, markdownHeaders } from '../editions.ts';
 import { compareSections } from '../book-sections.ts';
 import { PublishingError, type Actor, type publishingStore } from '../publishing.ts';
 
 type Identity = Awaited<ReturnType<typeof publishingIdentity>>;
 type Store = ReturnType<typeof publishingStore>;
 type Fields = Record<string, string | File | (string | File)[]>;
-const css = [
-  readFileSync(new URL('../../assets/theme.css', import.meta.url), 'utf8'),
-  readFileSync(new URL('../../assets/publishing/style.css', import.meta.url), 'utf8'),
-].join('\n');
+
 const fonts = [
   ['geist', '@fontsource-variable/geist/files/geist-latin-wght-normal.woff2'],
   ['space-grotesk', '@fontsource-variable/space-grotesk/files/space-grotesk-latin-wght-normal.woff2'],
@@ -36,7 +35,8 @@ function pins(form: Fields): string[] {
   return order.sort((first, second) => first.position - second.position).map(item => item.edition);
 }
 
-export function publishingWeb(origin: URL, identity: Identity, store: Store, ready: () => Promise<void>) {
+export function publishingWeb(origin: URL, identity: Identity, store: Store, ready: () => Promise<void>, operations: readonly SelectedOperation[], presentation: PublishingPresentation) {
+  const { css, editor, page, releaseReader } = presentation;
   const app = new Hono<{ Variables: { participant?: Actor } }>();
   const cookies = { secure: origin.protocol === 'https:', httpOnly: true, sameSite: 'Lax' as const, path: '/' };
   const sessionName = 'treeseed_session';
@@ -92,10 +92,9 @@ export function publishingWeb(origin: URL, identity: Identity, store: Store, rea
   });
   app.get('/read/:slug/:release/download', async context => {
     const release = await store.publicRelease(context.req.param('slug'), context.req.param('release'));
-    return context.body(release.markdown, 200, {
-      'Content-Type': 'text/markdown; charset=utf-8',
-      'Content-Disposition': `attachment; filename="${context.req.param('slug')}-${release.id}.md"`,
-    });
+    return context.body(release.markdown, 200, markdownHeaders({
+      filename: `${context.req.param('slug')}-${release.id}.md`,
+    }));
   });
   app.get('/read/:slug/:release?', async context => {
     const slug = context.req.param('slug');
@@ -152,13 +151,12 @@ export function publishingWeb(origin: URL, identity: Identity, store: Store, rea
   app.get('/work/books/:book', async context => {
     const actor = context.get('participant')!;
     const { group, editions } = await store.editions(actor, context.req.param('book'));
-    const current = editions[0]!;
+    const current = editions[0];
+    const readExact = (id: string) => editions.find(edition => edition.id === id);
     const version = context.req.query('edition');
-    const selected = version ? editions.find(edition => edition.id === version) : current;
-    if (!selected) throw new PublishingError(404, 'Edition unavailable.');
-    const compare = context.req.query('compare');
-    const baseline = compare ? editions.find(edition => edition.id === compare) : undefined;
-    if (compare && !baseline) throw new PublishingError(404, 'Edition unavailable.');
+    const comparison = editionComparison(version ? readExact(version) : current, () => context.req.query('compare'), readExact);
+    if (!comparison) throw new PublishingError(404, 'Edition unavailable.');
+    const { candidate: selected, base: baseline } = comparison;
     const editable = (await store.groups(actor)).some(item => item.id === group && item.role !== 'reader');
     const changes = baseline ? compareSections(baseline.markdown, selected.markdown) : [];
     return context.html(page(selected.title, html`<nav aria-label="Editions"><ul>${editions.map(edition =>
@@ -171,7 +169,7 @@ export function publishingWeb(origin: URL, identity: Identity, store: Store, rea
         ${change.kind !== 'Removed' ? html`<div><h4>Edition ${selected.number}</h4><pre>${change.after}</pre></div>` : ''}
         </div>`}</section>`) : html`<p>No changes to the document text.</p>`}</section>`
       : releaseReader({ manifest: [selected] })}
-      ${editable && selected.id === current.id ? html`<h2>Revise book</h2>${editor(group, await store.groupEditions(actor, group), current)}` : ''}`, actor));
+      ${editable && current && selected.id === current.id ? html`<h2>Revise book</h2>${editor(group, await store.groupEditions(actor, group), current)}` : ''}`, actor));
   });
   app.post('/work/collections', async context => {
     const form = await context.req.parseBody();
@@ -211,6 +209,6 @@ export function publishingWeb(origin: URL, identity: Identity, store: Store, rea
     await store.withdraw(context.get('participant')!, id, field(await context.req.parseBody(), 'release'));
     return context.redirect(`/work/collections/${id}`, 303);
   });
-  publicPublishingApi(app, origin, store);
+  publicPublishingApi(app, origin, store, operations);
   return app;
 }
