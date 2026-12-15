@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "digest": "16bc1a5cfe43e8eaf0750b0d2311916ed1900a0534dc24c3a54d33f02b892840",
+  "digest": "b1041acf539f03407b624cf8d9bdf646e47fa3292da80a25c3c58f43dd1c5e48",
   "name": "treeseed",
   "plugins": [
     "publishing-database",
