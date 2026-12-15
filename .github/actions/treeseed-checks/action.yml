@@ -1,0 +1,53 @@
+name: TreeSeed checks
+description: Check TreeSeed source, the standalone image, and the npm package
+inputs:
+  suite:
+    description: development, light, or full
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version-file: .nvmrc
+        package-manager-cache: false
+    - run: npm ci
+      shell: bash
+    - name: Check source and profile
+      shell: bash
+      env:
+        SUITE: ${{ inputs.suite }}
+      run: |
+        case "$SUITE" in
+          development|full) npm test ;;
+          light) npm run test:unit ;;
+          *) exit 2 ;;
+        esac
+        npm run build
+    - name: Test the packed SDK in a clean derivative
+      if: inputs.suite == 'full'
+      shell: bash
+      run: |
+        directory="$RUNNER_TEMP/treeseed-package"
+        mkdir -p "$directory"
+        npm pack ./packages/platform --ignore-scripts --json --pack-destination "$directory" > "$directory/pack.json"
+        archive=$(jq -er '.[0].filename' "$directory/pack.json")
+        TREESEED_TEST_TARBALL="$directory/$archive" node --test tests/publishing/packed-consumer.test.mts
+    - name: Install Chromium
+      if: inputs.suite == 'full'
+      shell: bash
+      run: npx playwright install --with-deps chromium
+    - name: Build the standalone image
+      if: inputs.suite != 'development'
+      shell: bash
+      run: |
+        docker build --provenance=false --tag treeseed-local:development \
+          --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+          --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" .
+    - name: Test the standalone image
+      if: inputs.suite != 'development'
+      shell: bash
+      env:
+        SUITE: ${{ inputs.suite }}
+        TREESEED_AUDIT_IMAGE: treeseed-local:development
+      run: npm run audit:publishing -- "$SUITE"

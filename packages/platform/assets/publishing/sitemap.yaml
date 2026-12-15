@@ -1,0 +1,9 @@
+routes:
+  library:
+    label: Published collections
+    path: /
+    operations: [listPublishedCollections]
+  exact-release:
+    label: Exact release
+    path: /read/{slug}/{release}
+    operations: [getPublishedRelease]

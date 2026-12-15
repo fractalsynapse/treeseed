@@ -1,0 +1,8 @@
+{
+  "id": "teamseed",
+  "sdk": 1,
+  "entry": "./teamseed-extension.ts",
+  "provides": [
+    "treeseedApplication"
+  ]
+}

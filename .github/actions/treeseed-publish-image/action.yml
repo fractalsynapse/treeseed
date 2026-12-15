@@ -1,0 +1,33 @@
+name: Publish a tested TreeSeed image
+description: Push the tested image to GHCR and report its immutable pull reference
+inputs:
+  token:
+    description: GitHub token with packages write access
+    required: true
+  tag:
+    description: Destination tag
+    required: true
+outputs:
+  image:
+    description: GHCR image reference pinned by digest
+    value: ${{ steps.push.outputs.image }}
+runs:
+  using: composite
+  steps:
+    - name: Publish image and record digest
+      id: push
+      shell: bash
+      env:
+        GHCR_TOKEN: ${{ inputs.token }}
+        IMAGE_TAG: ${{ inputs.tag }}
+      run: |
+        printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+        image="ghcr.io/$GITHUB_REPOSITORY"
+        target="$image:$IMAGE_TAG"
+        docker tag treeseed-local:development "$target"
+        docker push "$target"
+        digest=$(docker buildx imagetools inspect "$target" --format '{{.Manifest.Digest}}')
+        [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+        reference="$image@$digest"
+        printf 'image=%s\n' "$reference" >> "$GITHUB_OUTPUT"
+        printf 'Published image `%s` as `%s`.\n' "$reference" "$target" >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,32 @@
+{
+  "version": 2,
+  "digest": "21eb742eabb72e71cb6dc52332c93689bd65ef69629fb12aabde7413a7f3ff76",
+  "name": "treeseed",
+  "plugins": [
+    "publishing-database",
+    "publishing-records",
+    "publishing-identity",
+    "publishing-web"
+  ],
+  "routes": [],
+  "profile": {
+    "name": "treeseed",
+    "base": [
+      {
+        "manifest": "./packages/platform/treeseed-plugin-publishing-database.json"
+      },
+      {
+        "manifest": "./packages/platform/treeseed-plugin-publishing-records.json"
+      },
+      {
+        "manifest": "./packages/platform/treeseed-plugin-publishing-identity.json"
+      },
+      {
+        "manifest": "./packages/platform/treeseed-plugin-publishing-web.json"
+      }
+    ],
+    "required": [
+      "treeseedApplication"
+    ]
+  }
+}

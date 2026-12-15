@@ -1,0 +1,62 @@
+name: Integration
+
+on:
+  push:
+    branches: [staging]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: treeseed-staging
+  queue: max
+
+jobs:
+  staging:
+    name: Check and publish staging image
+    if: github.repository == 'fractalsynapse/treeseed' && !github.event.deleted
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: staging
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.publish.outputs.image }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/treeseed-checks
+        with:
+          suite: light
+      - id: publish
+        uses: ./.github/actions/treeseed-publish-image
+        with:
+          token: ${{ github.token }}
+          tag: staging
+
+  verify:
+    name: Smoke test the image pulled from GHCR
+    needs: staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Pull and boot the staged image
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+          TREESEED_AUDIT_IMAGE: ${{ needs.staging.outputs.image }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker pull "$TREESEED_AUDIT_IMAGE"
+          npm run audit:publishing -- light
