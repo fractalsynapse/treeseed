@@ -1,0 +1,81 @@
+{
+  "name": "@fractalsynapse/treeseed",
+  "version": "0.1.0-beta.8",
+  "description": "TreeSeed publishing runtime and extension SDK",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fractalsynapse/treeseed.git",
+    "directory": "packages/platform"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "bin": {
+    "trsd": "./dist/cli.js",
+    "treeseed": "./dist/cli.js"
+  },
+  "exports": {
+    ".": "./dist/runtime.js",
+    "./package.json": "./package.json",
+    "./sdk": "./dist/sdk.js",
+    "./runtime": "./dist/runtime.js",
+    "./profile": "./dist/profile.js",
+    "./astro": "./dist/astro.js",
+    "./reader": "./dist/reader.js",
+    "./contracts": "./dist/contracts.js",
+    "./client": "./dist/client.js",
+    "./operations": "./dist/operations.js",
+    "./theme.css": "./assets/theme.css",
+    "./publishing": "./dist/publishing.js",
+    "./postgres": "./dist/postgres.js",
+    "./book-sections": "./dist/book-sections.js",
+    "./artifacts": "./dist/artifacts.js",
+    "./digest": "./dist/digest.js",
+    "./treeseed-plugin-publishing-database.json": "./treeseed-plugin-publishing-database.json",
+    "./treeseed-plugin-publishing-records.json": "./treeseed-plugin-publishing-records.json",
+    "./treeseed-plugin-publishing-identity.json": "./treeseed-plugin-publishing-identity.json",
+    "./treeseed-plugin-publishing-web.json": "./treeseed-plugin-publishing-web.json",
+    "./publishing/database": "./dist/publishing/database.js",
+    "./publishing/identity": "./dist/publishing/identity-plugin.js",
+    "./publishing/records": "./dist/publishing/records.js",
+    "./publishing/web": "./dist/publishing/plugin.js",
+    "./publishing/migrate": "./dist/publishing/migrate.js",
+    "./ui/EditionHeading.astro": "./ui/EditionHeading.astro"
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md",
+    "assets",
+    "treeseed-plugin-*.json",
+    "ui"
+  ],
+  "dependencies": {
+    "@fontsource-variable/geist": "5.3.0",
+    "@fontsource-variable/space-grotesk": "5.3.0",
+    "@hono/node-server": "2.1.11",
+    "@modelcontextprotocol/server": "2.4.0",
+    "@types/pg": "8.23.1",
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1",
+    "cordis": "4.0.0-rc.14",
+    "hono": "4.13.23",
+    "markdown-it": "15.0.3",
+    "openid-client": "6.9.1",
+    "pg": "8.23.1",
+    "yaml": "2.9.1"
+  },
+  "peerDependencies": {
+    "astro": "^7.4.14"
+  },
+  "peerDependenciesMeta": {
+    "astro": {
+      "optional": true
+    }
+  }
+}

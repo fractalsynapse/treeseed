@@ -1,0 +1,21 @@
+{
+  "realm": "treeseed",
+  "displayName": "TreeSeed",
+  "enabled": true,
+  "registrationAllowed": false,
+  "resetPasswordAllowed": true,
+  "verifyEmail": true,
+  "clients": [
+    {
+      "clientId": "treeseed-web",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": ["${TREESEED_ORIGIN}/auth/callback"],
+      "webOrigins": ["${TREESEED_ORIGIN}"],
+      "attributes": {"pkce.code.challenge.method": "S256"}
+    }
+  ],
+  "smtpServer": {"host": "mail", "port": "1025", "from": "accounts@treeseed.local"}
+}

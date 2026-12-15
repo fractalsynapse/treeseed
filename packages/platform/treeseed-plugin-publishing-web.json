@@ -1,0 +1,13 @@
+{
+  "id": "publishing-web",
+  "sdk": 1,
+  "entry": "./dist/publishing/plugin.js",
+  "requires": [
+    "publishingDatabase",
+    "publishingRecords",
+    "publishingIdentity"
+  ],
+  "provides": [
+    "treeseedApplication"
+  ]
+}

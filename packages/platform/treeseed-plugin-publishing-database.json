@@ -1,0 +1,8 @@
+{
+  "id": "publishing-database",
+  "sdk": 1,
+  "entry": "./dist/publishing/database.js",
+  "provides": [
+    "publishingDatabase"
+  ]
+}

@@ -1,0 +1,19 @@
+transport:
+  product:
+    endpoint: /mcp
+    protocol: "2026-07-28"
+bindings:
+  browserOnly: []
+tools: {}
+resources:
+  exact_release:
+    name: Exact publishing release
+    operationId: getPublishedRelease
+    uiRoute: exact-release
+    uriTemplate: treeseed://collections/{slug}/releases/{release}
+    mimeType: application/json
+    argumentBindings:
+      slug: path:slug
+      release: path:release
+    schema:
+      $ref: openapi.yaml#/components/schemas/PublishedRelease

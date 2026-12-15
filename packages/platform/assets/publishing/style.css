@@ -1,0 +1,25 @@
+@font-face { font-family: 'Geist Variable'; src: url('/fonts/geist.woff2') format('woff2'); font-style: normal; font-weight: 100 900; font-display: swap; }
+@font-face { font-family: 'Space Grotesk Variable'; src: url('/fonts/space-grotesk.woff2') format('woff2'); font-style: normal; font-weight: 300 700; font-display: swap; }
+body { margin: 0; line-height: 1.55; }
+.top { min-height: 64px; padding: 10px max(20px, calc((100vw - 1050px) / 2)); border-bottom: 1px solid var(--divider); background: var(--surface); display: flex; justify-content: space-between; align-items: center; gap: 20px; flex-wrap: wrap; }
+.brand { font-family: var(--heading-font); font-size: 1.45rem; font-weight: 750; text-decoration: none; }
+.top nav { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+.top nav form { margin: 0; }
+main { max-width: 85ch; margin: 0 auto; padding: 40px 20px 64px; }
+h1 { font-size: clamp(1.9rem, 5vw, 3rem); margin: 0 0 26px; }
+h2 { font-size: 1.35rem; }
+.panel { border: 1px solid var(--divider); border-radius: 8px; background: var(--surface); padding: clamp(14px, 4vw, 28px); margin: 18px 0; }
+.panel > :first-child { margin-top: 0; }
+.panel > :last-child { margin-bottom: 0; }
+.secondary { color: var(--secondary); }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); gap: 18px; }
+.form { display: grid; gap: 14px; }
+label { display: grid; font-weight: 600; gap: 4px; }
+input, select, textarea, button { font: inherit; padding: 8px 10px; border: 1px solid var(--control-border); border-radius: 5px; color: var(--text); background: var(--surface); }
+textarea { width: 100%; resize: vertical; font-family: ui-monospace, monospace; }
+button { justify-self: start; cursor: pointer; font-weight: 600; }
+button[type=submit] { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+.prose img { max-width: 100%; height: auto; }
+.prose pre { overflow: auto; padding: 12px; background: var(--subtle); }
+.cols pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.prose { overflow-wrap: anywhere; }
