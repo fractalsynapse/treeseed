@@ -21,6 +21,8 @@ The initial public package is already available. After `release.yml` reaches Git
 
 Update the version in `packages/platform/package.json` and sync the root npm lock with `npm install --package-lock-only`. Review the package file list and both consumers' cutover evidence. After the reviewed commit is on `main`, push a new bare version tag matching the package version. Prereleases use the npm `next` tag and stable releases use `latest`. GHCR uses the exact version as its release tag. If release verification fails after either registry has accepted an artifact, rerun the failed jobs with the preserved artifacts. A retry accepts an existing npm version only when its integrity matches the tested archive.
 
+The verify job allows up to 20 minutes for npm to make a newly published version installable. If scanning or manual review takes longer, rerun the verify job when the version appears in the registry. [npm publish-time scanning](https://blog.github.com/changelog/2026-07-28-npm-publish-time-malware-scanning-and-dual-use-metadata/)
+
 ## Check each consumer
 
 Run `npm test` and `npm run audit:publishing` in TreeSeed. The standalone audit boots a disposable stack, provisions Keycloak identities, creates a working group and two linked editions, and verifies the released collection through the browser, HTTP, MCP, and Markdown. A release review belongs to the publisher who created it and pins the exact editions and order for 30 minutes. Confirming it after a new draft still publishes the reviewed edition. Replaying confirmation keeps the same release ID, including after withdrawal. For TeamSeed use its [runtime migration procedure](../../teamseed/docs/tree-seed-split.md) and keep the existing single-stack acceptance gate.

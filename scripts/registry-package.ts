@@ -47,12 +47,14 @@ if (mode === 'publish') {
     });
   }
 } else {
+  const availabilityDeadline = Date.now() + 20 * 60_000;
   let available = await checkRegistry();
-  for (let attempt = 0; !available && attempt < 10; attempt++) {
-    await setTimeout(3_000);
+  if (!available) console.log(`Waiting for npm to make ${name}@${version} available after publication.`);
+  while (!available && Date.now() < availabilityDeadline) {
+    await setTimeout(Math.min(15_000, availabilityDeadline - Date.now()));
     available = await checkRegistry();
   }
-  if (!available) throw new Error(`${name}@${version} is still missing from npm.`);
+  if (!available) throw new Error(`${name}@${version} was not available from npm within 20 minutes of verification starting.`);
   execFileSync(process.execPath, ['--test', 'tests/publishing/packed-consumer.test.mts'], {
     stdio: 'inherit',
     env: { ...process.env, TREESEED_TEST_VERSION: version, TREESEED_TEST_INTEGRITY: integrity },
