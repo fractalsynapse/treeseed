@@ -21,6 +21,6 @@ npm test
 npm run audit:publishing
 ```
 
-The standalone audit uses fresh PostgreSQL and Keycloak volumes and Chromium under the same host lock as the TeamSeed audits. Use `npm run build:compat` and `npm run audit` for the inherited TeamSeed compatibility profile during the split. Its deployment lives in `compose.compat.yaml`. The publishing deployment image includes only publishing sources, shared runtime code, and the standalone migrations.
+The standalone audit uses fresh PostgreSQL and Keycloak volumes and Chromium under the same host lock as the TeamSeed audits. For Platfolio, see the [hosting guide](docs/platfolio.md).
 
 The [package README](packages/platform/README.md) covers the CLI and SDK. [Publishing browser routes](packages/platform/assets/publishing/sitemap.yaml) · [HTTP API](packages/platform/assets/publishing/openapi.yaml) · [MCP catalog](packages/platform/assets/publishing/mcp.yaml) · [Split notes](docs/tree-seed-split.md)

@@ -1,0 +1,19 @@
+services:
+  postgres:
+    image: postgres:18.7-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
+  app:
+    build: .
+    expose: ['4322']
+    environment:
+      HOST: '0.0.0.0'
+      PORT: '4322'
+      TREESEED_DEPLOY_PROFILE: hosted
+      TREESEED_ORIGIN:
+      TREESEED_ISSUER:
+      TREESEED_IDENTITY_ORIGIN: ''
+      TREESEED_ADMIN_EMAIL:
+      PGHOST:
+      PGPORT:
+      PGDATABASE:
+      PGUSER:
+      PGPASSWORD:
