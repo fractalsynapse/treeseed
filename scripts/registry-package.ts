@@ -24,7 +24,7 @@ const archive = resolve(directory, filename);
 const integrity = 'sha512-' + createHash('sha512').update(readFileSync(archive)).digest('base64');
 if (integrity !== metadata.integrity) throw new Error('The archive integrity differs from the pack report.');
 
-type RegistryVersion = { dist?: { integrity?: string } };
+type RegistryVersion = { dist?: { integrity?: string; tarball?: string } };
 
 async function checkRegistry() {
   // The version endpoint can update before the package metadata used by npm install.
@@ -43,6 +43,20 @@ async function checkRegistry() {
   if (!installed) return false;
   if (installed.dist?.integrity !== integrity) {
     throw new Error(`${name}@${version} already exists with different integrity.`);
+  }
+  if (mode === 'publish') return true;
+
+  // npm can list a version before its archive is downloadable.
+  const tarball = new URL(installed.dist.tarball ?? '', registry);
+  if (tarball.href !== new URL(`${name}/-/treeseed-${version}.tgz`, registry).href) {
+    throw new Error(`Unexpected download URL for ${name}@${version}.`);
+  }
+  const download = await fetch(tarball, { signal: AbortSignal.timeout(10_000) });
+  if (download.status === 404) return false;
+  if (!download.ok) throw new Error(`npm download returned HTTP ${download.status}.`);
+  const downloadedIntegrity = 'sha512-' + createHash('sha512').update(Buffer.from(await download.arrayBuffer())).digest('base64');
+  if (downloadedIntegrity !== integrity) {
+    throw new Error(`The published archive for ${name}@${version} differs from the tested artifact.`);
   }
   return true;
 }
