@@ -129,9 +129,9 @@ jobs:
         with:
           artifact-ids: ${{ needs.checks.outputs.package-artifact }}
           path: ${{ runner.temp }}/treeseed-package
+      - run: npm ci
       - name: Verify npm integrity and boot a registry-installed derivative
         run: node scripts/registry-package.ts verify "$RUNNER_TEMP/treeseed-package"
-      - run: npm ci
       - run: npx playwright install --with-deps chromium
       - name: Pull the release image and run the full publishing audit
         env:
