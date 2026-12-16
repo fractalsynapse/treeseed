@@ -1,0 +1,6 @@
+{
+  "id": "publishing-presentation",
+  "sdk": 1,
+  "entry": "./dist/publishing/presentation.js",
+  "provides": ["publishingPresentation"]
+}

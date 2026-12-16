@@ -1,11 +1,20 @@
 import { randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
-import { digestJson } from './digest.ts';
+import type { ReleaseRow, Series } from './publishing/releases.ts';
+import { releaseService, type ReleaseService } from './publishing/release-service.ts';
 import { inTransaction } from './postgres.ts';
+import { documentVersions, insertDocument, lockDocument, type DocumentVersions } from './documents.ts';
 
 type Database = Pick<PoolClient, 'query'>;
 export type Actor = { id: string; email: string; administrator: boolean };
 export type Edition = { id: string; book_id: string; number: number; title: string; markdown: string; related: string | null };
+type CollectionBook = { id: string; team_id: string | null };
+type CollectionEdition = { id: string; document_id: string; number: number; content: { title: string; bodyMarkdown: string; related?: string } };
+const workspaceId = 'standalone';
+const editionFromRow = (row: CollectionEdition): Edition => ({
+  id: row.id, book_id: row.document_id, number: row.number, title: row.content.title,
+  markdown: row.content.bodyMarkdown, related: row.content.related ?? null,
+});
 export type Collection = { id: string; title: string; slug: string; group_id: string };
 export type Release = { id: string; title: string; manifest: Edition[]; markdown: string; withdrawn_at: Date | null };
 
@@ -41,7 +50,18 @@ async function requireRole(db: Database, actor: Actor, group: string, role: Role
   if (!actor.administrator && ranks[membership.role!] < ranks[role]) throw new PublishingError(403, 'Your group role does not permit this change.');
 }
 
-export function publishingStore(pool: Pool) {
+export type SaveEdition = {
+  title: string; markdown: string; group: string; book?: string; base?: string; related?: string;
+};
+
+export type PublishingPolicy = {
+  checkEdition?(actor: Readonly<Actor>, edition: Readonly<SaveEdition>): void | Promise<void>;
+  checkRelease?(actor: Readonly<Actor>, collection: Readonly<Collection>, manifest: ReadonlyArray<Readonly<Edition>>): void | Promise<void>;
+};
+
+export function publishingStore(
+  pool: Pool, policy: PublishingPolicy = {}, releases: ReleaseService = releaseService, versions: DocumentVersions = documentVersions,
+) {
   async function collections(actor: Actor) {
     const { rows } = await pool.query<Collection>(
       'SELECT c.* FROM tree_collections c LEFT JOIN tree_members m ON m.group_id = c.group_id AND m.user_id = $1 WHERE $2 OR m.role IS NOT NULL ORDER BY c.title',
@@ -76,38 +96,49 @@ export function publishingStore(pool: Pool) {
 
   async function groupEditions(actor: Actor, group: string) {
     await requireRole(pool, actor, group, 'reader');
-    const { rows } = await pool.query<Edition>('SELECT e.* FROM tree_editions e JOIN tree_books b ON b.id = e.book_id WHERE b.group_id = $1 ORDER BY e.title, e.number DESC', [group]);
-    return rows;
+    const rows = await versions.readEditionRows<CollectionBook, CollectionEdition>(pool, { workspaceId, teams: [group] }, new Date());
+    return rows.flatMap(({ edition }) => edition ? [editionFromRow(edition)] : [])
+      .sort((left, right) => left.title.localeCompare(right.title) || right.number - left.number);
   }
 
   async function editions(actor: Actor, book: string) {
-    const { rows: [record] } = await pool.query<{ group_id: string }>('SELECT group_id FROM tree_books WHERE id = $1', [recordId(book)]);
+    const { rows: [record] } = await pool.query<{ team_id: string }>(
+      'SELECT team_id FROM governance_books WHERE id = $1 AND workspace_id = $2', [recordId(book), workspaceId]);
     if (!record) throw new PublishingError(404, 'Record unavailable.');
-    await requireRole(pool, actor, record.group_id, 'reader');
-    const { rows } = await pool.query<Edition>('SELECT * FROM tree_editions WHERE book_id = $1 ORDER BY number DESC', [book]);
-    return { group: record.group_id, editions: rows };
+    await requireRole(pool, actor, record.team_id, 'reader');
+    const history = await versions.listStoredEditions<CollectionEdition>(pool, book);
+    return { group: record.team_id, editions: history.map(editionFromRow) };
   }
 
-  async function saveEdition(actor: Actor, input: { title: string; markdown: string; group: string; book?: string; base?: string; related?: string }) {
+  async function saveEdition(actor: Actor, input: SaveEdition) {
     if (!input.markdown.trim() || input.markdown.length > 2_000_000) throw new PublishingError(400, 'Enter a Markdown document of up to two million characters.');
     return inTransaction(pool, async db => {
       await requireRole(db, actor, input.group, 'editor');
       const book = input.book ? recordId(input.book) : randomUUID();
-      let number = 1;
+      const scoped = { workspaceId, teams: [input.group] };
+      let head: string | null = null;
+      const stale = () => new PublishingError(409, 'A newer edition exists. Reopen the book before revising.');
       if (input.book) {
-        const { rowCount } = await db.query('SELECT id FROM tree_books WHERE id = $1 AND group_id = $2 FOR UPDATE', [book, input.group]);
-        if (!rowCount) throw new PublishingError(404, 'Record unavailable.');
-        const { rows: [head] } = await db.query<Edition>('SELECT id, number FROM tree_editions WHERE book_id = $1 ORDER BY number DESC LIMIT 1', [book]);
-        if (!head || head.id !== input.base) throw new PublishingError(409, 'A newer edition exists. Reopen the book before revising.');
-        number = head.number + 1;
-      } else await db.query('INSERT INTO tree_books VALUES ($1, $2)', [book, input.group]);
-      const related = input.related ? recordId(input.related) : null;
-      if (related) {
-        const { rowCount } = await db.query('SELECT e.id FROM tree_editions e JOIN tree_books b ON b.id = e.book_id WHERE e.id = $1 AND b.group_id = $2', [related, input.group]);
-        if (!rowCount) throw new PublishingError(400, 'Choose a linked edition from this working group.');
+        const target = await lockDocument(db, scoped, book);
+        if (target?.team_id !== input.group) throw new PublishingError(404, 'Record unavailable.');
+        head = await versions.readHeadEditionId(db, book) ?? null;
+        if (!head) throw stale();
       }
-      await db.query('INSERT INTO tree_editions VALUES ($1, $2, $3, $4, $5, $6, $7)',
-        [randomUUID(), book, number, titleText(input.title), input.markdown, related, actor.id]);
+      await versions.saveDocumentVersion(db, {
+        documentId: book, baseVersionId: input.book ? input.base ?? null : null, currentVersionId: head, invalidBase: stale,
+        async prepare() {
+          const related = input.related ? recordId(input.related) : null;
+          if (related) {
+            const { rowCount } = await db.query(`SELECT e.id FROM governance_editions e JOIN governance_books b ON b.id = e.document_id
+              WHERE e.id = $1 AND b.team_id = $2 AND b.workspace_id = $3`, [related, input.group, workspaceId]);
+            if (!rowCount) throw new PublishingError(400, 'Choose a linked edition from this working group.');
+          }
+          const title = titleText(input.title);
+          await policy.checkEdition?.({ ...actor }, { ...input, title });
+          if (!input.book) await insertDocument(db, { id: book, workspaceId, kind: 'book', title, teamId: input.group, visibility: 'team' });
+          return { authorId: actor.id, now: new Date(), content: { title, bodyMarkdown: input.markdown, related } };
+        },
+      });
       return book;
     });
   }
@@ -132,78 +163,87 @@ export function publishingStore(pool: Pool) {
   async function projectRelease(actor: Actor, id: string, pins: string[], db: Database = pool) {
     const entry = await collection(actor, id, 'publisher', db);
     if (!pins.length || pins.length > 100 || new Set(pins).size !== pins.length) throw new PublishingError(400, 'Choose between 1 and 100 distinct editions.');
-    const { rows: manifest } = await db.query<Edition>(`SELECT e.id, e.book_id, e.number, e.title, e.markdown, e.related
-      FROM unnest($1::uuid[]) WITH ORDINALITY AS p(id, ord)
-      JOIN tree_editions e ON e.id = p.id JOIN tree_books b ON b.id = e.book_id
-      WHERE b.group_id = $2 ORDER BY p.ord`, [pins.map(recordId), entry.group_id]);
+    const { rows } = await db.query<CollectionEdition>(`SELECT e.id, e.document_id, e.number, e.content
+      FROM unnest($1::text[]) WITH ORDINALITY AS p(id, ord)
+      JOIN governance_editions e ON e.id = p.id JOIN governance_books b ON b.id = e.document_id
+      WHERE b.team_id = $2 AND b.workspace_id = $3 ORDER BY p.ord`, [pins.map(recordId), entry.group_id, workspaceId]);
+    const manifest = rows.map(editionFromRow);
     if (manifest.length !== pins.length || new Set(manifest.map(edition => edition.book_id)).size !== manifest.length) {
       throw new PublishingError(400, 'Choose one available edition per book in the working group.');
     }
     const projected = manifest.map(({ related, ...edition }) => ({ ...edition, related: related && pins.includes(related) ? related : null }));
+    if (policy.checkRelease) await policy.checkRelease({ ...actor }, { ...entry }, projected.map(edition => ({ ...edition })));
     return { entry, manifest: projected };
   }
 
+  const scope = (actor: Actor) => ({ workspaceId, actorId: actor.id });
+  type CollectionReview = { collectionId: string; pins: string[]; digest: string; canPublish: boolean };
+  type CollectionPublication = Pick<Release, 'title' | 'manifest' | 'markdown'>;
+  const series = ({ id, slug }: Collection, versionId: string | null): Series => ({ kind: 'collection', id, slug, versionId });
+  const release = ({ id, payload, withdrawn_at }: ReleaseRow<CollectionPublication>) => ({ id, ...payload, withdrawn_at });
+
   async function stageRelease(actor: Actor, id: string, pins: string[]) {
-    return inTransaction(pool, async db => {
+    return inTransaction(pool, db => releases.stageReleaseReview(db, scope(actor), randomUUID(), undefined, async ({ id: reviewId }) => {
       const projection = await projectRelease(actor, id, pins, db);
-      const reviewId = randomUUID();
-      await db.query(`INSERT INTO tree_release_reviews (id, collection_id, reviewer_id, edition_ids, projection_digest, expires_at)
-        VALUES ($1,$2,$3,$4,$5,clock_timestamp() + interval '30 minutes')`,
-      [reviewId, id, actor.id, pins, digestJson(projection)]);
-      return { ...projection, reviewId };
-    });
+      const review: CollectionReview = { collectionId: id, pins, digest: releases.projectedReview(projection, []).digest, canPublish: true };
+      return { review, result: { ...projection, reviewId } };
+    }));
   }
 
   async function publish(actor: Actor, id: string, reviewId: string) {
     return inTransaction(pool, async db => {
       recordId(reviewId);
       const entry = await collection(actor, id, 'publisher', db);
-      await db.query('SELECT id FROM tree_collections WHERE id = $1 FOR UPDATE', [entry.id]);
-      const { rows: [review] } = await db.query<{ edition_ids: string[]; projection_digest: string; expired: boolean }>(
-        `SELECT edition_ids, projection_digest, expires_at <= clock_timestamp() AS expired
-        FROM tree_release_reviews WHERE id = $1 AND collection_id = $2 AND reviewer_id = $3`, [reviewId, id, actor.id]);
-      if (!review) throw new PublishingError(404, 'Release review unavailable.');
-      const { rowCount } = await db.query('SELECT id FROM tree_releases WHERE collection_id = $1 AND id = $2', [entry.id, reviewId]);
-      if (rowCount) return { slug: entry.slug, id: reviewId };
-      if (review.expired) throw new PublishingError(409, 'This release review expired. Preview the collection again.');
-      const projection = await projectRelease(actor, id, review.edition_ids, db);
-      if (digestJson(projection) !== review.projection_digest) {
-        throw new PublishingError(409, 'The collection changed. Preview the release again.');
-      }
-      const { entry: reviewed, manifest } = projection;
-      const markdown = [`# ${reviewed.title}`, ...manifest.map(item => `## ${item.title} · Edition ${item.number}\n\n${item.markdown}`)].join('\n\n') + '\n';
-      await db.query('INSERT INTO tree_releases (id, collection_id, title, manifest, markdown) VALUES ($1,$2,$3,$4,$5)',
-        [reviewId, reviewed.id, reviewed.title, JSON.stringify(manifest), markdown]);
-      await db.query('UPDATE tree_collections SET current_release = $2 WHERE id = $1', [reviewed.id, reviewId]);
-      return { slug: reviewed.slug, id: reviewId };
+      await releases.lockReleases(db, workspaceId);
+      const review = await releases.findReview<CollectionReview>(db, scope(actor), reviewId);
+      if (review?.preview.collectionId !== id) throw new PublishingError(404, 'Release review unavailable.');
+      const result = { slug: entry.slug, id: reviewId };
+      const now = await releases.publicationTime(db);
+      return releases.confirmRelease({
+        saved: review.preview, expiresAt: review.expires_at, now, digest: review.preview.digest, replayExpired: true,
+        async existing() { return await releases.findReleaseFromReview(db, workspaceId, reviewId) ? result : undefined; },
+        async project() { return releases.projectedReview(await projectRelease(actor, id, review.preview.pins, db), []); },
+        async commit({ entry: reviewed, manifest }) {
+          const markdown = [`# ${reviewed.title}`, ...manifest.map(item => `## ${item.title} · Edition ${item.number}\n\n${item.markdown}`)].join('\n\n') + '\n';
+          await releases.saveRelease(db, scope(actor), { id: reviewId, series: series(reviewed, reviewId), reviewId,
+            projection: { title: reviewed.title, manifest, markdown }, now });
+          return result;
+        },
+        reject(reason) {
+          throw new PublishingError(409, reason === 'preview_expired' ? 'This release review expired. Preview the collection again.'
+            : 'The collection changed. Preview the release again.');
+        },
+      });
     });
   }
 
   async function releaseHistory(actor: Actor, id: string) {
-    await collection(actor, id);
-    const { rows } = await pool.query<Pick<Release, 'id' | 'withdrawn_at'>>('SELECT id, withdrawn_at FROM tree_releases WHERE collection_id = $1 ORDER BY issued_at DESC', [id]);
-    return rows;
+    const entry = await collection(actor, id);
+    return (await releases.listReleases(pool, workspaceId, { slug: entry.slug })).map(({ id, withdrawn_at }) => ({ id, withdrawn_at }));
   }
 
-  async function withdraw(actor: Actor, id: string, release: string) {
+  async function withdraw(actor: Actor, id: string, releaseId: string) {
     return inTransaction(pool, async db => {
-      await collection(actor, id, 'publisher', db);
-      const result = await db.query('UPDATE tree_releases SET withdrawn_at = COALESCE(withdrawn_at, now()) WHERE collection_id = $1 AND id = $2', [id, recordId(release)]);
-      if (!result.rowCount) throw new PublishingError(404, 'Release unavailable.');
+      const entry = await collection(actor, id, 'publisher', db);
+      await releases.lockReleases(db, workspaceId);
+      const { rows: [row] } = await db.query<{ slug: string; withdrawn_at: Date | null }>(
+        'SELECT slug, withdrawn_at FROM publications WHERE workspace_id = $1 AND id = $2', [workspaceId, recordId(releaseId)]);
+      if (row?.slug !== entry.slug) throw new PublishingError(404, 'Release unavailable.');
+      if (!row.withdrawn_at) await releases.withdrawRelease(db, scope(actor), releaseId, await releases.publicationTime(db), 'Collection withdrawn');
     });
   }
 
   async function publicRelease(slug: string, id?: string) {
-    const { rows: [release] } = await pool.query<Release>(`SELECT r.* FROM tree_collections c
-      JOIN tree_releases r ON r.collection_id = c.id AND r.id = COALESCE($2::uuid, c.current_release)
-      WHERE c.slug = $1 AND r.withdrawn_at IS NULL`, [slug, id ? recordId(id) : null]);
-    if (!release) throw new PublishingError(404, 'Release unavailable.');
-    return release;
+    const saved = await releases.findPublicRelease<CollectionPublication>(pool, workspaceId, slug, id ? recordId(id) : undefined);
+    if (!saved) throw new PublishingError(404, 'Release unavailable.');
+    return release(saved);
   }
 
   async function publicLibrary() {
-    const { rows } = await pool.query<{ slug: string; title: string }>(`SELECT c.slug, r.title FROM tree_collections c
-      JOIN tree_releases r ON r.id = c.current_release WHERE r.withdrawn_at IS NULL ORDER BY r.title`);
+    const { rows } = await pool.query<{ slug: string; title: string }>(`SELECT slug, title FROM (
+      SELECT DISTINCT ON (slug) slug, payload->>'title' AS title, withdrawn_at
+      FROM publications WHERE workspace_id = $1 ORDER BY slug, publication_sequence DESC
+    ) latest WHERE withdrawn_at IS NULL ORDER BY title`, [workspaceId]);
     return rows;
   }
 

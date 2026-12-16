@@ -51,4 +51,4 @@ stack exec -T identity bash -euc '
     "$kcadm" set-password -r treeseed --username "$name" --new-password "audit-only-password"
   done
 '
-node --test tests/publishing/standalone.test.mts
+node --test tests/publishing/standalone.test.mts || { stack logs --no-color --tail 50 app; exit 1; }

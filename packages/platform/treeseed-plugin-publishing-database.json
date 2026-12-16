@@ -4,5 +4,8 @@
   "entry": "./dist/publishing/database.js",
   "provides": [
     "publishingDatabase"
+  ],
+  "migrations": [
+    "./assets/publishing/migrations/001_publishing.sql"
   ]
 }

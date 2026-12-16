@@ -51,7 +51,7 @@ services:
     ports: ['127.0.0.1:${TREESEED_MAIL_PORT:-18184}:8025']
   migrate:
     <<: *app
-    command: [node, scripts/prepare-publishing.ts]
+    command: [trsd, migrate]
     environment: *database
     depends_on:
       postgres: { condition: service_healthy }

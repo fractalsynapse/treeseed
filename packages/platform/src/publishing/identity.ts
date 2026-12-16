@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { Pool } from 'pg';
 import * as oidc from 'openid-client';
+import { oidcProvider } from '../application/identity.ts';
 import { inTransaction } from '../postgres.ts';
 import { PublishingError, type Actor } from '../publishing.ts';
 
@@ -8,13 +9,12 @@ const token = () => randomBytes(32).toString('base64url');
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 
 export async function publishingIdentity(pool: Pool, origin: URL, issuer: URL, identityOrigin: URL, administratorEmail: string) {
+  const provider = oidcProvider(issuer, identityOrigin);
   const client = await oidc.discovery(issuer, 'treeseed-web', undefined, undefined, {
     execute: issuer.protocol === 'http:' ? [oidc.allowInsecureRequests] : [],
     [oidc.customFetch]: (input, options) => {
-      const url = new URL(input);
-      if (url.origin !== issuer.origin) throw new Error('OIDC endpoint differs from the configured issuer origin.');
       const body = options.body instanceof Uint8Array ? new Uint8Array(options.body) : options.body;
-      return fetch(new URL(url.pathname + url.search, identityOrigin), { ...options, body });
+      return provider.fetch(input, { ...options, body });
     },
   });
   const callback = new URL('/auth/callback', origin);

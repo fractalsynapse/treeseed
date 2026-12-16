@@ -1,17 +1,19 @@
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { publishingBundle, publishingBundleVersion } from './bundle.ts';
 import AjvDefault, { type Ajv as AjvInstance } from 'ajv';
 import { sdkVersion, type PluginManifest, type RouteContribution } from './sdk.ts';
 
-type Selection = { manifest: string; config?: unknown }
+export type Selection = { manifest: string; config?: unknown }
   | { package: string; version: string; plugin?: string; config?: unknown };
 export type Profile = {
   name: string;
   webBuild?: boolean;
-  base: Selection[];
+  bundle?: 'publishing';
+  base?: Selection[];
   plugins?: Selection[];
   replace?: Record<string, string>;
   required?: string[];
@@ -19,6 +21,11 @@ export type Profile = {
 type ResolvedPlugin = { manifest: PluginManifest; entry: string; boundary: string; location: string; config?: unknown };
 export type PluginPlan = {
   name: string; profile: Profile; plugins: ResolvedPlugin[]; routes: RouteContribution[]; digest: string; webDirectory?: URL;
+  operations: { id: string; owner: string; replace: boolean }[];
+  commands: { id: string; owner: string }[];
+  migrations: { id: string; filename: string; checksum: string }[];
+  web?: NonNullable<PluginManifest['web']>;
+  root: string;
 };
 
 const localName = /^[a-z][a-z0-9-]{0,78}$/;
@@ -34,17 +41,24 @@ const selection = { oneOf: [
   }, additionalProperties: false },
 ] };
 const validateProfile = ajv.compile<Profile>({
-  type: 'object', required: ['name', 'base'], additionalProperties: false,
+  type: 'object', required: ['name'], additionalProperties: false,
+  oneOf: [
+    { required: ['base'], properties: { base: {} } },
+    { required: ['bundle'], properties: { bundle: {} } },
+  ],
   properties: {
     name: { type: 'string', pattern: localName.source }, webBuild: { type: 'boolean' }, base: { type: 'array', items: selection },
-    plugins: { type: 'array', items: selection }, replace: { type: 'object', additionalProperties: string }, required: names,
+    bundle: { const: 'publishing' }, plugins: { type: 'array', items: selection }, replace: { type: 'object', additionalProperties: string }, required: names,
   },
 });
 const validateManifest = ajv.compile<PluginManifest>({
   type: 'object', required: ['id', 'sdk', 'entry'], additionalProperties: false,
   properties: {
     id: { type: 'string', pattern: localName.source }, sdk: { type: 'integer' }, entry: string,
-    requires: names, provides: names, configSchema: { anyOf: [{ type: 'object' }, { type: 'boolean' }] },
+    requires: names, provides: names, operations: names, commands: names, migrations: names, prepare: { type: 'boolean' },
+    web: { type: 'object', required: ['source', 'sitemap'], additionalProperties: false,
+      properties: { source: string, sitemap: string, catalogs: names } },
+    configSchema: { anyOf: [{ type: 'object' }, { type: 'boolean' }] },
     routes: { type: 'array', items: {
       type: 'object', required: ['id', 'pattern', 'entrypoint'], additionalProperties: false,
       properties: { id: string, pattern: { type: 'string', pattern: '^/' }, entrypoint: string },
@@ -70,11 +84,14 @@ function inside(root: string, directory: string, path: string) {
   return target;
 }
 
-function resolvePlugin(root: string, chosen: Selection): ResolvedPlugin {
+function resolvePlugin(root: string, chosen: Selection, bundled = false): ResolvedPlugin {
   let filename: string;
   let boundary = root;
   if ('manifest' in chosen) {
-    filename = inside(root, root, chosen.manifest);
+    if (bundled) {
+      boundary = fileURLToPath(new URL('../', import.meta.url));
+      filename = inside(boundary, boundary, './' + relative(boundary, chosen.manifest));
+    } else filename = inside(root, root, chosen.manifest);
   } else {
     const { package: name, version } = chosen;
     if (!packageName.test(name) || !exactVersion.test(version)) throw new Error('Use a package name and an exact version.');
@@ -100,10 +117,11 @@ function resolvePlugin(root: string, chosen: Selection): ResolvedPlugin {
   return { manifest, boundary, location, entry: inside(boundary, location, manifest.entry), config: chosen.config ?? {} };
 }
 
-function select(plugins: ResolvedPlugin[], kind: 'service' | 'route', replace: Record<string, string>, used: Set<string>) {
+function select(plugins: ResolvedPlugin[], kind: 'service' | 'route' | 'operation', replace: Record<string, string>, used: Set<string>) {
   const candidates = new Map<string, string[]>();
   for (const { manifest } of plugins) {
-    const keys = kind === 'service' ? manifest.provides ?? [] : (manifest.routes ?? []).map(route => route.id);
+    const keys = kind === 'service' ? manifest.provides ?? [] :
+      kind === 'operation' ? manifest.operations ?? [] : (manifest.routes ?? []).map(route => route.id);
     for (const key of keys) candidates.set(key, [...candidates.get(key) ?? [], manifest.id]);
   }
   return new Map([...candidates].map(([key, owners]) => {
@@ -145,32 +163,71 @@ function fileHash(filename: string) {
   return createHash('sha256').update(readFileSync(filename)).digest('hex');
 }
 
+function webSourceHashes(directory: string) {
+  return readdirSync(directory, { recursive: true, withFileTypes: true })
+    .filter(entry => entry.isFile())
+    .map(entry => resolve(entry.parentPath, entry.name))
+    .sort()
+    .map(filename => [relative(directory, filename), fileHash(filename)]);
+}
+
 export function resolveProfile(filename: string, profile = readProfile(filename)): PluginPlan {
   if (!validateProfile(profile)) throw new Error(`Invalid TreeSeed profile: ${ajv.errorsText(validateProfile.errors)}`);
   const root = realpathSync(dirname(resolve(filename)));
-  const plugins = [...profile.base, ...profile.plugins ?? []].map(chosen => resolvePlugin(root, chosen));
+  const base = profile.bundle ? publishingBundle().map(chosen => resolvePlugin(root, chosen, true))
+    : (profile.base ?? []).map(chosen => resolvePlugin(root, chosen));
+  const plugins = [...base, ...(profile.plugins ?? []).map(chosen => resolvePlugin(root, chosen))];
   if (new Set(plugins.map(plugin => plugin.manifest.id)).size !== plugins.length) throw new Error('Duplicate plugin ID.');
   const used = new Set<string>();
   const replacements = profile.replace ?? {};
   const services = select(plugins, 'service', replacements, used);
   const ordered = orderPlugins(plugins, services, profile.required ?? []);
   const owners = select(plugins, 'route', replacements, used);
+  const operations = [...select(ordered, 'operation', replacements, used)]
+    .map(([id, owner]) => ({ id, owner, replace: Object.hasOwn(replacements, `operation:${id}`) }));
   for (const key of Object.keys(replacements)) {
     if (!used.has(key)) throw new Error(`Unknown replacement: ${key}.`);
   }
   const routes = plugins.flatMap(({ manifest, boundary, location }) => (manifest.routes ?? [])
     .filter(route => owners.get(route.id) === manifest.id)
     .map(route => ({ ...route, entrypoint: inside(boundary, location, route.entrypoint) })));
+  const commands = ordered.flatMap(({ manifest }) => (manifest.commands ?? []).map(id => {
+    if (!/^[a-z][a-z0-9-]*(?::[a-z][a-z0-9-]*)*$/.test(id)) throw new Error(`Invalid TreeSeed command: ${id}.`);
+    return { id, owner: manifest.id };
+  }));
+  if (new Set(commands.map(command => command.id)).size !== commands.length) throw new Error('Duplicate plugin command.');
+  const migrations = ordered.flatMap(({ manifest, boundary, location }) => (manifest.migrations ?? []).map(path => {
+    const name = path.split('/').at(-1)!;
+    if (!/^\d{3}_[a-z_]+\.sql$/.test(name)) throw new Error(`Invalid migration name: ${name}.`);
+    const filename = inside(boundary, location, path);
+    return { id: `${manifest.id}/${name}`, filename, checksum: fileHash(filename) };
+  }));
+  if (new Set(migrations.map(item => item.id)).size !== migrations.length) throw new Error('Duplicate migration ID.');
+  const webContributions = ordered.flatMap(({ manifest, boundary, location }) => manifest.web ? [{
+    ...manifest.web,
+    source: inside(boundary, location, manifest.web.source),
+    sitemap: inside(boundary, location, manifest.web.sitemap),
+    catalogs: (manifest.web.catalogs ?? []).map(path => inside(boundary, location, path)),
+  }] : []);
+  if (webContributions.length > 1) throw new Error('Select one web source catalog.');
+  const web = webContributions[0] ?? (profile.bundle ? {
+    source: fileURLToPath(new URL('../assets/publishing/web/', import.meta.url)),
+    sitemap: fileURLToPath(new URL('../assets/publishing/sitemap.yaml', import.meta.url)),
+    catalogs: ['openapi.yaml', 'mcp.yaml'].map(name => fileURLToPath(new URL(`../assets/publishing/${name}`, import.meta.url))),
+  } : undefined);
   const patterns = routes.map(route => route.pattern.replace(/\[[^\]]+\]/g, part => part.startsWith('[...') ? '[...]' : '[]'));
   if (new Set(patterns).size !== patterns.length) throw new Error('Duplicate browser route pattern.');
   const npmLock = resolve(root, 'package-lock.json');
   const digest = createHash('sha256').update(JSON.stringify({
-    profile, manifests: plugins.map(({ manifest, entry }) => ({ manifest, entryHash: fileHash(entry) })),
+    profile, ...(profile.bundle && { version: publishingBundleVersion() }),
+    ...(migrations.length && { migrations: migrations.map(({ id, checksum }) => ({ id, checksum })) }),
+    ...(web && { catalogs: [web.sitemap, ...web.catalogs].map(fileHash), webFiles: webSourceHashes(web.source) }),
+    manifests: plugins.map(({ manifest, entry }) => ({ manifest, entryHash: fileHash(entry) })),
     routeHashes: routes.map(route => fileHash(route.entrypoint)),
     npmLock: existsSync(npmLock) ? readFileSync(npmLock, 'utf8') : null,
   })).digest('hex');
-  const webDirectory = profile.webBuild || routes.length ? pathToFileURL(resolve(root, 'dist/client') + sep) : undefined;
-  return { name: profile.name, profile, plugins: ordered, routes, digest, webDirectory };
+  const webDirectory = profile.webBuild || web || routes.length ? pathToFileURL(resolve(root, 'dist/client') + sep) : undefined;
+  return { name: profile.name, root, profile, plugins: ordered, routes, operations, commands, migrations, digest, webDirectory, web };
 }
 
 export function lockPath(filename: string) {
@@ -179,7 +236,10 @@ export function lockPath(filename: string) {
 
 export function describeProfile(plan: PluginPlan) {
   return { digest: plan.digest, name: plan.name, plugins: plan.plugins.map(({ manifest }) => manifest.id),
-    routes: plan.routes.map(({ id, pattern }) => ({ id, pattern })) };
+    routes: plan.routes.map(({ id, pattern }) => ({ id, pattern })),
+    ...(plan.operations.length ? { operations: plan.operations } : {}),
+    ...(plan.commands.length ? { commands: plan.commands } : {}),
+    ...(plan.migrations.length ? { migrations: plan.migrations.map(({ id, checksum }) => ({ id, checksum })) } : {}) };
 }
 
 export function profileLock(plan: PluginPlan) {

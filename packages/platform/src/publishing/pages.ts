@@ -1,14 +1,9 @@
 import { html, raw } from 'hono/html';
 import { renderBookMarkdown } from '../reader.ts';
-import type { Actor, Edition, Release } from '../publishing.ts';
+import type { Edition, Release } from '../publishing.ts';
 
-export function page(title: string, body: ReturnType<typeof html>, actor?: Actor) {
-  return html`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>${title} · TreeSeed</title><link rel="stylesheet" href="/theme.css"></head><body>
-  <header class="top"><a class="brand" href="/">TreeSeed</a><nav aria-label="Main navigation">
-  <a href="/">Library</a>${actor ? html`<a href="/work">Workspace</a><form method="post" action="/auth/sign-out"><button>Sign out</button></form>`
-    : html`<a href="/auth/sign-in">Sign in</a>`}</nav></header>
-  <main><h1>${title}</h1>${body}</main></body></html>`;
+export function page(_title: string, body: ReturnType<typeof html>) {
+  return body;
 }
 
 export function editor(group: string, options: Edition[], edition?: Edition) {

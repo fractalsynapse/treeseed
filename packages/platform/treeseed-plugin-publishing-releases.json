@@ -1,0 +1,6 @@
+{
+  "id": "publishing-releases",
+  "sdk": 1,
+  "entry": "./dist/publishing/release-service.js",
+  "provides": ["publishingReleaseService"]
+}

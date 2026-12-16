@@ -1,6 +1,6 @@
 {
   "name": "@fractalsynapse/treeseed",
-  "version": "0.1.0-beta.10",
+  "version": "0.1.0-beta.12",
   "description": "TreeSeed publishing runtime and extension SDK",
   "license": "Apache-2.0",
   "repository": {
@@ -34,6 +34,7 @@
     "./publishing": "./dist/publishing.js",
     "./postgres": "./dist/postgres.js",
     "./migrations": "./dist/migrations.js",
+    "./editions": "./dist/editions.js",
     "./book-sections": "./dist/book-sections.js",
     "./artifacts": "./dist/artifacts.js",
     "./digest": "./dist/digest.js",
@@ -46,7 +47,29 @@
     "./publishing/records": "./dist/publishing/records.js",
     "./publishing/web": "./dist/publishing/plugin.js",
     "./publishing/migrate": "./dist/publishing/migrate.js",
-    "./ui/EditionHeading.astro": "./ui/EditionHeading.astro"
+    "./ui/EditionHeading.astro": "./ui/EditionHeading.astro",
+    "./treeseed-plugin-publishing-policy.json": "./treeseed-plugin-publishing-policy.json",
+    "./treeseed-plugin-publishing-presentation.json": "./treeseed-plugin-publishing-presentation.json",
+    "./publishing/presentation": "./dist/publishing/presentation.js",
+    "./application": "./dist/application/host.js",
+    "./transport": "./dist/application/transport.js",
+    "./mcp": "./dist/application/mcp.js",
+    "./publishing/releases": "./dist/publishing/releases.js",
+    "./publishing/export": "./dist/publishing/export.js",
+    "./documents": "./dist/documents.js",
+    "./publishing/document-versions": "./dist/publishing/document-versions.js",
+    "./publishing/data-access": "./dist/publishing/data-access.js",
+    "./treeseed-plugin-publishing-data-access.json": "./treeseed-plugin-publishing-data-access.json",
+    "./treeseed-plugin-publishing-document-versions.json": "./treeseed-plugin-publishing-document-versions.json",
+    "./xml/format": "./dist/xml/format.js",
+    "./xml/snapshots": "./dist/xml/snapshots.js",
+    "./ui/PageFrame.astro": "./ui/PageFrame.astro",
+    "./publishing/reader": "./dist/publishing/reader.js",
+    "./identity": "./dist/application/identity.js",
+    "./ui/BookReader.astro": "./ui/BookReader.astro",
+    "./publishing/release-service": "./dist/publishing/release-service.js",
+    "./treeseed-plugin-publishing-releases.json": "./treeseed-plugin-publishing-releases.json",
+    "./idempotency": "./dist/idempotency.js"
   },
   "files": [
     "dist",
@@ -69,14 +92,12 @@
     "markdown-it": "15.0.3",
     "openid-client": "6.9.1",
     "pg": "8.23.1",
-    "yaml": "2.9.1"
-  },
-  "peerDependencies": {
-    "astro": "^7.4.14"
-  },
-  "peerDependenciesMeta": {
-    "astro": {
-      "optional": true
-    }
+    "yaml": "2.9.1",
+    "@astrojs/node": "11.1.15",
+    "@astrojs/react": "7.1.9",
+    "astro": "7.4.14",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "sirv": "3.0.2"
   }
 }
