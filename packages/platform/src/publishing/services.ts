@@ -9,6 +9,6 @@ declare module 'cordis' {
     publishingPolicy: PublishingPolicy;
     publishingPresentation: PublishingPresentation;
     publishingRecords: ReturnType<typeof publishingStore>;
-    publishingIdentity: Awaited<ReturnType<typeof publishingIdentity>>;
+    publishingIdentity: (origin: URL) => ReturnType<typeof publishingIdentity>;
   }
 }

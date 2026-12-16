@@ -1,0 +1,22 @@
+---
+interface Props { title: string; product: string; icon?: string; skipLink?: boolean }
+const { title, product, icon, skipLink = false } = Astro.props;
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    {icon && <link rel="icon" type="image/png" href={icon} />}
+    <title>{title} · {product}</title>
+    <slot name="head" />
+  </head>
+  <body>
+    {skipLink && <a class="skip-link" href="#main">Skip to content</a>}
+    <slot />
+  </body>
+</html>
+
+<style is:global>
+  .skip-link:not(:focus) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+</style>

@@ -5,7 +5,7 @@ import type {} from './services.ts';
 
 export type PublishingPresentation = {
   editor: typeof editor;
-  page: typeof page;
+  page(title: string, body: Parameters<typeof page>[1]): ReturnType<typeof page>;
   releaseReader: typeof releaseReader;
   css: string;
 };

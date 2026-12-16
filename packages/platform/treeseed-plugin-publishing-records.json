@@ -4,7 +4,9 @@
   "entry": "./dist/publishing/records.js",
   "requires": [
     "publishingDatabase",
-    "publishingPolicy"
+    "publishingPolicy",
+    "publishingReleaseService",
+    "publishingDocumentVersions"
   ],
   "provides": [
     "publishingRecords"

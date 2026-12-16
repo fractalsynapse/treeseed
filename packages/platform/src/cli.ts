@@ -5,9 +5,10 @@ import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { parseArgs } from 'node:util';
 import { checkProfileLock, describeProfile, lockPath, profileLock, readProfile, resolveLockedProfile, resolveProfile, type Profile } from './profile.ts';
-import { serveProfile } from './runtime.ts';
+import { migrateProfile, runPluginCommand, serveProfile } from './runtime.ts';
+import { buildWeb } from './application/build.ts';
 
-const usage = 'trsd [--profile treeseed.json] init [--bundle publishing] | plugin <list|inspect|add|update|remove|build|check> | serve';
+const usage = 'trsd [--profile treeseed.json] init [--bundle publishing] | plugin <list|inspect|add|update|remove|build|check> | build | migrate | serve | command <name> [args]';
 
 function replaceFile(filename: string, content: unknown) {
   const scratch = resolve(dirname(filename), '.' + basename(filename) + '.' + randomUUID());
@@ -55,16 +56,15 @@ function edit(profile: Profile, operation: string, spec: string, config?: string
 function initialProfile(bundle?: string): Profile {
   if (bundle === undefined) return { name: 'treeseed', base: [] };
   if (bundle !== 'publishing') throw new Error('The available TreeSeed base bundle is publishing.');
-  const { name, version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { name: string; version: string };
-  return {
-    name: 'treeseed',
-    base: ['database', 'policy', 'records', 'identity', 'presentation', 'web'].map(service => ({ package: name, version, plugin: 'publishing-' + service })),
-    required: ['treeseedApplication'],
-  };
+  return { name: 'treeseed', bundle: 'publishing', required: ['treeseedApplication'] };
 }
 
 async function main() {
+  const args = process.argv.slice(2);
+  const commandIndex = args.findIndex((arg, index) => arg === 'command' && args[index - 1] !== '--profile');
+  const commandArgs = commandIndex === -1 ? [] : args.splice(commandIndex + 2);
   const { values, positionals } = parseArgs({
+    args,
     options: {
       profile: { type: 'string', default: 'treeseed.json' }, config: { type: 'string' },
       bundle: { type: 'string' }, help: { type: 'boolean', short: 'h' },
@@ -82,6 +82,9 @@ async function main() {
   if (command === 'serve' && !operation) {
     return serveProfile(resolveLockedProfile(filename));
   }
+  if (command === 'migrate' && !operation) return migrateProfile(resolveLockedProfile(filename));
+  if (command === 'build' && !operation) return buildWeb(filename, resolveLockedProfile(filename));
+  if (command === 'command' && operation) return runPluginCommand(resolveLockedProfile(filename), operation, commandArgs);
   if (command !== 'plugin') throw new Error(usage);
   if (operation === 'list' || operation === 'inspect' || operation === 'check') {
     const plan = resolveProfile(filename);
