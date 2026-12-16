@@ -1,3 +1,4 @@
+import type { SelectedOperation } from './sdk.ts';
 import type { ApprovedContracts } from './contracts.ts';
 import { operationMethod, type ContractMethod } from './method.ts';
 
@@ -14,7 +15,7 @@ export type OperationInput = {
   setBrowserSession?: (identifier: string, expiresAt: Date) => void;
 };
 export type OperationChannel = 'api' | 'mcp';
-type Handler<Actor> = (input: OperationInput, principal: Actor | null, channel: OperationChannel) => unknown | Promise<unknown>;
+export type OperationHandler<Actor> = (input: OperationInput, principal: Actor | null, channel: OperationChannel) => unknown | Promise<unknown>;
 type Problem = 'unavailable' | 'invalid_request' | 'invalid_input';
 
 export type OperationPolicy<Actor> = {
@@ -25,12 +26,22 @@ export type OperationPolicy<Actor> = {
 };
 
 export function createOperationRegistry<Actor>(contracts: ApprovedContracts, policy: OperationPolicy<Actor>) {
-  const handlers = new Map<string, { method: ContractMethod; handle: Handler<Actor> }>();
+  const handlers = new Map<string, { method: ContractMethod; handle: OperationHandler<Actor> }>();
   return {
-    register(id: string, handle: Handler<Actor>) {
+    register(id: string, handle: OperationHandler<Actor>) {
       if (handlers.has(id)) throw new Error(`Operation ${id} is already mounted.`);
       handlers.set(id, { method: operationMethod(contracts, id), handle });
       return () => { handlers.delete(id); };
+    },
+    applyContributions(contributions: readonly SelectedOperation[]) {
+      for (const { id, replace, handle } of contributions) {
+        if (handlers.has(id) !== replace) throw new Error(replace
+          ? `Operation ${id} has no implementation to replace.`
+          : `Operation ${id} is already mounted. Select its replacement in the profile.`);
+        handlers.set(id, { method: operationMethod(contracts, id), handle: handle as OperationHandler<Actor> });
+      }
+      const missing = [...contracts.operations.keys()].filter(id => !handlers.has(id));
+      if (missing.length) throw new Error(`Missing required operations: ${missing.join(', ')}.`);
     },
     entries() { return handlers.entries(); },
     has(id: string) { return handlers.has(id); },

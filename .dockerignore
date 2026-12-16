@@ -12,3 +12,4 @@ playwright-report
 test-results
 tests
 docs/*
+*.lock.json.writer.sqlite*

@@ -21,3 +21,4 @@ dist/
 .treeseed/
 test-results/
 playwright-report/
+*.lock.json.writer.sqlite*
