@@ -1,0 +1,11 @@
+{
+  "id": "working-groups",
+  "sdk": 2,
+  "entry": "./../packages/workspace/src/working-groups.js",
+  "requires": [
+    "publishingDatabase"
+  ],
+  "provides": [
+    "publishingWorkingGroups"
+  ]
+}

@@ -1,0 +1,212 @@
+openapi: 3.1.1
+info:
+  title: TreeSeed public publishing API
+  version: 0.1.0
+paths:
+  /api/v1/collections:
+    get:
+      operationId: listPublishedCollections
+      x-phase: publishing
+      x-policy: {actor: public, scope: library, capability: public:read, effect: read}
+      responses:
+        '200':
+          description: Collections with an available current release
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [slug, title]
+                  additionalProperties: false
+                  properties:
+                    slug: {type: string}
+                    title: {type: string}
+  /api/v1/collections/{slug}/releases/{release}:
+    get:
+      operationId: getPublishedRelease
+      x-phase: publishing
+      x-policy: {actor: public, scope: library, capability: public:read, effect: read}
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema: {type: string, pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$', maxLength: 100}
+        - name: release
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Exact collection release
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublishedRelease'}
+        '404':
+          description: Release unavailable
+  # Publishing browser actions dispatch through the operation registry.
+  /:
+    get:
+      operationId: library
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: read}
+      responses:
+        '200':
+          description: Browser response
+  /read/{slug}/{release}/download:
+    get:
+      operationId: downloadRelease
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: read}
+      parameters:
+        - {name: slug, in: path, required: true, schema: {type: string}}
+        - {name: release, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Browser response
+  /read/{slug}/{release}:
+    get:
+      operationId: exactRelease
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: read}
+      parameters:
+        - {name: slug, in: path, required: true, schema: {type: string}}
+        - {name: release, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Browser response
+  /read/{slug}:
+    get:
+      operationId: currentRelease
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: read}
+      parameters:
+        - {name: slug, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Browser response
+  /work:
+    get:
+      operationId: workspace
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: read}
+      responses:
+        '200':
+          description: Browser response
+  /work/groups:
+    post:
+      operationId: createPublishingGroup
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: write}
+      responses:
+        '200':
+          description: Browser response
+  /work/groups/{group}/members:
+    post:
+      operationId: setPublishingGroupMember
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: write}
+      parameters:
+        - {name: group, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Browser response
+  /work/groups/{group}:
+    get:
+      operationId: publishingGroup
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: read}
+      parameters:
+        - {name: group, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Browser response
+  /work/books:
+    post:
+      operationId: savePublishingEdition
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: write}
+      responses:
+        '200':
+          description: Browser response
+  /work/books/{book}:
+    get:
+      operationId: publishingBook
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: read}
+      parameters:
+        - {name: book, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Browser response
+  /work/collections:
+    post:
+      operationId: createPublishingCollection
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: write}
+      responses:
+        '200':
+          description: Browser response
+  /work/collections/{id}:
+    get:
+      operationId: publishingCollection
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: read}
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Browser response
+  /work/collections/{id}/preview:
+    post:
+      operationId: previewPublishingCollection
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: write}
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Browser response
+  /work/collections/{id}/publish:
+    post:
+      operationId: publishPublishingCollection
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: write}
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Browser response
+  /work/collections/{id}/withdraw:
+    post:
+      operationId: withdrawPublishingCollection
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: write}
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Browser response
+components:
+  schemas:
+    PublishedRelease:
+      type: object
+      required: [id, title, manifest, markdown]
+      additionalProperties: false
+      properties:
+        id: {type: string, format: uuid}
+        title: {type: string}
+        markdown: {type: string}
+        manifest:
+          type: array
+          items:
+            type: object
+            required: [id, book_id, number, title, markdown, related]
+            additionalProperties: false
+            properties:
+              id: {type: string, format: uuid}
+              book_id: {type: string, format: uuid}
+              number: {type: integer}
+              title: {type: string}
+              markdown: {type: string}
+              related: {type: [string, "null"], format: uuid}

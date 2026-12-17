@@ -1,0 +1,44 @@
+# TreeSeed architecture
+
+TreeSeed runs three gateway apps in one Node.js process. The CLI app provides `trsd`, which reads the reviewed profile and mounts the selected apps, packages, and adapters in Cordis. TreeSeed ships a complete `publication` profile. TeamSeed’s `cooperative` profile extends `publication` and selects its own product contribution for catalogs, pages and request policies. Both profiles select the same core providers. TreeSeed owns the process, gateway implementations, and application build for both profiles. The Runtime package mounts the application through `application-runtime`. That plugin requires the Web, API, and MCP gateway providers and composes them over one operation registry and listener.
+
+## Pre-split architecture audit
+
+The shared pre-split commit `889526b` documents the original ownership in [TeamSeed’s architecture guide](https://github.com/fractalsynapse/treeseed/blob/889526b/docs/architecture.md). Its executable composition in [the original launcher](https://github.com/fractalsynapse/treeseed/blob/889526b/scripts/start.ts) mounted separate Astro, Hono, and MCP gateways over one Cordis context. The HTTP and MCP gateways dispatched through a common operation registry. TreeSeed restores those source boundaries while carrying forward the locked-profile launcher.
+
+| Original boundary | TreeSeed source and responsibility |
+| --- | --- |
+| `apps/web` | [Web app](../apps/web/src/) owns the Astro build, [sitemap](../apps/web/specs/sitemap.yaml), browser entry points, and rendering interface. The `web-gateway` plugin provides `treeseedWebGateway` to Runtime. The selected profile supplies product presentation. |
+| `apps/api` | [API gateway](../apps/api/src/gateway.ts) owns its [OpenAPI catalog](../apps/api/specs/openapi.yaml), HTTP request decoding, the publishing client, and the request policy interface. The `api-gateway` plugin provides `treeseedApiGateway`. |
+| `apps/mcp` | [MCP gateway](../apps/mcp/src/gateway.ts) owns its [MCP catalog](../apps/mcp/specs/mcp.yaml) and protocol interfaces. The `mcp-gateway` plugin provides `treeseedMcpGateway` and maps tools and resources to the same operations as HTTP. |
+| Added `apps/cli` | [CLI app](../apps/cli/src/main.ts) provides the `trsd` and `treeseed` commands and owns the [built-in command catalog](../apps/cli/src/catalog.ts). Plugins declare their commands in their own manifests. |
+| `packages/access` | [Access](../packages/access/src/) owns identity adapters, browser session handling, and publishing request policy. |
+| `packages/sdk` | [SDK](../packages/sdk/) owns plugin and profile declarations, the shared catalog loader, and schema validation. Each gateway and domain package owns the interfaces for the services it provides. |
+| `packages/knowledge` | [Knowledge](../packages/knowledge/src/) owns documents, editions and comparison, relationship-aware reading, and artifact and XML codecs. |
+| `packages/publication` | [Publication](../packages/publication/src/) owns collections, release review and lifecycle, exact public reads, and export delivery. |
+| `packages/runtime` | [Runtime](../packages/runtime/src/) owns profile resolution, the Cordis lifecycle, shared dispatch, transaction utilities, and the deployment migration runner. |
+| `packages/ui` | [UI](../packages/ui/src/) owns shared presentation, Astro components, and themes. |
+| `packages/workspace` | [Workspace](../packages/workspace/src/) owns shared workspace state and working-group access. |
+
+The original founding, governance, and progress packages belong to TeamSeed. TreeSeed’s [publication profile](../treeseed.json) selects [the core manifests](../plugins/) and its default Web product. TeamSeed adds plugins for cooperative founding, chambers, membership and representation, deliberation, ballots, decisions and adoption, OGSM, and progress.
+
+## Independent service providers
+
+| Cordis service | Owns |
+| --- | --- |
+| [`publishingWorkingGroups`](../packages/workspace/src/working-groups.ts) | Group records, membership, and role checks. |
+| [`publishingBooks`](../packages/knowledge/src/publishing-editions.ts) | Book and linked-edition behavior over the document version service. |
+| [`publishingCollections`](../packages/publication/src/collections.ts) | Ordered exact editions, collection reviews, and release projections over the release service. |
+| [`browserSessionStorage`](../packages/access/src/browser-sessions.ts) | Browser session persistence, expiry, rotation, and revocation. The consuming product controls its identity verification policy. |
+| [`identityAccounts`](../packages/access/src/keycloak-accounts.ts) | Keycloak user details and account updates. The public publishing product links to the realm’s Account Console. |
+| [`publishingExportStorage`](../packages/knowledge/src/export-storage.ts) | Markdown and XML artifacts, retained files, and streamed archive storage. |
+
+Books and collections authorize through the selected working-group provider. Collections obtain exact edition pins through the selected books provider. A derivative can use either contract from a new plugin or explicitly select a different provider for that service. Collection storage accepts the group identifier issued by the selected provider.
+
+## Assembly and delivery
+
+1. `trsd plugin build` resolves profile inheritance, the selected product, and plugin additions, checks their dependencies and catalogs, and saves the profile lock. `trsd build` uses the same lock for the Astro build.
+2. `trsd migrate` applies the [shared SQL baseline](../config/postgres/migrations/) followed by the selected product's contributed migrations. The same migration ID and checksum apply in each installation.
+3. `trsd serve` validates the web build stamp, mounts services and operation contributions, and then opens the listener. The runtime dispatches HTTP and MCP requests to their gateway apps and sends browser routes to the selected Astro build. The standalone and TeamSeed profiles use the same dispatcher.
+
+The [SDK package](../packages/sdk/) owns the extension contracts, [plugin and profile schemas](../packages/sdk/src/catalog.ts), and npm metadata. The package build emits the gateway apps and domain packages into the installed artifact with the same directory boundaries. Its named exports and both CLI aliases remain the integration interface for external consumers.

@@ -2,14 +2,20 @@ FROM node:24.23.0-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
-COPY packages/platform/ packages/platform/
-COPY tsconfig.json treeseed.json treeseed.lock.json ./
+COPY apps/ apps/
+COPY packages/ packages/
+COPY plugins/ plugins/
+COPY config/postgres/migrations/ config/postgres/migrations/
+COPY scripts/prepare-sdk.ts scripts/prepare-sdk.ts
+COPY tsconfig.json tsconfig.build.json treeseed.json treeseed.lock.json ./
 RUN npm run build && npm prune --omit=dev
 
 FROM node:24.23.0-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f
 WORKDIR /app
-ENV NODE_ENV=production
+ENV NODE_ENV=production TREESEED_EXPORT_DIRECTORY=/var/lib/treeseed/exports
 COPY --from=build --chown=node:node /app /app
-RUN chmod +x /app/packages/platform/dist/cli.js && ln -s /app/packages/platform/dist/cli.js /usr/local/bin/trsd
+RUN chmod +x /app/packages/sdk/dist/apps/cli/src/main.js \
+    && ln -s /app/packages/sdk/dist/apps/cli/src/main.js /usr/local/bin/trsd
+RUN install -d -o node -g node /var/lib/treeseed/exports
 USER node
 CMD ["trsd", "serve"]

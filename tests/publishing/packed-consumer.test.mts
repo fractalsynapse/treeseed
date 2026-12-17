@@ -1,14 +1,13 @@
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
 import { once } from 'node:events';
-import { createServer } from 'node:net';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import test from 'node:test';
-import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 
 const pack = process.env.TREESEED_TEST_TARBALL;
 const version = process.env.TREESEED_TEST_VERSION;
@@ -23,6 +22,44 @@ test('an independent npm consumer replaces a service and page and adds a contrac
   const dependency = version ? `@fractalsynapse/treeseed@${version}` : resolve(pack!);
   execFileSync('npm', ['install', '--save-exact', '--ignore-scripts', '--no-audit', '--no-fund', '--prefer-online',
     '--registry', 'https://registry.npmjs.org/', dependency, 'astro@7.4.14', '@astrojs/node@11.1.15'], { cwd: project });
+  const requireFromConsumer = createRequire(join(project, 'package.json'));
+  const installedPackage = requireFromConsumer('@fractalsynapse/treeseed/package.json') as {
+    version: string;
+    bin: Record<string, string>;
+    exports: Record<string, string>;
+  };
+  for (const entry of Object.keys(installedPackage.exports)) {
+    requireFromConsumer.resolve('@fractalsynapse/treeseed' + (entry === '.' ? '' : entry.slice(1)));
+  }
+  if (pack) {
+    assert.equal(installedPackage.bin.trsd, './dist/apps/cli/src/main.js');
+    assert.equal(installedPackage.bin.treeseed, installedPackage.bin.trsd);
+    for (const [entry, path] of Object.entries({
+      astro: 'apps/web/src/astro.js',
+      transport: 'apps/api/src/gateway.js',
+      mcp: 'apps/mcp/src/gateway.js',
+      runtime: 'packages/runtime/src/runtime.js',
+      'runtime/application': 'packages/runtime/src/application.js',
+      'api/gateway-plugin': 'apps/api/src/gateway-plugin.js',
+      'mcp/gateway-plugin': 'apps/mcp/src/gateway-plugin.js',
+      'web/gateway-plugin': 'apps/web/src/gateway-plugin.js',
+      'sdk/catalog': 'packages/sdk/src/catalog.js',
+      documents: 'packages/knowledge/src/documents.js',
+      'publishing/release-service': 'packages/publication/src/release-service.js',
+    })) {
+      assert.ok(requireFromConsumer.resolve('@fractalsynapse/treeseed/' + entry).endsWith('/dist/' + path), entry);
+    }
+    const installedRoot = resolve(requireFromConsumer.resolve('@fractalsynapse/treeseed/package.json'), '..');
+    const paths = execFileSync('tar', ['-tzf', resolve(pack)], { encoding: 'utf8' }).trim().split('\n');
+    const retired = /(?:packages\/(?:platform|contracts|governance|founding|progress)\/|teamseed|cooperative|\[\.\.\.publishing\]|001_publishing\.sql)/i;
+    assert.deepEqual(paths.filter(path => retired.test(path)), []);
+    assert.ok(paths.includes('package/LICENSE'));
+    assert.ok(paths.includes('package/dist/config/postgres/migrations/001_publishing_core.sql'));
+
+    for (const catalog of ['apps/api/specs/openapi.yaml', 'apps/mcp/specs/mcp.yaml', 'apps/web/specs/sitemap.yaml']) {
+      assert.deepEqual(await readFile(join(installedRoot, 'dist', catalog)), await readFile(new URL('../../' + catalog, import.meta.url)));
+    }
+  }
   if (version) {
     assert.ok(integrity, 'Registry installs require the reviewed archive integrity.');
     const lock = JSON.parse(await readFile(join(project, 'package-lock.json'), 'utf8'));
@@ -31,94 +68,191 @@ test('an independent npm consumer replaces a service and page and adds a contrac
     assert.equal(installed.integrity, integrity);
   }
 
+  await mkdir(join(project, 'feature'));
   await write('default.json', {
-    id: 'default-provider', sdk: 1, entry: './default.ts', provides: ['greeting'],
+    id: 'default-provider', sdk: 2, entry: './default.ts', provides: ['greeting'],
   });
   await write('default.ts', 'throw new Error("The replaced provider was imported");');
   await write('base-page.json', {
-    id: 'base-page', sdk: 1, entry: './empty.ts', routes: [{ id: 'home', pattern: '/', entrypoint: './default.astro' }],
+    id: 'base-page', sdk: 2, entry: './empty.ts', routes: [{ id: 'home', pattern: '/', entrypoint: './default.astro' }],
   });
   await write('empty.ts', 'export default { mount() {} };');
   await write('default.astro', '<h1>Base reader</h1>');
   await write('replacement.json', {
-    id: 'replacement', sdk: 1, entry: './replacement.ts', provides: ['greeting'], operations: ['greet'], commands: ['greet'],
-    routes: [{ id: 'home', pattern: '/', entrypoint: './derived.astro' }],
+    id: 'replacement', sdk: 2, entry: './replacement.ts', provides: ['greeting'], operations: ['greet'], commands: ['greet', 'greet formal'],
+    commandRequires: { greet: ['greeting'], 'greet formal': ['greeting'] },
+    inputs: ['./feature'],
+    routes: [{ id: 'home', pattern: '/', entrypoint: './feature/derived.astro' }],
+    catalogs: { sitemap: './sitemap.yaml', openapi: './openapi.yaml', mcp: './mcp.yaml' },
+    transport: true,
   });
+  await write('sitemap.yaml', { routes: { home: { path: '/', label: 'Home', operations: ['greet'] } } });
+  await write('openapi.yaml', {
+    openapi: '3.1.1', info: { title: 'Derivative', version: '1' },
+    paths: { '/api/greeting': { get: {
+      operationId: 'greet', 'x-phase': 'fixture',
+      'x-policy': { actor: 'public', scope: 'fixture', capability: 'greeting:read', effect: 'read' },
+      responses: { 200: { description: 'Greeting', content: { 'application/json': { schema: { type: 'string' } } } } },
+    } } },
+  });
+  await write('mcp.yaml', {
+    transport: { product: { endpoint: '/mcp', protocol: '2026-07-28' } },
+    bindings: { browserOnly: [] }, tools: {}, resources: {},
+  });
+  await write('feature/message.ts', 'export const greeting = "Derived service";\n');
   await write('replacement.ts', `
     import { definePlugin } from '@fractalsynapse/treeseed/sdk';
+    import { greeting } from './feature/message.ts';
     export default definePlugin({
-      mount(context) { context.provide('greeting', 'Derived service'); },
+      mount(context) { context.provide('greeting', greeting); },
       operations(context) { return { greet: () => context.get('greeting') }; },
-      commands(context) { return { greet: args => console.log(context.get('greeting'), ...args) }; },
+      commands(context) { return {
+        greet: args => console.log(context.get('greeting'), ...args),
+        'greet formal': args => console.log('Welcome', ...args),
+      }; },
+      transport() {
+        const origin = new URL('http://127.0.0.1:4322');
+        return { origin, host: '127.0.0.1', port: 0,
+          operations: { problem: (_status, _code, message) => new Error(message) },
+          http: { mount: '/api', problem: () => undefined, notFound: {} },
+          mcp: { name: 'fixture', version: '1', path: '/mcp', origin } };
+      },
     });
   `);
-  await write('derived.astro', `---
+  await write('feature/derived.astro', `---
 import EditionHeading from '@fractalsynapse/treeseed/ui/EditionHeading.astro';
 ---
 <EditionHeading typeLabel="Collection" title="Derived reader" summary="An exact release">
-  <a href="/greeting">Read the greeting</a>
+  <a href="/api/greeting">Read the greeting</a>
 </EditionHeading>`);
-  await write('application.json', {
-    id: 'app', sdk: 1, entry: './application.ts', requires: ['greeting'], provides: ['treeseedApplication'],
-  });
-  await write('application.ts', `
+  await write('fixture-api.json', { id: 'fixture-api', sdk: 2, entry: './fixture-api.ts', provides: ['treeseedApiGateway'] });
+  await write('fixture-api.ts', `
     import { definePlugin } from '@fractalsynapse/treeseed/sdk';
-    import { loadContracts } from '@fractalsynapse/treeseed/contracts';
-    import { createOperationRegistry } from '@fractalsynapse/treeseed/operations';
-    const catalogs = {
-      'sitemap.yaml': { routes: {} },
-      'openapi.yaml': { components: {}, paths: { '/greeting': { get: {
-        operationId: 'greet', responses: { 200: { content: { 'application/json': { schema: { type: 'string' } } } } }
-      } } } },
-      'mcp.yaml': { bindings: { browserOnly: [] }, tools: {}, resources: {} }
-    };
-    export default definePlugin({ async mount(context) {
-      const { handler } = await import('./dist/server/entry.mjs');
-      const operations = createOperationRegistry(loadContracts(name => catalogs[name]), { problem: (_status, _code, message) => new Error(message) });
-      context.provide('treeseedApplication', { host: '127.0.0.1', port: 0,
-        configureOperations: selected => operations.applyContributions(selected),
-        async handle(req, res) {
-        if (req.url !== '/greeting') return handler(req, res);
-        const { result } = await operations.invoke('greet', { path: {}, query: {}, header: {} }, null, 'api');
-        res.setHeader('content-type', 'application/json');
-        res.end(JSON.stringify(result));
-      } });
-    } });
+    import { createHttpGateway } from '@fractalsynapse/treeseed/transport';
+    export default definePlugin({
+      mount(ctx) {
+        ctx.provide('treeseedApiGateway', (operations, policy) => {
+          const gateway = createHttpGateway(operations, policy);
+          return async request => {
+            const response = await gateway.fetch(request);
+            response.headers.set('x-fixture-gateway', 'api');
+            return response;
+          };
+        });
+      },
+    });
   `);
-  await write('astro.config.ts', `
-    import node from '@astrojs/node';
-    import { profileIntegration } from '@fractalsynapse/treeseed/astro';
-    export default { output: 'server', adapter: node({mode: 'middleware'}),
-      integrations: [profileIntegration('treeseed.json', { home: { path: process.env.TEST_WRONG_ROUTE ? '/different' : '/', label: 'Home' } })] };
-  `);
-  await write('treeseed.json', {
-    name: 'derivative', base: ['./default.json', './base-page.json', './application.json'].map(manifest => ({ manifest })),
-    plugins: [{ manifest: './replacement.json' }], required: ['treeseedApplication'],
-    replace: { 'service:greeting': 'replacement', 'route:home': 'replacement' },
-  });
+  const gateways = ['api-gateway', 'mcp-gateway', 'web-gateway', 'application-runtime'];
+  const profile = {
+    sdk: 2, name: 'derivative', plugins: [
+      { manifest: './default.json' }, { manifest: './base-page.json' },
+      ...gateways.map(plugin => ({ package: '@fractalsynapse/treeseed', version: installedPackage.version, plugin })),
+      { manifest: './fixture-api.json' },
+      { manifest: './replacement.json' },
+    ],
+    required: ['treeseedApplication'],
+    replace: { 'service:greeting': 'replacement', 'route:home': 'replacement', 'service:treeseedApiGateway': 'fixture-api' },
+  };
+  await write('treeseed.json', profile);
   const bin = (name: string) => join(project, 'node_modules', '.bin', name);
-  execFileSync(bin('trsd'), ['plugin', 'build'], { cwd: project });
+  const run = (...args: string[]) =>
+    execFileSync(bin('trsd'), args, { cwd: project, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  await write('missing-mcp.json', { ...profile, plugins: profile.plugins.filter(selection => !('plugin' in selection) || selection.plugin !== 'mcp-gateway') });
+  assert.throws(() => run('--profile', 'missing-mcp.json', 'plugin', 'build'), /Missing required TreeSeed service: treeseedMcpGateway/);
+  run('plugin', 'build');
   execFileSync(bin('treeseed'), ['plugin', 'check'], { cwd: project });
-  assert.throws(() => execFileSync(bin('astro'), ['build'], {
-    cwd: project, env: { ...process.env, TEST_WRONG_ROUTE: 'true' }, stdio: 'pipe',
-  }), /differs from the product sitemap/);
-  execFileSync(bin('astro'), ['build'], { cwd: project });
+  const selectedGateways = JSON.parse(run('plugin', 'list'));
+  for (const id of ['fixture-api', 'mcp-gateway', 'web-gateway', 'application-runtime']) assert.ok(selectedGateways.includes(id), id);
+  assert.ok(!selectedGateways.includes('api-gateway'));
+  assert.equal(run('greet', 'reader').trim(), 'Derived service reader');
+  assert.equal(run('greet', 'formal', '--reader').trim(), 'Welcome --reader');
+  assert.match(run('--help'), /trsd greet formal/);
+  run('--profile', 'standalone.json', 'init');
+  const inherited = JSON.parse(run('--profile', 'standalone.json', 'plugin', 'inspect'));
+  for (const id of [...gateways, 'publication-site', 'working-groups', 'publishing-books', 'publishing-collections']) {
+    assert.ok(inherited.plugins.includes(id), id);
+  }
+  for (const { name, service, keeps } of [
+    { name: 'working-groups', service: 'publishingWorkingGroups', keeps: 'publishing-collections' },
+    { name: 'publishing-collections', service: 'publishingCollections', keeps: 'working-groups' },
+  ]) {
+    const id = name + '-fixture';
+    await write(id + '.ts', `export default { mount(ctx) {
+      ctx.provide('${service}', '${id}');
+    }, commands(ctx) { return { 'plugin prove': () => console.log(ctx.get('${service}')) }; } };`);
+    await write(id + '.json', { id, sdk: 2, entry: './' + id + '.ts', provides: [service],
+      commands: ['plugin prove'], commandRequires: { 'plugin prove': [service] } });
+    await write(id + '-profile.json', { sdk: 2, name: id, extends: 'publication',
+      plugins: [{ manifest: './' + id + '.json' }], replace: { ['service:' + service]: id } });
+    const runProfile = (...args: string[]) => run('--profile', id + '-profile.json', ...args);
+    const plugins = JSON.parse(runProfile('plugin', 'list'));
+    assert.ok(plugins.includes(keeps));
+    assert.ok(!plugins.includes(name));
+    runProfile('plugin', 'build');
+    assert.equal(runProfile('plugin', 'prove').trim(), id);
+  }
+  await write('inherited-product.json', { sdk: 2, name: 'product-override', extends: 'publication',
+    product: { manifest: './replacement.json' } });
+  const extension = JSON.parse(run('--profile', 'inherited-product.json', 'plugin', 'inspect'));
+  assert.deepEqual(extension.routes, [{ id: 'home', pattern: '/' }]);
+  assert.ok(extension.plugins.includes('publishing-collections'));
+  assert.ok(!extension.plugins.includes('publication-site'));
+  run('build');
+
+  const server = spawn(bin('trsd'), ['serve'], { cwd: project, stdio: ['ignore', 'pipe', 'inherit'] });
+  const stopped = once(server, 'exit');
+  t.after(async () => {
+    server.kill();
+    await stopped;
+  });
+  const port = await Promise.race([
+    once(server.stdout, 'data').then(([chunk]) => /ready on (\d+)/.exec(String(chunk))?.[1]),
+    stopped.then(([code]) => { throw new Error(`Derivative exited before readiness (${code}).`); }),
+  ]);
+  assert.ok(port);
+  const origin = 'http://127.0.0.1:' + port;
+  assert.match(await (await fetch(origin)).text(), /<h1[^>]*>Derived reader<\/h1>/);
+  const greeting = await fetch(origin + '/api/greeting');
+  assert.equal(greeting.headers.get('x-fixture-gateway'), 'api');
+  assert.equal(await greeting.json(), 'Derived service');
+
   const lock = await readFile(join(project, 'treeseed.lock.json'), 'utf8');
-  await write('draft.json', { id: 'draft', sdk: 1, entry: './draft.ts' });
-  await write('draft.ts', 'throw new Error("The unpromoted plugin was imported");');
-  execFileSync(bin('trsd'), ['plugin', 'add', './draft.json'], { cwd: project });
-  assert.throws(() => execFileSync(bin('trsd'), ['plugin', 'check'], { cwd: project, stdio: 'pipe' }), /lock differs/);
+  await write('feature/message.ts', 'export const greeting = "Edited service";\n');
+  assert.throws(() => run('plugin', 'check'), /lock differs/);
+  run('plugin', 'build');
+  assert.throws(() => run('serve'), /web build does not match/);
+  await write('feature/message.ts', 'export const greeting = "Derived service";\n');
+  run('plugin', 'build');
   assert.equal(await readFile(join(project, 'treeseed.lock.json'), 'utf8'), lock);
 
-  // Block the CLI inside candidate validation, after it has acquired the writer lock.
-  const desired = await readFile(join(project, 'treeseed.json'), 'utf8');
-  const candidate = JSON.parse(desired);
-  candidate.plugins.push({ manifest: './interrupted.json' });
+  await write('outside.ts', 'export const unauthorized = "outside";\n');
+  const pagePath = join(project, 'feature/derived.astro');
+  const originalPage = await readFile(pagePath, 'utf8');
+  await write('feature/derived.astro', originalPage.replace('---\n',
+    '---\nimport { unauthorized } from "../outside.ts";\n') + '\n{unauthorized}');
+  run('plugin', 'build');
+  assert.throws(() => run('build'), /Undeclared TreeSeed production input/);
+  await write('feature/derived.astro', originalPage);
+
+  const entryPath = join(project, 'replacement.ts');
+  const originalEntry = await readFile(entryPath, 'utf8');
+  await write('replacement.ts', 'import "./outside.ts";\n' + originalEntry);
+  run('plugin', 'build');
+  assert.throws(() => run('greet'), /Undeclared TreeSeed production input/);
+  await write('replacement.ts', originalEntry);
+  run('plugin', 'build');
+  assert.equal(await readFile(join(project, 'treeseed.lock.json'), 'utf8'), lock);
+
+  await write('obsolete.json', { id: 'obsolete', sdk: 1, entry: './empty.ts' });
+  assert.throws(() => run('plugin', 'add', './obsolete.json'), /requires SDK 1/);
+  assert.equal(await readFile(join(project, 'treeseed.lock.json'), 'utf8'), lock);
+
+  // Block manifest resolution after the CLI has acquired the writer lock.
   execFileSync('mkfifo', [join(project, 'interrupted.json')]);
-  await write('treeseed.json', candidate);
+  await write('treeseed.json', { ...profile, plugins: [...profile.plugins, { manifest: './interrupted.json' }] });
   const probe = new DatabaseSync(join(project, 'treeseed.lock.json.writer.sqlite'));
   const interrupted = spawn(bin('trsd'), ['plugin', 'build'], { cwd: project, stdio: 'ignore' });
-  const stopped = once(interrupted, 'exit');
+  const interruptedExit = once(interrupted, 'exit');
   try {
     let locked = false;
     for (let attempt = 0; attempt < 100 && !locked; attempt++) {
@@ -129,115 +263,13 @@ import EditionHeading from '@fractalsynapse/treeseed/ui/EditionHeading.astro';
       }
       if (!locked) await delay(25);
     }
-    assert.ok(locked, 'The CLI held the writer lock during candidate validation.');
+    assert.ok(locked);
   } finally {
     interrupted.kill('SIGKILL');
-    await stopped;
+    await interruptedExit;
     probe.close();
   }
-  await write('treeseed.json', desired);
+  await write('treeseed.json', profile);
   assert.equal(await readFile(join(project, 'treeseed.lock.json'), 'utf8'), lock);
-
-  async function serve(profile: string, configuredPort = 0) {
-    const server = spawn(bin('trsd'), ['--profile', profile, 'serve'], {
-      cwd: project,
-      env: { ...process.env, HOST: '127.0.0.1', PORT: String(configuredPort), TREESEED_ORIGIN: `http://127.0.0.1:${configuredPort || 4322}` },
-      stdio: ['ignore', 'pipe', 'inherit'],
-    });
-    t.after(async () => {
-      if (server.exitCode === null && server.signalCode === null) {
-        server.kill();
-        await once(server, 'exit');
-      }
-    });
-    const port = await Promise.race([
-      once(server.stdout, 'data').then(([chunk]) => /ready on (\d+)/.exec(String(chunk))?.[1]),
-      once(server, 'exit').then(([code]) => { throw new Error(`Derivative exited before readiness (${code}).`); }),
-    ]);
-    assert.ok(port);
-    return 'http://127.0.0.1:' + port;
-  }
-  assert.equal(execFileSync(bin('trsd'), ['command', 'greet', 'reader'], { cwd: project, encoding: 'utf8' }).trim(),
-    'Derived service reader');
-  const origin = await serve('treeseed.json');
-  const reader = await (await fetch(origin)).text();
-  assert.match(reader, /<h1[^>]*>Derived reader<\/h1>/);
-  assert.match(reader, /<a href="\/greeting">Read the greeting<\/a>/);
-  assert.equal(await (await fetch(origin + '/greeting')).json(), 'Derived service');
-
-  execFileSync(bin('trsd'), ['plugin', 'build'], { cwd: project });
-  assert.throws(() => execFileSync(bin('trsd'), ['serve'], { cwd: project, stdio: 'pipe' }), /web build does not match/);
-
-  const profile = 'publishing.json';
-  const run = (...args: string[]) => execFileSync(bin('trsd'), ['--profile', profile, ...args], { cwd: project, encoding: 'utf8' });
-  run('init', '--bundle', 'publishing');
-  assert.deepEqual(JSON.parse(run('plugin', 'list')),
-    ['publishing-database', 'publishing-policy', 'publishing-releases', 'publishing-document-versions', 'publishing-presentation',
-      'publishing-data-access', 'publishing-records', 'publishing-identity', 'publishing-web']);
-  const publishing = JSON.parse(await readFile(join(project, profile), 'utf8'));
-  await write('publishing-fixture.json', { id: 'publishing-fixture', sdk: 1, entry: './publishing-fixture.ts',
-    provides: ['publishingDatabase', 'publishingRecords', 'publishingIdentity', 'publishingPresentation'],
-    operations: ['listPublishedCollections', 'getPublishedRelease'],
-  });
-  await write('publishing-fixture.ts', `
-    import { definePlugin } from '@fractalsynapse/treeseed/sdk';
-    import { defaultPublishingPresentation } from '@fractalsynapse/treeseed/publishing/presentation';
-    import { html } from 'hono/html';
-    export default definePlugin({ mount(context) {
-      context.provide('publishingDatabase', { query: async () => {} });
-      context.provide('publishingIdentity', () => ({}));
-      context.provide('publishingRecords', { publicLibrary: async () => [{ slug: 'field-notes', title: 'Field notes' }] });
-      context.provide('publishingPresentation', {
-        ...defaultPublishingPresentation,
-        page: (title, body) => html\`<main data-layout="derivative"><h1>\${title}</h1>\${body}</main>\`,
-      });
-    }, operations() {
-      return {
-        listPublishedCollections: () => [{ slug: 'field-notes', title: 'Field notes from the replacement' }],
-        getPublishedRelease: ({ path }) => ({ id: path.release, title: 'Exact field notes', manifest: [], markdown: '# Field notes' }),
-      };
-    } });
-  `);
-  publishing.plugins = [{ manifest: './publishing-fixture.json' }];
-  publishing.replace = Object.fromEntries(['Database', 'Records', 'Identity', 'Presentation'].map(service =>
-    ['service:publishing' + service, 'publishing-fixture']));
-  await write(profile, publishing);
-  run('plugin', 'build');
-  run('build');
-  assert.throws(() => execFileSync(bin('trsd'), ['--profile', profile, 'serve'], { cwd: project, stdio: 'pipe' }),
-    /already mounted. Select its replacement/);
-  publishing.replace['operation:listPublishedCollections'] = 'publishing-fixture';
-  publishing.replace['operation:getPublishedRelease'] = 'publishing-fixture';
-  await write(profile, publishing);
-  run('plugin', 'build');
-  run('build');
-  const address = createServer().listen(0, '127.0.0.1');
-  await once(address, 'listening');
-  const assigned = address.address();
-  assert.ok(assigned && typeof assigned !== 'string');
-  address.close();
-  await once(address, 'close');
-  const publishingOrigin = await serve(profile, assigned.port);
-  const library = await (await fetch(publishingOrigin)).text();
-  assert.match(library, /data-layout="derivative"/);
-  assert.match(library, /href="\/read\/field-notes">Field notes/);
-  assert.deepEqual(await (await fetch(publishingOrigin + '/api/v1/collections')).json(),
-    [{ slug: 'field-notes', title: 'Field notes from the replacement' }]);
-  assert.match(await (await fetch(publishingOrigin + '/theme.css')).text(), /--surface/);
-
-  const releaseId = 'b591cd4b-d7e6-471d-a79d-e6abf0a3adb2';
-  const exact = 'field-notes/releases/' + releaseId;
-  const http = await (await fetch(publishingOrigin + '/api/v1/collections/' + exact)).json();
-  assert.deepEqual(http, { id: releaseId, title: 'Exact field notes', manifest: [], markdown: '# Field notes' });
-  const mcp = new Client({ name: 'derivative-fixture', version: '1.0.0' }, {
-    versionNegotiation: { mode: { pin: '2026-07-28' } },
-  });
-  await mcp.connect(new StreamableHTTPClientTransport(new URL('/mcp', publishingOrigin)));
-  try {
-    const { contents: [resource] } = await mcp.readResource({ uri: 'treeseed://collections/' + exact });
-    assert.ok(resource && 'text' in resource);
-    assert.deepEqual(JSON.parse(resource.text), http);
-  } finally {
-    await mcp.close();
-  }
+  run('plugin', 'check');
 });

@@ -1,0 +1,17 @@
+---
+import PageFrame from '../../../../packages/ui/src/public/PageFrame.astro';
+const { title, body, signedIn } = Astro.props;
+const { publishingAccountUrl } = Astro.locals as { publishingAccountUrl: string };
+---
+<PageFrame {title} product="TreeSeed">
+  <link slot="head" rel="stylesheet" href="/theme.css" />
+  <header class="top">
+    <a class="brand" href="/">TreeSeed</a>
+    <nav aria-label="Main navigation">
+      <a href="/">Library</a>
+      {signedIn ? <><a href="/work">Workspace</a><a href={publishingAccountUrl}>Account</a><form method="post" action="/auth/sign-out"><button>Sign out</button></form></>
+        : <a href="/auth/sign-in">Sign in</a>}
+    </nav>
+  </header>
+  <main><h1>{title}</h1><Fragment set:html={body} /></main>
+</PageFrame>

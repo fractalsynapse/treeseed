@@ -1,0 +1,11 @@
+{
+  "id": "mcp-gateway",
+  "sdk": 2,
+  "entry": "./../apps/mcp/src/gateway-plugin.js",
+  "provides": [
+    "treeseedMcpGateway"
+  ],
+  "inputs": [
+    "./../apps/mcp"
+  ]
+}
