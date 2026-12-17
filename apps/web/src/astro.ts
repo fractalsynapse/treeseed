@@ -3,10 +3,9 @@ import { isAbsolute } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { AstroIntegration } from 'astro';
 import type { SiteRoute } from './catalog.ts';
-import { checkProductionInput, resolveLockedProfile } from '../../../packages/runtime/src/profile.ts';
+import { checkProductionInput, type PluginPlan } from '../../../packages/runtime/src/profile.ts';
 
-export function profileIntegration(filename: string, catalog?: Readonly<Record<string, SiteRoute>>): AstroIntegration {
-  const plan = resolveLockedProfile(filename);
+export function profileIntegration(plan: PluginPlan, catalog?: Readonly<Record<string, SiteRoute>>): AstroIntegration {
   if (catalog) {
     for (const { id, pattern } of plan.routes) {
       const approved = Object.hasOwn(catalog, id) ? catalog[id]?.path : undefined;

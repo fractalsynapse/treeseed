@@ -61,7 +61,8 @@ declare module 'cordis' {
 }
 
 export default definePlugin({
-  mount(ctx) {
+  provides: ['identityAccounts'],
+  apply(ctx) {
     ctx.provide('identityAccounts', keycloakAccounts);
   },
 });

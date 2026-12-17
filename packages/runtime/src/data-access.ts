@@ -25,7 +25,9 @@ declare module 'cordis' {
 }
 
 export default definePlugin({
-  mount(ctx) {
+  provides: ['publishingDataAccess'],
+  inject: ['publishingDocumentVersions','publishingReleaseService'],
+  apply(ctx) {
     ctx.provide('publishingDataAccess', publishingDataAccess(ctx.publishingDocumentVersions, ctx.publishingReleaseService));
   },
 });

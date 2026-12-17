@@ -55,7 +55,8 @@ declare module 'cordis' {
 }
 
 export default definePlugin({
-  mount(ctx) {
+  provides: ['browserSessionStorage'],
+  apply(ctx) {
     ctx.provide('browserSessionStorage', browserSessionStorage());
   },
 });

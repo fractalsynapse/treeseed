@@ -4,7 +4,9 @@ import { createHttpGateway, type ApiGateway } from './gateway.ts';
 const apiGateway: ApiGateway = (operations, policy) => createHttpGateway(operations, policy).fetch;
 
 export default definePlugin({
-  mount(ctx) {
+  provides: ['treeseedApiGateway'],
+  inputs: ['./..'],
+  apply(ctx) {
     ctx.provide('treeseedApiGateway', apiGateway);
   },
 });

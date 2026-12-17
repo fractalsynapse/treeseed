@@ -2,42 +2,74 @@
 
 TreeSeed is the service integrator for publishing applications. The npm package requires Node.js 24 and includes the Cordis runtime, CLI, Astro host, HTTP and MCP gateways, shared PostgreSQL migrations, and a standalone publishing product.
 
-## Run the installed application
+## Select a profile
 
-Install `@fractalsynapse/treeseed` at an exact version. The commands `trsd` and `treeseed` resolve the same launcher.
+Install a reviewed version of `@fractalsynapse/treeseed` with npm. Both CLI aliases use the same launcher.
 
 ```sh
-npx trsd init
-npx trsd plugin build
-npx trsd build
-npx trsd serve
+npx trsd --profile publication init
+npx trsd profile list
+npx trsd --profile publication plugin build
+npx trsd --profile publication build
+npx trsd --profile publication serve
 ```
 
-The installed `publication` profile offers the complete publishing application, including the gateway apps, default providers, and Web product. A derivative profile sets `"extends": "publication"` and declares additions under `plugins`. Set `product` to select the derivative’s complete catalog and presentation contribution. TreeSeed inherits the same service selection and assembles the new product. `trsd serve` applies the profile’s migrations before accepting traffic. Use the [TreeSeed repository](https://github.com/fractalsynapse/treeseed) for the standalone Compose stack and its Keycloak and Mailpit configuration.
+A deployment stores each profile in `profiles/<name>/cordis.yml`. The CLI automatically selects a sole profile. With several profiles, use `--profile <name>` or set `TREESEED_PROFILE`. Select one profile for each built and deployed application. `trsd serve` applies its migrations before accepting traffic. The standalone Compose stack provides PostgreSQL, Keycloak and Mailpit. [TreeSeed repository](https://github.com/fractalsynapse/treeseed)
 
-## Add an extension
+## Extend a profile
 
-Install reviewed plugin packages at exact versions and select them with `trsd plugin add <package>@<version>`. Packages export their `package.json` and `treeseed-plugin.json` or a named `treeseed-plugin-<name>.json` selected as `<package>@<version>#<name>`. A deployment can keep its own manifests under `plugins/` and select each one with `trsd plugin add ./plugins/<name>.json`. A manifest can point to implementation in the same project, for example `"entry": "./../packages/reviews/src/plugin.ts"`. Use npm tarballs to rehearse unpublished versions in local development.
+The installed publication bundle includes its services and publishing site. Bundles load in listed order, then the profile applies its patches in order. Register a module with a stable ID and an optional configuration value. Later patches can set `disabled` or assign a complete new `config` value to an existing ID.
 
-An SDK 2 plugin has `"sdk": 2` in its manifest and exports a default `definePlugin({ mount })`. Its manifest declares required and provided services, configuration schema, and contributed operations, commands, routes, and migrations. TreeSeed mounts required services in order. Register disposable resources with the Cordis context’s `effect` method.
+```yaml
+# profiles/archive/cordis.yml
+bundles:
+  - "@fractalsynapse/treeseed/profiles/publication"
+patches:
+  - insert:
+      - id: archive
+        name: ../../packages/archive/src/plugin.ts
+        config:
+          collection: annual
+```
 
-- **API and MCP.** Add the operation to the approved OpenAPI catalog and its MCP tool or resource binding to the MCP catalog. Declare the ID in `operations` and return the handler from the plugin’s `operations(context, config)` export. TreeSeed uses the same operation registry and product authorization for both gateways.
-- **CLI.** Declare a command ID in the manifest’s `commands` and return its handler from `commands(context, config)`. Set `commandRequires` for its dependency scope. The command can run before the Web build. Use a top-level name such as `report` or a space-separated path such as `report editions`. Invoke them directly as `trsd report` and `trsd report editions`. TreeSeed selects the longest command path and passes subsequent arguments to the handler.
-- **Web.** Contribute an Astro entry point by stable route ID and approved path. The product plugin declares its sitemap, OpenAPI and MCP catalogs. TreeSeed injects the selected routes into its Astro host. Declare native handlers and request-context hooks in the manifest. A native GET on a page path must declare fallthrough. UI components include `ui/PageFrame.astro`, `ui/BookReader.astro` and `ui/EditionHeading.astro`. The reader takes product labels and relationship data and supports header and reference slots.
-- **Database.** List ordered SQL paths in the manifest’s `migrations`. When the manifest sets `prepare: true`, `prepareRequires` selects its preparation dependencies. The plugin’s `prepare(transaction, context, config)` hook installs initial data in the same transaction and must tolerate repeated starts. The runner checks an ordered prefix during migration and an exact ledger at readiness. `trsd migrate` can also run this phase without a web build. SDK 2 installations require a fresh database.
-- **Document versions.** Require `publishingDocumentVersions` when an extension adapts version operations. The service assigns version numbers, checks the selected base before writing and indexes exact editions and history. The extension selects its base and supplies access policy, content validation and response projection. Pass the current transaction when a version write belongs to a larger workflow.
+Install plugin packages with npm and use the package name or exported subpath as `name`. Relative module paths resolve from the YAML file that inserts them. A product that brings its own complete catalogs and presentation can disable the inherited `publication-site` entry and insert its own product plugin. A derivative can explicitly select one provider for a shared capability with `replace: { "service:publishingWorkingGroups": alternate-groups }`. Routes and operations use the same convention with `route:` and `operation:` keys.
 
-Working groups, books and collections expose the independent Cordis services `publishingWorkingGroups`, `publishingBooks` and `publishingCollections`. Depend on those contracts to add behavior. Use an explicit replacement to select another implementation of the same contract. For example, `"replace": { "service:publishingWorkingGroups": "alternate-groups" }` selects the provider with manifest ID `alternate-groups`. Declare operation and route replacements with the same prefix convention.
+Use `trsd plugin add <id> <module> [--config <yaml>]`, `trsd plugin update <id> --config <yaml>`, or `trsd plugin remove <id>` to edit the selected profile. Use npm to install or update the actual packages. Review the YAML profile, generated `cordis.lock.yml`, and npm lock together. Rebuild the lock and Astro output before restarting the application.
 
-Declare local service, component, and asset roots under `inputs` in the selected manifests. The lock includes the declared files, catalogs, migrations, and installed dependency lock. Build and runtime check imports against those inputs. Review the desired profile, plugin lock and npm lock together. `trsd plugin list`, `inspect`, and `check` read metadata without starting services. `trsd plugin build` promotes a reviewed selection to the lock. Bundle the installed dependencies, lock and matching web output together, then use a rebuild and restart to activate changes.
+## Write a Cordis component
 
-## Gateway providers
+Export an ordinary Cordis function, class, or object to provide services. Declare the services you provide and use `inject` for dependencies so TreeSeed can validate and order the selection. Use the SDK’s `definePlugin` for application contributions and `defineOperations` or `defineCommands` for named handler factories. Put resource paths beside their owning module and resolve them from that module’s directory. Keep module imports free of startup work and attach disposable work with Cordis `ctx.effect()`.
 
-The `application-runtime` plugin takes `treeseedWebGateway`, `treeseedApiGateway`, and `treeseedMcpGateway` from Cordis. It configures all three with the selected product catalogs, request policies, and operation registry. A derivative can select a replacement for one gateway service using the same explicit profile replacement syntax as other providers. Each app defines its gateway contract and publishes its own manifest.
+```typescript
+import { defineCommands, definePlugin } from '@fractalsynapse/treeseed/sdk';
+
+export default definePlugin({
+  configSchema: {
+    type: 'object',
+    properties: { collection: { type: 'string' } },
+    required: ['collection'],
+    additionalProperties: false,
+  },
+  commands: defineCommands(
+    (_ctx, config) => config as { collection: string },
+    { 'archive show': ({ collection }) => () => console.log(collection) },
+  ),
+});
+```
+
+- **API and MCP.** Declare an operation handler in `defineOperations` and include the operation and bindings in the product catalogs. Both gateways share the operation registry and product authorization.
+- **CLI.** Register top-level or space-separated command IDs in `defineCommands`. Use `commandRequires` to select each command’s dependency scope. For example, invoke the sample directly with `trsd --profile archive archive show`. The launcher selects the longest command path and passes along the remaining arguments. Commands can run before the Web build.
+- **Web.** Declare Astro entry points with stable route IDs and approved paths. The product plugin contributes the sitemap, OpenAPI and MCP catalogs, presentation, and request policy. Declare native routes and request context in the owning component. A native GET handler sharing a page path must declare fallthrough. Shared components include `ui/PageFrame.astro`, `ui/BookReader.astro`, and `ui/EditionHeading.astro`.
+- **Database.** Declare ordered SQL paths in `migrations`. Use `prepareRequires` to select dependencies for `prepare(transaction, context, config)`, which runs within the migration transaction and must tolerate repeated starts. The existing ordered migration ledger is verified before readiness. `trsd migrate` can run the transaction independently.
+- **Service adapters.** Depend on the injected contracts for working groups, books, collections, or document versions. Pass the current transaction when a core write is part of a larger operation.
+
+Use `inputs` to declare local service, component and asset roots. The lock covers those files, product catalogs, migrations, selected modules and the installed dependency lock. `trsd plugin list`, `inspect`, and `check` load definitions without mounting services. `trsd plugin build` writes the resolved lock, and Cordis Loader mounts the components in that plan at startup. TreeSeed verifies the Astro stamp against the same plan.
+
+The `application-runtime` plugin composes the selected Web, API and MCP Cordis gateways. Each gateway owns its catalog and gateway interface. An explicit provider replacement can change one gateway while retaining the common operation registry and launcher.
 
 ## Package interfaces
 
-- `/sdk`, `/runtime`, and `/profile` define and compose plugins. `/sdk/catalog` provides the SDK's plugin manifest and profile schemas.
+- `/sdk`, `/runtime`, and `/profile` define and compose Cordis plugins. `/profiles/publication` exports the bundled YAML profile.
 - `/identity`, `/identity/browser`, `/identity/session-tokens`, and `/identity/accounts` cover OIDC, browser sessions, and the Keycloak account adapter. The standalone app links to the realm’s Account Console.
 - `/contracts` and `/operations` compile catalogs and dispatch contracted operations. `/web/gateway`, `/transport`, and `/mcp` expose the respective gateway contracts. The matching `/web/gateway-plugin`, `/api/gateway-plugin`, and `/mcp/gateway-plugin` modules expose the default Cordis providers.
 - `/publishing`, `/publishing/release-service`, `/publishing/reader`, `/publishing/export`, and `/documents` implement exact editions, reviews, releases, public reads and export.

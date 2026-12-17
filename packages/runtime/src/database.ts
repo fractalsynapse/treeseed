@@ -10,7 +10,9 @@ declare module 'cordis' {
 }
 
 export default definePlugin({
-  async mount(ctx) {
+  provides: ['publishingDatabase'],
+  migrations: ['./../../../config/postgres/migrations/001_publishing_core.sql'],
+  async apply(ctx) {
     const pool = createPool();
     ctx.effect(() => () => pool.end());
     const files = ctx.treeseedProfile.migrations;

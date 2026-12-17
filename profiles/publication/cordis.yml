@@ -1,0 +1,40 @@
+required:
+  - treeseedApplication
+patches:
+  - insert:
+      - id: publishing-database
+        name: ../../packages/runtime/src/database.js
+      - id: publishing-policy
+        name: ../../packages/publication/src/policy.js
+      - id: publishing-releases
+        name: ../../packages/publication/src/release-service.js
+      - id: publishing-document-versions
+        name: ../../packages/knowledge/src/document-versions.js
+      - id: publishing-data-access
+        name: ../../packages/runtime/src/data-access.js
+      - id: working-groups
+        name: ../../packages/workspace/src/working-groups.js
+      - id: publishing-books
+        name: ../../packages/knowledge/src/publishing-editions.js
+      - id: publishing-collections
+        name: ../../packages/publication/src/collections.js
+      - id: browser-session-storage
+        name: ../../packages/access/src/browser-sessions.js
+      - id: publishing-identity
+        name: ../../packages/access/src/identity-plugin.js
+      - id: publishing-presentation
+        name: ../../packages/ui/src/presentation.js
+      - id: publishing-export-storage
+        name: ../../packages/knowledge/src/export-storage.js
+      - id: web-gateway
+        name: ../../apps/web/src/gateway-plugin.js
+      - id: api-gateway
+        name: ../../apps/api/src/gateway-plugin.js
+      - id: mcp-gateway
+        name: ../../apps/mcp/src/gateway-plugin.js
+      - id: application-runtime
+        name: ../../packages/runtime/src/application-plugin.js
+      - id: identity-accounts
+        name: ../../packages/access/src/keycloak-accounts.js
+      - id: publication-site
+        name: ../../apps/web/src/publishing/product.js
