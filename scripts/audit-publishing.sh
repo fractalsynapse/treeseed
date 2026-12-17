@@ -39,7 +39,7 @@ if [ -n "${TREESEED_AUDIT_IMAGE:-}" ]; then
 else
   set -- --build
 fi
-stack up "$@" --wait --wait-timeout 140 || { stack logs --tail 40 app migrate identity; exit 1; }
+stack up "$@" --wait --wait-timeout 140 || { stack logs --tail 40 app identity postgres; exit 1; }
 export TREESEED_ACCEPTANCE_ORIGIN=http://127.0.0.1:$TREESEED_PORT
 node --test tests/publishing/smoke.test.mts
 if [ "$suite" = light ]; then exit 0; fi

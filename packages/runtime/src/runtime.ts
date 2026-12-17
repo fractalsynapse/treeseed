@@ -157,6 +157,7 @@ export async function migrateProfile(plan: PluginPlan) {
 
 export async function serveProfile(plan: PluginPlan) {
   if (plan.webDirectory) checkWebProfile(plan.webDirectory, plan);
+  if (plan.migrations.length) await migrateProfile(plan);
   const root = await mountProfile(plan);
   try {
     const application = root.get('treeseedApplication');

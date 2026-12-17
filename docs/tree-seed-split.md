@@ -118,7 +118,7 @@ Require `publishingDataAccess` for workspace storage, publishing reads, XML snap
 
 TreeSeed owns the HTTP and MCP gateways, Astro host and build, CLI commands, shared migration runner, books and editions, and the release lifecycle. A TeamSeed publication renders one governance record. A standalone collection release renders an ordered list of exact editions. Both go through the same publishing release service. TeamSeed supplies catalog bindings, scoped authority, effective-date and adoption policy, cooperative templates, and governance pages and actions.
 
-The publication profile starts with a fresh PostgreSQL database. The cooperative profile applies the same TreeSeed baseline, followed by its contributed governance baseline. Use `trsd build`, `trsd migrate`, and `trsd serve` from the reviewed image and lock.
+The publication profile starts with a fresh PostgreSQL database. The cooperative profile applies the same TreeSeed baseline, followed by its contributed governance baseline. `trsd serve` applies the locked profile’s migrations at startup. `trsd migrate` can apply them independently when a deployment needs a separate migration step.
 
 Review installed package versions and the desired profile in a fresh candidate directory. Build the lock there, build any Astro output against that lock, and verify the assembled image before promotion. Keep the prior image available. The profile writer releases its lock when a process exits and replaces the profile and lock files atomically. Each image carries one lock, matching web output where applicable, and the installed dependencies used to resolve it.
 
