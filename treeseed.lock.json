@@ -1,6 +1,6 @@
 {
   "version": 4,
-  "digest": "0bacc03f5f8b06a0c932087b31f9bc9b25aefca6c1515e3372421f5cea9b4db8",
+  "digest": "04a1deda69b2a43ec6dbed7448e806abe3881b8723a848b2bfe0ead8a1317481",
   "name": "publication",
   "plugins": [
     "publishing-database",

@@ -5,6 +5,11 @@
 - Make the standalone publishing application and npm SDK the active TreeSeed project. The split baseline and inherited TeamSeed application remain in Git history.
 - Prepare an HTTPS hosting profile and a digest-pinned release handoff for Platfolio.
 
+## [0.1.0-beta.17]
+
+- Apply the locked profile’s database migrations and preparation hooks during `trsd serve` before opening the listener.
+- Start the standalone Compose stack through the shared launcher without a separate migration service.
+
 ## [0.1.0-beta.16]
 
 - Restore separate CLI, Web, API, and MCP apps and the domain packages.

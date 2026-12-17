@@ -1,13 +1,4 @@
 name: treeseed
-x-app: &app
-  image: ${TREESEED_IMAGE:-treeseed-local:development}
-  build:
-    context: .
-x-database: &database
-  PGHOST: postgres
-  PGDATABASE: treeseed
-  PGUSER: treeseed
-  PGPASSWORD: ${TREESEED_DATABASE_PASSWORD:-local-treeseed-database}
 services:
   postgres:
     image: postgres:18.7-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
@@ -49,16 +40,14 @@ services:
   mail:
     image: axllent/mailpit:v1.34.1@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
     ports: ['127.0.0.1:${TREESEED_MAIL_PORT:-18184}:8025']
-  migrate:
-    <<: *app
-    command: [trsd, migrate]
-    environment: *database
-    depends_on:
-      postgres: { condition: service_healthy }
   app:
-    <<: *app
+    image: ${TREESEED_IMAGE:-treeseed-local:development}
+    build: .
     environment:
-      <<: *database
+      PGHOST: postgres
+      PGDATABASE: treeseed
+      PGUSER: treeseed
+      PGPASSWORD: ${TREESEED_DATABASE_PASSWORD:-local-treeseed-database}
       HOST: 0.0.0.0
       PORT: 4322
       TREESEED_ORIGIN: http://127.0.0.1:${TREESEED_PORT:-4322}
@@ -70,7 +59,7 @@ services:
       - exports:/var/lib/treeseed/exports
     ports: ['127.0.0.1:${TREESEED_PORT:-4322}:4322']
     depends_on:
-      migrate: { condition: service_completed_successfully }
+      postgres: { condition: service_healthy }
       identity: { condition: service_healthy }
     healthcheck:
       test: [CMD, node, -e, "fetch('http://127.0.0.1:4322/readyz').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
