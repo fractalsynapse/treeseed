@@ -94,7 +94,9 @@ declare module 'cordis' {
 }
 
 export default definePlugin({
-  mount(ctx) {
+  provides: ['publishingBooks'],
+  inject: ['publishingDatabase','publishingDocumentVersions','publishingWorkingGroups','publishingPolicy'],
+  apply(ctx) {
     ctx.provide('publishingBooks', publishingEditions(
       ctx.publishingDatabase, ctx.publishingDocumentVersions, ctx.publishingWorkingGroups,
       ctx.publishingPolicy.checkEdition?.bind(ctx.publishingPolicy)));

@@ -1,8 +1,0 @@
-{
-  "id": "publishing-policy",
-  "sdk": 2,
-  "entry": "./../packages/publication/src/policy.js",
-  "provides": [
-    "publishingPolicy"
-  ]
-}

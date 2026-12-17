@@ -1,0 +1,106 @@
+version: 1
+digest: 2a9739a929dbbcaf7ec524d7328aeace34f7dbcdd981a4f95e41f8326c6b05a6
+name: publication
+plugins:
+  - publishing-database
+  - publishing-policy
+  - publishing-releases
+  - publishing-document-versions
+  - browser-session-storage
+  - publishing-presentation
+  - publishing-export-storage
+  - web-gateway
+  - api-gateway
+  - mcp-gateway
+  - identity-accounts
+  - publishing-data-access
+  - working-groups
+  - publishing-identity
+  - application-runtime
+  - publishing-books
+  - publishing-collections
+  - publication-site
+routes:
+  - id: library
+    pattern: /
+  - id: exact-release
+    pattern: /read/[slug]/[release]
+  - id: current-release
+    pattern: /read/[slug]
+  - id: workspace
+    pattern: /work
+  - id: publishing-group
+    pattern: /work/groups/[group]
+  - id: publishing-book
+    pattern: /work/books/[book]
+  - id: publishing-collection
+    pattern: /work/collections/[id]
+  - id: create-publishing-group
+    pattern: /work/groups
+  - id: set-publishing-group-member
+    pattern: /work/groups/[group]/members
+  - id: save-publishing-edition
+    pattern: /work/books
+  - id: create-publishing-collection
+    pattern: /work/collections
+  - id: preview-publishing-collection
+    pattern: /work/collections/[id]/preview
+  - id: publish-publishing-collection
+    pattern: /work/collections/[id]/publish
+  - id: withdraw-publishing-collection
+    pattern: /work/collections/[id]/withdraw
+operations:
+  - id: listPublishedCollections
+    owner: publication-site
+    replace: false
+  - id: getPublishedRelease
+    owner: publication-site
+    replace: false
+  - id: library
+    owner: publication-site
+    replace: false
+  - id: downloadRelease
+    owner: publication-site
+    replace: false
+  - id: exactRelease
+    owner: publication-site
+    replace: false
+  - id: currentRelease
+    owner: publication-site
+    replace: false
+  - id: workspace
+    owner: publication-site
+    replace: false
+  - id: createPublishingGroup
+    owner: publication-site
+    replace: false
+  - id: setPublishingGroupMember
+    owner: publication-site
+    replace: false
+  - id: publishingGroup
+    owner: publication-site
+    replace: false
+  - id: savePublishingEdition
+    owner: publication-site
+    replace: false
+  - id: publishingBook
+    owner: publication-site
+    replace: false
+  - id: createPublishingCollection
+    owner: publication-site
+    replace: false
+  - id: publishingCollection
+    owner: publication-site
+    replace: false
+  - id: previewPublishingCollection
+    owner: publication-site
+    replace: false
+  - id: publishPublishingCollection
+    owner: publication-site
+    replace: false
+  - id: withdrawPublishingCollection
+    owner: publication-site
+    replace: false
+migrations:
+  - id: publishing-database/001_publishing_core.sql
+    checksum: bfcca392537d1b5c209dc23806ef0234db4739f4a97089c871304b2cdaa4a43b

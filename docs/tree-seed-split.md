@@ -1,10 +1,22 @@
 # TreeSeed publishing core and TeamSeed extension
 
-Both repositories use staging commit `889526b` as the split baseline. The SDK 2 candidate uses a fresh TreeSeed migration history. Each installation owns its database, identity realm, and artifact storage. The same `trsd` runs both products. TreeSeed ships the complete `publication` profile. TeamSeed’s `cooperative` profile extends it and supplies its governance services, catalogs, presentation, and migrations through Cordis.
+Both repositories use staging commit `889526b` as the split baseline. The SDK 3 profile candidate uses the same TreeSeed migration history as SDK 2. Each installation owns its database, identity realm, and artifact storage. The same `trsd` runs both products. TreeSeed ships the complete `publication` profile. TeamSeed’s `cooperative` profile extends it and supplies its governance services, catalogs, presentation, and migrations through Cordis.
+
+## Local SDK 3 profile rehearsal
+
+The two [YAML profiles](architecture.md#assembly-and-delivery) preserve the ordered plugin, route, operation, command, and SQL selections from the previous locks. The SDK 3 candidate is `@fractalsynapse/treeseed@0.1.0-beta.18`. The local archive passed the independent packed consumer and TreeSeed’s full publishing audit. The 162 shipped SDK files under `dist` match in both images.
+
+| Local artifact | Verified identity |
+| --- | --- |
+| npm archive | `sha512-lR1K+gShVOrrK5H/MuGNO/Mh6BCGE1iK34HBIooPJHiCrGFLX8P381GDdnVq9wLzgvqXhsHPFyeyWxyfvfVjqw==` |
+| TreeSeed image | `sha256:d84e0eef58f3b9fb3239f06c74a958840fdaf3332bb37d2d0855b6606de97d1e` |
+| Publication profile | `2a9739a929dbbcaf7ec524d7328aeace34f7dbcdd981a4f95e41f8326c6b05a6` |
+
+Publication through tagged CI and the downstream npm pin follow maintainer approval. Live Platfolio deployment remains on hold.
 
 ## Package a candidate
 
-Run `npm run build:platform` and `npm pack ./packages/sdk --ignore-scripts`. Inspect the file list and test the produced archive in a fresh consumer. Set `TREESEED_TEST_TARBALL` to its absolute path and run `node --test tests/publishing/packed-consumer.test.mts` to exercise the package entry points, provider and page replacement, the shared Astro edition heading, contract dispatch, and common launcher. The test uses the packaged Astro and HTTP gateway. It also rejects SDK 1, changes a transitive input, and interrupts profile resolution while the CLI holds the writer lock. The last reviewed lock survives an interrupted update. A promoted profile rejects a web build from a different lock.
+Run `npm run build:platform` and `npm pack ./packages/sdk --ignore-scripts`. Inspect the file list and test the produced archive in a fresh consumer. Set `TREESEED_TEST_TARBALL` to its absolute path and run `node --test tests/publishing/packed-consumer.test.mts` to exercise the package entry points, provider and page replacement, the shared Astro edition heading, contract dispatch, and common launcher. The test uses the packaged Astro and HTTP gateway. It also verifies named profiles and YAML edits, rejects SDK 2, changes a transitive input, and interrupts profile resolution while the CLI holds the writer lock. The last reviewed lock survives an interrupted update. A promoted profile rejects a web build from a different lock.
 
 ## Local beta.16 gateway composition
 

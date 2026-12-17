@@ -5,6 +5,12 @@
 - Make the standalone publishing application and npm SDK the active TreeSeed project. The split baseline and inherited TeamSeed application remain in Git history.
 - Prepare an HTTPS hosting profile and a digest-pinned release handoff for Platfolio.
 
+## [0.1.0-beta.18]
+
+- Select profiles by name and compose ordered YAML bundles and Cordis patches.
+- Load native Cordis components and keep route, operation, command, and migration declarations in their owning modules.
+- Generate one reviewed profile lock for the Astro build and launcher. The publishing SQL migration and its ledger identity carry forward.
+
 ## [0.1.0-beta.17]
 
 - Apply the locked profile’s database migrations and preparation hooks during `trsd serve` before opening the listener.

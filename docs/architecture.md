@@ -11,16 +11,16 @@ The shared pre-split commit `889526b` documents the original ownership in [TeamS
 | `apps/web` | [Web app](../apps/web/src/) owns the Astro build, [sitemap](../apps/web/specs/sitemap.yaml), browser entry points, and rendering interface. The `web-gateway` plugin provides `treeseedWebGateway` to Runtime. The selected profile supplies product presentation. |
 | `apps/api` | [API gateway](../apps/api/src/gateway.ts) owns its [OpenAPI catalog](../apps/api/specs/openapi.yaml), HTTP request decoding, the publishing client, and the request policy interface. The `api-gateway` plugin provides `treeseedApiGateway`. |
 | `apps/mcp` | [MCP gateway](../apps/mcp/src/gateway.ts) owns its [MCP catalog](../apps/mcp/specs/mcp.yaml) and protocol interfaces. The `mcp-gateway` plugin provides `treeseedMcpGateway` and maps tools and resources to the same operations as HTTP. |
-| Added `apps/cli` | [CLI app](../apps/cli/src/main.ts) provides the `trsd` and `treeseed` commands and owns the [built-in command catalog](../apps/cli/src/catalog.ts). Plugins declare their commands in their own manifests. |
+| Added `apps/cli` | [CLI app](../apps/cli/src/main.ts) provides the `trsd` and `treeseed` commands and owns the [built-in command catalog](../apps/cli/src/catalog.ts). Plugins declare their commands in their TypeScript components. |
 | `packages/access` | [Access](../packages/access/src/) owns identity adapters, browser session handling, and publishing request policy. |
-| `packages/sdk` | [SDK](../packages/sdk/) owns plugin and profile declarations, the shared catalog loader, and schema validation. Each gateway and domain package owns the interfaces for the services it provides. |
+| `packages/sdk` | [SDK](../packages/sdk/) owns extension declarations and the shared catalog loader. Each gateway and domain package owns the interfaces for the services it provides. |
 | `packages/knowledge` | [Knowledge](../packages/knowledge/src/) owns documents, editions and comparison, relationship-aware reading, and artifact and XML codecs. |
 | `packages/publication` | [Publication](../packages/publication/src/) owns collections, release review and lifecycle, exact public reads, and export delivery. |
-| `packages/runtime` | [Runtime](../packages/runtime/src/) owns profile resolution, the Cordis lifecycle, shared dispatch, transaction utilities, and the deployment migration runner. |
+| `packages/runtime` | [Runtime](../packages/runtime/src/) owns profile resolution, the Cordis Loader lifecycle, shared dispatch, transaction utilities, and the deployment migration runner. |
 | `packages/ui` | [UI](../packages/ui/src/) owns shared presentation, Astro components, and themes. |
 | `packages/workspace` | [Workspace](../packages/workspace/src/) owns shared workspace state and working-group access. |
 
-The original founding, governance, and progress packages belong to TeamSeed. TreeSeed’s [publication profile](../treeseed.json) selects [the core manifests](../plugins/) and its default Web product. TeamSeed adds plugins for cooperative founding, chambers, membership and representation, deliberation, ballots, decisions and adoption, OGSM, and progress.
+The original founding, governance, and progress packages belong to TeamSeed. TreeSeed’s [publication profile](../profiles/publication/cordis.yml) registers the core providers and publishing site. TeamSeed imports that profile as a bundle and selects its own site with an ID-targeted patch. TeamSeed adds plugins for cooperative founding, chambers, membership and representation, deliberation, ballots, decisions and adoption, OGSM, and progress.
 
 ## Independent service providers
 
@@ -37,8 +37,8 @@ Books and collections authorize through the selected working-group provider. Col
 
 ## Assembly and delivery
 
-1. `trsd plugin build` resolves profile inheritance, the selected product, and plugin additions, checks their dependencies and catalogs, and saves the profile lock. `trsd build` uses the same lock for the Astro build.
+1. `trsd plugin build` layers installed bundles and the selected profile’s Cordis patches, checks their dependencies and catalogs, and saves the profile lock. `trsd build` uses the same lock for the Astro build.
 2. `trsd serve` validates the web build stamp, applies the [shared SQL baseline](../config/postgres/migrations/) and selected plugin migrations, and runs their preparation hooks in the same transaction. The PostgreSQL advisory lock serializes concurrent startups. `trsd migrate` is also available for running that transaction independently of the web build.
 3. After migrations commit, the launcher mounts the application and opens the listener. The runtime dispatches HTTP and MCP requests to their gateway apps and sends browser routes to the selected Astro build. The standalone and TeamSeed profiles use the same dispatcher.
 
-The [SDK package](../packages/sdk/) owns the extension contracts, [plugin and profile schemas](../packages/sdk/src/catalog.ts), and npm metadata. The package build emits the gateway apps and domain packages into the installed artifact with the same directory boundaries. Its named exports and both CLI aliases remain the integration interface for external consumers.
+The [SDK package](../packages/sdk/) owns the [extension interfaces](../packages/sdk/src/sdk.ts) and npm metadata. The runtime validates [YAML profiles and ordered patches](../packages/runtime/src/profile-source.ts). The package build emits the gateway apps and domain packages into the installed artifact with the same directory boundaries. Its named exports and both CLI aliases remain the integration interface for external consumers.

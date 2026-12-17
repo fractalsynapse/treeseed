@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import test from 'node:test';
 
@@ -43,7 +43,7 @@ test('an independent npm consumer replaces a service and page and adds a contrac
       'api/gateway-plugin': 'apps/api/src/gateway-plugin.js',
       'mcp/gateway-plugin': 'apps/mcp/src/gateway-plugin.js',
       'web/gateway-plugin': 'apps/web/src/gateway-plugin.js',
-      'sdk/catalog': 'packages/sdk/src/catalog.js',
+      'profiles/publication': 'profiles/publication/cordis.yml',
       documents: 'packages/knowledge/src/documents.js',
       'publishing/release-service': 'packages/publication/src/release-service.js',
     })) {
@@ -51,7 +51,7 @@ test('an independent npm consumer replaces a service and page and adds a contrac
     }
     const installedRoot = resolve(requireFromConsumer.resolve('@fractalsynapse/treeseed/package.json'), '..');
     const paths = execFileSync('tar', ['-tzf', resolve(pack)], { encoding: 'utf8' }).trim().split('\n');
-    const retired = /(?:packages\/(?:platform|contracts|governance|founding|progress)\/|teamseed|cooperative|\[\.\.\.publishing\]|001_publishing\.sql)/i;
+    const retired = /(?:packages\/(?:platform|contracts|governance|founding|progress)\/|teamseed|cooperative|treeseed-plugin-.*\.json|\[\.\.\.publishing\]|001_publishing\.sql)/i;
     assert.deepEqual(paths.filter(path => retired.test(path)), []);
     assert.ok(paths.includes('package/LICENSE'));
     assert.ok(paths.includes('package/dist/config/postgres/migrations/001_publishing_core.sql'));
@@ -69,23 +69,14 @@ test('an independent npm consumer replaces a service and page and adds a contrac
   }
 
   await mkdir(join(project, 'feature'));
-  await write('default.json', {
-    id: 'default-provider', sdk: 2, entry: './default.ts', provides: ['greeting'],
-  });
-  await write('default.ts', 'throw new Error("The replaced provider was imported");');
-  await write('base-page.json', {
-    id: 'base-page', sdk: 2, entry: './empty.ts', routes: [{ id: 'home', pattern: '/', entrypoint: './default.astro' }],
-  });
-  await write('empty.ts', 'export default { mount() {} };');
+  await write('default.ts', `
+    export default { provide: ['greeting'], apply() { throw new Error('The replaced provider mounted'); } };
+  `);
+  await write('base-page.ts', `
+    import { definePlugin } from '@fractalsynapse/treeseed/sdk';
+    export default definePlugin({ apply() {}, routes: [{ id: 'home', pattern: '/', entrypoint: './default.astro' }] });
+  `);
   await write('default.astro', '<h1>Base reader</h1>');
-  await write('replacement.json', {
-    id: 'replacement', sdk: 2, entry: './replacement.ts', provides: ['greeting'], operations: ['greet'], commands: ['greet', 'greet formal'],
-    commandRequires: { greet: ['greeting'], 'greet formal': ['greeting'] },
-    inputs: ['./feature'],
-    routes: [{ id: 'home', pattern: '/', entrypoint: './feature/derived.astro' }],
-    catalogs: { sitemap: './sitemap.yaml', openapi: './openapi.yaml', mcp: './mcp.yaml' },
-    transport: true,
-  });
   await write('sitemap.yaml', { routes: { home: { path: '/', label: 'Home', operations: ['greet'] } } });
   await write('openapi.yaml', {
     openapi: '3.1.1', info: { title: 'Derivative', version: '1' },
@@ -101,15 +92,20 @@ test('an independent npm consumer replaces a service and page and adds a contrac
   });
   await write('feature/message.ts', 'export const greeting = "Derived service";\n');
   await write('replacement.ts', `
-    import { definePlugin } from '@fractalsynapse/treeseed/sdk';
+    import { defineCommands, defineOperations, definePlugin } from '@fractalsynapse/treeseed/sdk';
     import { greeting } from './feature/message.ts';
     export default definePlugin({
-      mount(context) { context.provide('greeting', greeting); },
-      operations(context) { return { greet: () => context.get('greeting') }; },
-      commands(context) { return {
-        greet: args => console.log(context.get('greeting'), ...args),
-        'greet formal': args => console.log('Welcome', ...args),
-      }; },
+      provides: ['greeting'],
+      commandRequires: { greet: ['greeting'], 'greet formal': ['greeting'] },
+      inputs: ['./feature'],
+      routes: [{ id: 'home', pattern: '/', entrypoint: './feature/derived.astro' }],
+      catalogs: { sitemap: './sitemap.yaml', openapi: './openapi.yaml', mcp: './mcp.yaml' },
+      apply(context) { context.provide('greeting', greeting); },
+      operations: defineOperations()(ctx => ctx, { greet: ctx => () => ctx.get('greeting') }),
+      commands: defineCommands(ctx => ctx, {
+        greet: ctx => args => console.log(ctx.get('greeting'), ...args),
+        'greet formal': () => args => console.log('Welcome', ...args),
+      }),
       transport() {
         const origin = new URL('http://127.0.0.1:4322');
         return { origin, host: '127.0.0.1', port: 0,
@@ -125,12 +121,12 @@ import EditionHeading from '@fractalsynapse/treeseed/ui/EditionHeading.astro';
 <EditionHeading typeLabel="Collection" title="Derived reader" summary="An exact release">
   <a href="/api/greeting">Read the greeting</a>
 </EditionHeading>`);
-  await write('fixture-api.json', { id: 'fixture-api', sdk: 2, entry: './fixture-api.ts', provides: ['treeseedApiGateway'] });
   await write('fixture-api.ts', `
     import { definePlugin } from '@fractalsynapse/treeseed/sdk';
     import { createHttpGateway } from '@fractalsynapse/treeseed/transport';
     export default definePlugin({
-      mount(ctx) {
+      provides: ['treeseedApiGateway'],
+      apply(ctx) {
         ctx.provide('treeseedApiGateway', (operations, policy) => {
           const gateway = createHttpGateway(operations, policy);
           return async request => {
@@ -143,63 +139,96 @@ import EditionHeading from '@fractalsynapse/treeseed/ui/EditionHeading.astro';
     });
   `);
   const gateways = ['api-gateway', 'mcp-gateway', 'web-gateway', 'application-runtime'];
+  const bundle = '@fractalsynapse/treeseed/profiles/publication';
+  const entry = (id: string, file = id + '.ts') => ({ id, name: '../../' + file });
   const profile = {
-    sdk: 2, name: 'derivative', plugins: [
-      { manifest: './default.json' }, { manifest: './base-page.json' },
-      ...gateways.map(plugin => ({ package: '@fractalsynapse/treeseed', version: installedPackage.version, plugin })),
-      { manifest: './fixture-api.json' },
-      { manifest: './replacement.json' },
-    ],
-    required: ['treeseedApplication'],
+    bundles: [bundle],
+    patches: [{ id: 'publication-site', disabled: true }, { insert: [
+      entry('default-provider', 'default.ts'), entry('base-page'), entry('fixture-api'), entry('replacement'),
+    ] }],
     replace: { 'service:greeting': 'replacement', 'route:home': 'replacement', 'service:treeseedApiGateway': 'fixture-api' },
   };
-  await write('treeseed.json', profile);
+  const writeProfile = async (name: string, value: object) => {
+    const file = join('profiles', name, 'cordis.yml');
+    await mkdir(join(project, dirname(file)), { recursive: true });
+    await write(file, value); // JSON syntax is a subset of YAML 1.2.
+  };
+  // The derivative exercises the packaged runtime without database credentials.
+  const runnable = { ...profile, patches: [...profile.patches, ...[
+    'publishing-database', 'publishing-policy', 'publishing-releases', 'publishing-document-versions', 'publishing-data-access',
+    'working-groups', 'publishing-books', 'publishing-collections', 'browser-session-storage', 'publishing-identity',
+    'publishing-presentation', 'publishing-export-storage', 'identity-accounts',
+  ].map(id => ({ id, disabled: true }))] };
+  await writeProfile('derivative', runnable);
+  const lockPath = 'profiles/derivative/cordis.lock.yml';
   const bin = (name: string) => join(project, 'node_modules', '.bin', name);
-  const run = (...args: string[]) =>
-    execFileSync(bin('trsd'), args, { cwd: project, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-  await write('missing-mcp.json', { ...profile, plugins: profile.plugins.filter(selection => !('plugin' in selection) || selection.plugin !== 'mcp-gateway') });
-  assert.throws(() => run('--profile', 'missing-mcp.json', 'plugin', 'build'), /Missing required TreeSeed service: treeseedMcpGateway/);
+  const runProfile = (profile: string, ...args: string[]) =>
+    execFileSync(bin('trsd'), ['--profile', profile, ...args], { cwd: project, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const run = (...args: string[]) => runProfile('derivative', ...args);
+  await writeProfile('missing-mcp', { ...runnable, patches: [...runnable.patches, { id: 'mcp-gateway', disabled: true }] });
+  assert.throws(() => runProfile('missing-mcp', 'plugin', 'build'), /Missing required TreeSeed service: treeseedMcpGateway/);
   run('plugin', 'build');
-  execFileSync(bin('treeseed'), ['plugin', 'check'], { cwd: project });
+  execFileSync(bin('treeseed'), ['--profile', 'derivative', 'plugin', 'check'], { cwd: project });
   const selectedGateways = JSON.parse(run('plugin', 'list'));
   for (const id of ['fixture-api', 'mcp-gateway', 'web-gateway', 'application-runtime']) assert.ok(selectedGateways.includes(id), id);
   assert.ok(!selectedGateways.includes('api-gateway'));
   assert.equal(run('greet', 'reader').trim(), 'Derived service reader');
   assert.equal(run('greet', 'formal', '--reader').trim(), 'Welcome --reader');
   assert.match(run('--help'), /trsd greet formal/);
-  run('--profile', 'standalone.json', 'init');
-  const inherited = JSON.parse(run('--profile', 'standalone.json', 'plugin', 'inspect'));
+  runProfile('standalone', 'init');
+  const inherited = JSON.parse(runProfile('standalone', 'plugin', 'inspect'));
   for (const id of [...gateways, 'publication-site', 'working-groups', 'publishing-books', 'publishing-collections']) {
     assert.ok(inherited.plugins.includes(id), id);
   }
+  const names = execFileSync(bin('trsd'), ['profile', 'list'], { cwd: project, encoding: 'utf8' });
+  assert.deepEqual(names.trim().split('\n'), ['derivative', 'missing-mcp', 'standalone']);
+  await write('echo.ts', `
+    import { defineCommands, definePlugin } from '@fractalsynapse/treeseed/sdk';
+    export default definePlugin({
+      configSchema: { type: 'object', required: ['message'], properties: { message: { type: 'string' } } },
+      commands: defineCommands((_ctx, config) => config, { echo: config => () => console.log(config.message) }),
+    });
+  `);
+  const echo = (...args: string[]) => runProfile('profile-edits', ...args);
+  echo('init');
+  echo('plugin', 'add', 'echo', '../../echo.ts', '--config', 'message: first');
+  echo('plugin', 'build');
+  assert.equal(echo('echo').trim(), 'first');
+  echo('plugin', 'update', 'echo', '--config', 'message: second');
+  assert.throws(() => echo('echo'), /lock differs/);
+  echo('plugin', 'build');
+  assert.equal(echo('echo').trim(), 'second');
+  echo('plugin', 'remove', 'echo');
+  echo('plugin', 'build');
+  assert.throws(() => echo('echo'), /Unknown TreeSeed command/);
   for (const { name, service, keeps } of [
     { name: 'working-groups', service: 'publishingWorkingGroups', keeps: 'publishing-collections' },
     { name: 'publishing-collections', service: 'publishingCollections', keeps: 'working-groups' },
   ]) {
     const id = name + '-fixture';
-    await write(id + '.ts', `export default { mount(ctx) {
-      ctx.provide('${service}', '${id}');
-    }, commands(ctx) { return { 'plugin prove': () => console.log(ctx.get('${service}')) }; } };`);
-    await write(id + '.json', { id, sdk: 2, entry: './' + id + '.ts', provides: [service],
-      commands: ['plugin prove'], commandRequires: { 'plugin prove': [service] } });
-    await write(id + '-profile.json', { sdk: 2, name: id, extends: 'publication',
-      plugins: [{ manifest: './' + id + '.json' }], replace: { ['service:' + service]: id } });
-    const runProfile = (...args: string[]) => run('--profile', id + '-profile.json', ...args);
-    const plugins = JSON.parse(runProfile('plugin', 'list'));
+    await write(id + '.ts', `
+      import { defineCommands, definePlugin } from '@fractalsynapse/treeseed/sdk';
+      export default definePlugin({
+        provides: ['${service}'], apply(ctx) { ctx.provide('${service}', '${id}'); },
+        commands: defineCommands(ctx => ctx, { 'plugin prove': ctx => () => console.log(ctx.get('${service}')) }),
+        commandRequires: { 'plugin prove': ['${service}'] },
+      });
+    `);
+    await writeProfile(id, { bundles: [bundle], patches: [{ insert: [entry(id)] }], replace: { ['service:' + service]: id } });
+    const plugins = JSON.parse(runProfile(id, 'plugin', 'list'));
     assert.ok(plugins.includes(keeps));
     assert.ok(!plugins.includes(name));
-    runProfile('plugin', 'build');
-    assert.equal(runProfile('plugin', 'prove').trim(), id);
+    runProfile(id, 'plugin', 'build');
+    assert.equal(runProfile(id, 'plugin', 'prove').trim(), id);
   }
-  await write('inherited-product.json', { sdk: 2, name: 'product-override', extends: 'publication',
-    product: { manifest: './replacement.json' } });
-  const extension = JSON.parse(run('--profile', 'inherited-product.json', 'plugin', 'inspect'));
+  await writeProfile('product-override', profile);
+  const extension = JSON.parse(runProfile('product-override', 'plugin', 'inspect'));
   assert.deepEqual(extension.routes, [{ id: 'home', pattern: '/' }]);
   assert.ok(extension.plugins.includes('publishing-collections'));
   assert.ok(!extension.plugins.includes('publication-site'));
   run('build');
 
-  const server = spawn(bin('trsd'), ['serve'], { cwd: project, stdio: ['ignore', 'pipe', 'inherit'] });
+  const server = spawn(bin('trsd'), ['--profile', 'derivative', 'serve'], { cwd: project, stdio: ['ignore', 'pipe', 'inherit'] });
   const stopped = once(server, 'exit');
   t.after(async () => {
     server.kill();
@@ -216,14 +245,14 @@ import EditionHeading from '@fractalsynapse/treeseed/ui/EditionHeading.astro';
   assert.equal(greeting.headers.get('x-fixture-gateway'), 'api');
   assert.equal(await greeting.json(), 'Derived service');
 
-  const lock = await readFile(join(project, 'treeseed.lock.json'), 'utf8');
+  const lock = await readFile(join(project, lockPath), 'utf8');
   await write('feature/message.ts', 'export const greeting = "Edited service";\n');
   assert.throws(() => run('plugin', 'check'), /lock differs/);
   run('plugin', 'build');
   assert.throws(() => run('serve'), /web build does not match/);
   await write('feature/message.ts', 'export const greeting = "Derived service";\n');
   run('plugin', 'build');
-  assert.equal(await readFile(join(project, 'treeseed.lock.json'), 'utf8'), lock);
+  assert.equal(await readFile(join(project, lockPath), 'utf8'), lock);
 
   await write('outside.ts', 'export const unauthorized = "outside";\n');
   const pagePath = join(project, 'feature/derived.astro');
@@ -237,21 +266,20 @@ import EditionHeading from '@fractalsynapse/treeseed/ui/EditionHeading.astro';
   const entryPath = join(project, 'replacement.ts');
   const originalEntry = await readFile(entryPath, 'utf8');
   await write('replacement.ts', 'import "./outside.ts";\n' + originalEntry);
-  run('plugin', 'build');
-  assert.throws(() => run('greet'), /Undeclared TreeSeed production input/);
+  assert.throws(() => run('plugin', 'build'), /Undeclared TreeSeed production input/);
   await write('replacement.ts', originalEntry);
   run('plugin', 'build');
-  assert.equal(await readFile(join(project, 'treeseed.lock.json'), 'utf8'), lock);
+  assert.equal(await readFile(join(project, lockPath), 'utf8'), lock);
 
-  await write('obsolete.json', { id: 'obsolete', sdk: 1, entry: './empty.ts' });
-  assert.throws(() => run('plugin', 'add', './obsolete.json'), /requires SDK 1/);
-  assert.equal(await readFile(join(project, 'treeseed.lock.json'), 'utf8'), lock);
+  await write('obsolete.ts', 'export default { sdk: 2, apply() {} };');
+  assert.throws(() => run('plugin', 'add', 'obsolete', '../../obsolete.ts'), /requires SDK 2/);
+  assert.equal(await readFile(join(project, lockPath), 'utf8'), lock);
 
-  // Block manifest resolution after the CLI has acquired the writer lock.
-  execFileSync('mkfifo', [join(project, 'interrupted.json')]);
-  await write('treeseed.json', { ...profile, plugins: [...profile.plugins, { manifest: './interrupted.json' }] });
-  const probe = new DatabaseSync(join(project, 'treeseed.lock.json.writer.sqlite'));
-  const interrupted = spawn(bin('trsd'), ['plugin', 'build'], { cwd: project, stdio: 'ignore' });
+  // Block definition resolution after the CLI has acquired the writer lock.
+  execFileSync('mkfifo', [join(project, 'interrupted.ts')]);
+  await writeProfile('derivative', { ...runnable, patches: [...runnable.patches, { insert: [entry('interrupted')] }] });
+  const probe = new DatabaseSync(join(project, lockPath + '.writer.sqlite'));
+  const interrupted = spawn(bin('trsd'), ['--profile', 'derivative', 'plugin', 'build'], { cwd: project, stdio: 'ignore' });
   const interruptedExit = once(interrupted, 'exit');
   try {
     let locked = false;
@@ -269,7 +297,7 @@ import EditionHeading from '@fractalsynapse/treeseed/ui/EditionHeading.astro';
     await interruptedExit;
     probe.close();
   }
-  await write('treeseed.json', profile);
-  assert.equal(await readFile(join(project, 'treeseed.lock.json'), 'utf8'), lock);
+  await writeProfile('derivative', runnable);
+  assert.equal(await readFile(join(project, lockPath), 'utf8'), lock);
   run('plugin', 'check');
 });

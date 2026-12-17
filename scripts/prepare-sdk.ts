@@ -17,8 +17,7 @@ for (const path of [
   'packages/ui/src/public',
   'packages/ui/src/publishing.css',
   'packages/ui/src/theme.css',
-  'plugins',
-  'treeseed.json',
+  'profiles/publication/cordis.yml',
 ]) {
   const destination = new URL(path, output);
   mkdirSync(dirname(fileURLToPath(destination)), { recursive: true });

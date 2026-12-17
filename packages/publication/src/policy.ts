@@ -17,7 +17,8 @@ declare module 'cordis' {
 export const defaultPublishingPolicy: PublishingPolicy = {};
 
 export default definePlugin({
-  mount(ctx) {
+  provides: ['publishingPolicy'],
+  apply(ctx) {
     ctx.provide('publishingPolicy', defaultPublishingPolicy);
   },
 });

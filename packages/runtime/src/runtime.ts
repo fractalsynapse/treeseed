@@ -3,8 +3,10 @@ import { once } from 'node:events';
 import { registerHooks } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Context } from 'cordis';
-import { checkProductionInput, checkWebProfile, type PluginPlan } from './profile.ts';
-import type { ApplicationContributions, Plugin, PluginCommand } from '../../sdk/src/sdk.ts';
+import Fs from '@cordisjs/fs';
+import Loader from '@cordisjs/loader';
+import { checkProductionInput, checkWebProfile, runtimeServices, type PluginPlan } from './profile.ts';
+import type { ApplicationContributions, PluginCommand } from '../../sdk/src/sdk.ts';
 import { prepareMigrationFiles } from './migrations.ts';
 import type {} from './database.ts';
 import type {} from './application.ts';
@@ -15,12 +17,6 @@ declare module 'cordis' {
     treeseedCommands: ReadonlyMap<string, PluginCommand>;
     treeseedMode: 'serve' | 'command' | 'migrate';
   }
-}
-
-async function readPlugin(entry: string): Promise<Plugin> {
-  const { default: plugin } = await import(pathToFileURL(entry).href) as { default?: Plugin };
-  if (typeof plugin?.mount !== 'function') throw new Error('Expected a default TreeSeed plugin export.');
-  return plugin;
 }
 
 export async function usePlugin<T>(
@@ -38,6 +34,7 @@ export async function usePlugin<T>(
 function providersFor(plan: PluginPlan, requirements: readonly string[]) {
   const selected = new Set<string>();
   function add(service: string) {
+    if (runtimeServices.has(service)) return;
     const provider = plan.plugins.find(({ manifest }) => manifest.provides?.includes(service));
     if (!provider) throw new Error(`Missing required TreeSeed service: ${service}.`);
     if (selected.has(provider.manifest.id)) return;
@@ -65,46 +62,36 @@ export async function mountProfile(plan: PluginPlan, mode: 'serve' | 'command' |
   root.provide('treeseedCommands', commands);
   const contributions: ApplicationContributions = { operations: [], requestContexts: [], readiness: [], native: [] };
   try {
-    for (const { manifest, entry, config } of mode === 'serve' ? plan.plugins : providersFor(plan, requirements)) {
+    await root.use(Fs, { baseUrl: pathToFileURL(plan.root + '/').href });
+    await root.use(Loader);
+    for (const { manifest, entry, config, plugin } of mode === 'serve' ? plan.plugins : providersFor(plan, requirements)) {
       try {
-        const plugin = await readPlugin(entry);
-        await usePlugin(root, { inject: manifest.requires, async apply(ctx, options) {
-          await plugin.mount(ctx, options);
-          if (mode !== 'serve') return;
-          const exported = plugin.operations?.(ctx, options) ?? {};
-          const declared = manifest.operations ?? [];
-          if (Object.keys(exported).length !== declared.length ||
-              declared.some(id => !Object.hasOwn(exported, id) || typeof exported[id] !== 'function')) {
-            throw new Error('Exported operations differ from the manifest.');
-          }
-          const handlers = plugin.commands?.(ctx, options) ?? {};
-          const declaredCommands = manifest.commands ?? [];
-          if (Object.keys(handlers).length !== declaredCommands.length ||
-              declaredCommands.some(id => !Object.hasOwn(handlers, id) || typeof handlers[id] !== 'function')) {
-            throw new Error('Exported commands differ from the manifest.');
-          }
-          for (const id of declaredCommands) commands.set(id, handlers[id]!);
-          for (const { id, replace } of plan.operations.filter(item => item.owner === manifest.id)) {
-            contributions.operations.push({ id, replace, handle: exported[id]! });
-          }
-          if (Boolean(manifest.transport) !== Boolean(plugin.transport) ||
-              Boolean(manifest.requestContext) !== Boolean(plugin.requestContext) ||
-              Boolean(manifest.readiness) !== Boolean(plugin.readiness)) {
-            throw new Error('Application contributions differ from the manifest.');
-          }
-          if (plugin.transport) contributions.transport = plugin.transport(ctx, options);
-          if (plugin.requestContext) contributions.requestContexts.push(plugin.requestContext(ctx, options));
-          if (plugin.readiness) contributions.readiness.push(plugin.readiness(ctx, options));
-          const native = plugin.native?.(ctx, options) ?? {};
-          if (Object.keys(native).length !== (manifest.native?.length ?? 0) ||
-              manifest.native?.some(({ id }) => !Object.hasOwn(native, id) || typeof native[id] !== 'function')) {
-            throw new Error('Exported native handlers differ from the manifest.');
-          }
-          for (const route of manifest.native ?? []) contributions.native.push({ route, handle: native[route.id]! });
-        } }, config);
+        const id = await root.loader.create({ id: manifest.id, name: pathToFileURL(entry).href, config });
+        const fiber = root.loader.resolve(id)?.innerFiber;
+        if (!fiber) throw new Error('Cordis did not activate the component.');
+        await fiber;
         for (const service of manifest.provides ?? []) {
           if (root.get(service) === undefined) throw new Error(`Declared service ${service} was not provided.`);
         }
+        if (mode !== 'serve' || !plugin) continue;
+        const { ctx, config: mountedConfig } = fiber;
+        const exported = plugin.operations?.bind(ctx, mountedConfig) ?? {};
+        const handlers = plugin.commands?.bind(ctx, mountedConfig) ?? {};
+        for (const id of manifest.commands ?? []) commands.set(id, handlers[id]!);
+        for (const { id, replace } of plan.operations.filter(item => item.owner === manifest.id)) {
+          const handle = exported[id];
+          if (typeof handle !== 'function') throw new Error(`Missing operation handler: ${id}.`);
+          contributions.operations.push({ id, replace, handle });
+        }
+        if (plugin.transport) contributions.transport = plugin.transport(ctx, mountedConfig);
+        if (plugin.requestContext) contributions.requestContexts.push(plugin.requestContext(ctx, mountedConfig));
+        if (plugin.readiness) contributions.readiness.push(plugin.readiness(ctx, mountedConfig));
+        const native = plugin.nativeHandlers?.(ctx, config) ?? {};
+        if (Object.keys(native).length !== (manifest.native?.length ?? 0) ||
+            manifest.native?.some(({ id }) => !Object.hasOwn(native, id) || typeof native[id] !== 'function')) {
+          throw new Error('Exported native handlers differ from their declaration.');
+        }
+        for (const route of manifest.native ?? []) contributions.native.push({ route, handle: native[route.id]! });
       } catch (cause) {
         throw new Error(`TreeSeed plugin ${manifest.id} failed: ${cause instanceof Error ? cause.message : String(cause)}`, { cause });
       }
@@ -127,9 +114,8 @@ export async function runPluginCommand(plan: PluginPlan, name: string, args: rea
   const owner = plan.plugins.find(({ manifest }) => manifest.id === command.owner)!;
   const root = await mountProfile(plan, 'command', command.requires);
   try {
-    const plugin = await readPlugin(owner.entry);
     await usePlugin(root, { inject: command.requires, async apply(ctx) {
-      const handler = plugin.commands?.(ctx, owner.config)?.[name];
+      const handler = owner.plugin?.commands?.bind(ctx, owner.config)?.[name];
       if (!handler) throw new Error(`Plugin ${command.owner} did not export ${name}.`);
       await handler(args);
     } }, undefined);
@@ -144,9 +130,8 @@ export async function migrateProfile(plan: PluginPlan) {
   const root = await mountProfile(plan, 'migrate', ['publishingDatabase', ...contributors.flatMap(({ manifest }) => manifest.prepareRequires ?? [])]);
   try {
     await prepareMigrationFiles(root.publishingDatabase, plan.migrations, async transaction => {
-      for (const { entry, config, manifest } of contributors) {
-        const plugin = await readPlugin(entry);
-        if (!plugin.prepare) throw new Error(`Plugin ${manifest.id} does not export its installation hook.`);
+      for (const { plugin, config, manifest } of contributors) {
+        if (!plugin?.prepare) throw new Error(`Plugin ${manifest.id} does not export its installation hook.`);
         await plugin.prepare(transaction, root, config);
       }
     });

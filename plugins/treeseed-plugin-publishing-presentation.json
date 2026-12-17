@@ -1,8 +1,0 @@
-{
-  "id": "publishing-presentation",
-  "sdk": 2,
-  "entry": "./../packages/ui/src/presentation.js",
-  "provides": [
-    "publishingPresentation"
-  ]
-}
