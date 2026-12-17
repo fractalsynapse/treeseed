@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { chromium, type Page } from 'playwright';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
-import { publishingClient } from '../../packages/platform/src/client.ts';
+import { publishingClient } from '../../apps/api/src/client.ts';
 
 const origin = process.env.TREESEED_ACCEPTANCE_ORIGIN;
 
@@ -29,6 +29,7 @@ test('a group publishes exact linked editions and withdraws their public release
     const reader = await signIn('reader');
     await submit(admin, '/work/groups', { name: 'Editors' });
     await admin.goto('/work');
+    assert.match(await admin.getByRole('link', { name: 'Account', exact: true }).getAttribute('href') ?? '', /\/realms\/treeseed\/account\/$/);
     const groupUrl = await admin.getByRole('link', { name: 'Editors' }).getAttribute('href');
     assert.ok(groupUrl);
     const group = groupUrl.split('/').at(-1)!;

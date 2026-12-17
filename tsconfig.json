@@ -13,9 +13,11 @@
     ]
   },
   "include": [
-    "packages/platform/src/**/*.ts",
-    "packages/platform/tests/**/*.ts",
+    "apps/*/src/**/*.ts",
+    "packages/*/src/**/*.ts",
+    "packages/*/tests/**/*.ts",
     "scripts/**/*.ts",
     "tests/**/*.mts"
-  ]
+  ],
+  "exclude": ["packages/sdk/dist", "node_modules"]
 }

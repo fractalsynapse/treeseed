@@ -1,0 +1,14 @@
+{
+  "id": "publishing-books",
+  "sdk": 2,
+  "entry": "./../packages/knowledge/src/publishing-editions.js",
+  "requires": [
+    "publishingDatabase",
+    "publishingDocumentVersions",
+    "publishingWorkingGroups",
+    "publishingPolicy"
+  ],
+  "provides": [
+    "publishingBooks"
+  ]
+}

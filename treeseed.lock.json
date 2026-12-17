@@ -1,30 +1,239 @@
 {
-  "version": 2,
-  "digest": "aae759f1b6c785d565c53c048a5792fe9fd39a5a98fcb408553b7fe06f70e5ab",
-  "name": "treeseed",
+  "version": 4,
+  "digest": "0bacc03f5f8b06a0c932087b31f9bc9b25aefca6c1515e3372421f5cea9b4db8",
+  "name": "publication",
   "plugins": [
     "publishing-database",
     "publishing-policy",
     "publishing-releases",
     "publishing-document-versions",
+    "browser-session-storage",
     "publishing-presentation",
+    "publishing-export-storage",
+    "web-gateway",
+    "api-gateway",
+    "mcp-gateway",
+    "identity-accounts",
     "publishing-data-access",
-    "publishing-records",
+    "working-groups",
     "publishing-identity",
-    "publishing-web"
+    "application-runtime",
+    "publishing-books",
+    "publishing-collections",
+    "publication-site"
   ],
-  "routes": [],
+  "routes": [
+    {
+      "id": "library",
+      "pattern": "/"
+    },
+    {
+      "id": "exact-release",
+      "pattern": "/read/[slug]/[release]"
+    },
+    {
+      "id": "current-release",
+      "pattern": "/read/[slug]"
+    },
+    {
+      "id": "workspace",
+      "pattern": "/work"
+    },
+    {
+      "id": "publishing-group",
+      "pattern": "/work/groups/[group]"
+    },
+    {
+      "id": "publishing-book",
+      "pattern": "/work/books/[book]"
+    },
+    {
+      "id": "publishing-collection",
+      "pattern": "/work/collections/[id]"
+    },
+    {
+      "id": "create-publishing-group",
+      "pattern": "/work/groups"
+    },
+    {
+      "id": "set-publishing-group-member",
+      "pattern": "/work/groups/[group]/members"
+    },
+    {
+      "id": "save-publishing-edition",
+      "pattern": "/work/books"
+    },
+    {
+      "id": "create-publishing-collection",
+      "pattern": "/work/collections"
+    },
+    {
+      "id": "preview-publishing-collection",
+      "pattern": "/work/collections/[id]/preview"
+    },
+    {
+      "id": "publish-publishing-collection",
+      "pattern": "/work/collections/[id]/publish"
+    },
+    {
+      "id": "withdraw-publishing-collection",
+      "pattern": "/work/collections/[id]/withdraw"
+    }
+  ],
+  "operations": [
+    {
+      "id": "listPublishedCollections",
+      "owner": "publication-site",
+      "replace": false
+    },
+    {
+      "id": "getPublishedRelease",
+      "owner": "publication-site",
+      "replace": false
+    },
+    {
+      "id": "library",
+      "owner": "publication-site",
+      "replace": false
+    },
+    {
+      "id": "downloadRelease",
+      "owner": "publication-site",
+      "replace": false
+    },
+    {
+      "id": "exactRelease",
+      "owner": "publication-site",
+      "replace": false
+    },
+    {
+      "id": "currentRelease",
+      "owner": "publication-site",
+      "replace": false
+    },
+    {
+      "id": "workspace",
+      "owner": "publication-site",
+      "replace": false
+    },
+    {
+      "id": "createPublishingGroup",
+      "owner": "publication-site",
+      "replace": false
+    },
+    {
+      "id": "setPublishingGroupMember",
+      "owner": "publication-site",
+      "replace": false
+    },
+    {
+      "id": "publishingGroup",
+      "owner": "publication-site",
+      "replace": false
+    },
+    {
+      "id": "savePublishingEdition",
+      "owner": "publication-site",
+      "replace": false
+    },
+    {
+      "id": "publishingBook",
+      "owner": "publication-site",
+      "replace": false
+    },
+    {
+      "id": "createPublishingCollection",
+      "owner": "publication-site",
+      "replace": false
+    },
+    {
+      "id": "publishingCollection",
+      "owner": "publication-site",
+      "replace": false
+    },
+    {
+      "id": "previewPublishingCollection",
+      "owner": "publication-site",
+      "replace": false
+    },
+    {
+      "id": "publishPublishingCollection",
+      "owner": "publication-site",
+      "replace": false
+    },
+    {
+      "id": "withdrawPublishingCollection",
+      "owner": "publication-site",
+      "replace": false
+    }
+  ],
   "migrations": [
     {
-      "id": "publishing-database/001_publishing.sql",
-      "checksum": "3d29cdf456efd8245942cb436b0571363944193c02a3d2adc3a478b1b3f8f00e"
+      "id": "publishing-database/001_publishing_core.sql",
+      "checksum": "bfcca392537d1b5c209dc23806ef0234db4739f4a97089c871304b2cdaa4a43b"
     }
   ],
   "profile": {
-    "name": "treeseed",
+    "sdk": 2,
+    "name": "publication",
     "required": [
       "treeseedApplication"
     ],
-    "bundle": "publishing"
+    "plugins": [
+      {
+        "core": "publishing-database"
+      },
+      {
+        "core": "publishing-policy"
+      },
+      {
+        "core": "publishing-releases"
+      },
+      {
+        "core": "publishing-document-versions"
+      },
+      {
+        "core": "publishing-data-access"
+      },
+      {
+        "core": "working-groups"
+      },
+      {
+        "core": "publishing-books"
+      },
+      {
+        "core": "publishing-collections"
+      },
+      {
+        "core": "browser-session-storage"
+      },
+      {
+        "core": "publishing-identity"
+      },
+      {
+        "core": "publishing-presentation"
+      },
+      {
+        "core": "publishing-export-storage"
+      },
+      {
+        "core": "web-gateway"
+      },
+      {
+        "core": "api-gateway"
+      },
+      {
+        "core": "mcp-gateway"
+      },
+      {
+        "core": "application-runtime"
+      },
+      {
+        "core": "identity-accounts"
+      }
+    ],
+    "product": {
+      "core": "publication-site"
+    }
   }
 }

@@ -65,6 +65,9 @@ services:
       TREESEED_ISSUER: http://127.0.0.1:${TREESEED_IDENTITY_PORT:-18181}/realms/treeseed
       TREESEED_IDENTITY_ORIGIN: http://identity:8080
       TREESEED_ADMIN_EMAIL: ${TREESEED_ADMIN_EMAIL:-admin@treeseed.local}
+      TREESEED_EXPORT_DIRECTORY: /var/lib/treeseed/exports
+    volumes:
+      - exports:/var/lib/treeseed/exports
     ports: ['127.0.0.1:${TREESEED_PORT:-4322}:4322']
     depends_on:
       migrate: { condition: service_completed_successfully }
@@ -76,3 +79,4 @@ services:
       retries: 25
 volumes:
   database:
+  exports:

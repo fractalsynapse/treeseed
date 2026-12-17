@@ -1,7 +1,0 @@
-{
-  "id": "publishing-data-access",
-  "sdk": 1,
-  "entry": "./dist/publishing/data-access.js",
-  "requires": ["publishingDocumentVersions", "publishingReleaseService"],
-  "provides": ["publishingDataAccess"]
-}

@@ -30,7 +30,7 @@ runs:
       run: |
         directory="$RUNNER_TEMP/treeseed-package"
         mkdir -p "$directory"
-        npm pack ./packages/platform --ignore-scripts --json --pack-destination "$directory" > "$directory/pack.json"
+        npm pack ./packages/sdk --ignore-scripts --json --pack-destination "$directory" > "$directory/pack.json"
         archive=$(jq -er '.[0].filename' "$directory/pack.json")
         TREESEED_TEST_TARBALL="$directory/$archive" node --test tests/publishing/packed-consumer.test.mts
     - name: Install Chromium
