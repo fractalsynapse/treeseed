@@ -38,7 +38,7 @@ Books and collections authorize through the selected working-group provider. Col
 ## Assembly and delivery
 
 1. `trsd plugin build` resolves profile inheritance, the selected product, and plugin additions, checks their dependencies and catalogs, and saves the profile lock. `trsd build` uses the same lock for the Astro build.
-2. `trsd migrate` applies the [shared SQL baseline](../config/postgres/migrations/) followed by the selected product's contributed migrations. The same migration ID and checksum apply in each installation.
-3. `trsd serve` validates the web build stamp, mounts services and operation contributions, and then opens the listener. The runtime dispatches HTTP and MCP requests to their gateway apps and sends browser routes to the selected Astro build. The standalone and TeamSeed profiles use the same dispatcher.
+2. `trsd serve` validates the web build stamp, applies the [shared SQL baseline](../config/postgres/migrations/) and selected plugin migrations, and runs their preparation hooks in the same transaction. The PostgreSQL advisory lock serializes concurrent startups. `trsd migrate` is also available for running that transaction independently of the web build.
+3. After migrations commit, the launcher mounts the application and opens the listener. The runtime dispatches HTTP and MCP requests to their gateway apps and sends browser routes to the selected Astro build. The standalone and TeamSeed profiles use the same dispatcher.
 
 The [SDK package](../packages/sdk/) owns the extension contracts, [plugin and profile schemas](../packages/sdk/src/catalog.ts), and npm metadata. The package build emits the gateway apps and domain packages into the installed artifact with the same directory boundaries. Its named exports and both CLI aliases remain the integration interface for external consumers.
