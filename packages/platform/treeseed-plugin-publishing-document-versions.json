@@ -1,6 +1,0 @@
-{
-  "id": "publishing-document-versions",
-  "sdk": 1,
-  "entry": "./dist/publishing/document-versions.js",
-  "provides": ["publishingDocumentVersions"]
-}

@@ -1,0 +1,8 @@
+{
+  "id": "browser-session-storage",
+  "sdk": 2,
+  "entry": "./../packages/access/src/browser-sessions.js",
+  "provides": [
+    "browserSessionStorage"
+  ]
+}

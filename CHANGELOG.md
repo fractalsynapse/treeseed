@@ -5,6 +5,14 @@
 - Make the standalone publishing application and npm SDK the active TreeSeed project. The split baseline and inherited TeamSeed application remain in Git history.
 - Prepare an HTTPS hosting profile and a digest-pinned release handoff for Platfolio.
 
+## [0.1.0-beta.16]
+
+- Restore separate CLI, Web, API, and MCP apps and the domain packages.
+- Compose independent Web, API, and MCP Cordis gateway providers in TreeSeed Runtime.
+- Ship the complete publication profile and let cooperative applications extend its selected services.
+- Move working groups, collections, browser session persistence, and export storage behind TreeSeed providers.
+- Use the SDK 2 profile lock and fresh PostgreSQL baseline.
+
 ## [0.1.0-beta.9]
 
 - Ship the Cordis platform, extension SDK and standalone publishing stack.

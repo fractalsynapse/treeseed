@@ -6,6 +6,7 @@
 .env*
 context
 dist
+packages/sdk/dist
 examples
 node_modules
 playwright-report

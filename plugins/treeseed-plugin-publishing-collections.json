@@ -1,0 +1,15 @@
+{
+  "id": "publishing-collections",
+  "sdk": 2,
+  "entry": "./../packages/publication/src/collections.js",
+  "requires": [
+    "publishingDatabase",
+    "publishingPolicy",
+    "publishingReleaseService",
+    "publishingWorkingGroups",
+    "publishingBooks"
+  ],
+  "provides": [
+    "publishingCollections"
+  ]
+}

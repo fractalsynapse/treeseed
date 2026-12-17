@@ -1,0 +1,151 @@
+import { definePlugin } from '../../sdk/src/sdk.ts';
+import type {} from '../../runtime/src/database.ts';
+import type { PublishingPolicy } from './policy.ts';
+import { randomUUID } from 'node:crypto';
+import type { Pool, PoolClient } from 'pg';
+import type { ReleaseRow, Series } from './releases.ts';
+import type { ReleaseService } from './release-service.ts';
+import { inTransaction } from '../../runtime/src/postgres.ts';
+import type { PublishingBooks, Edition } from '../../knowledge/src/publishing-editions.ts';
+import type { Actor } from '../../access/src/publishing-identity.ts';
+import { PublishingError, recordId, titleText } from '../../runtime/src/record-input.ts';
+import { standaloneWorkspaceId as workspaceId, type WorkingGroups, type GroupRole } from '../../workspace/src/working-groups.ts';
+
+export type { Actor } from '../../access/src/publishing-identity.ts';
+export type { Edition, SaveEdition } from '../../knowledge/src/publishing-editions.ts';
+export { PublishingError, recordId, titleText } from '../../runtime/src/record-input.ts';
+
+type Database = Pick<PoolClient, 'query'>;
+export type Collection = { id: string; title: string; slug: string; group_id: string };
+export type Release = { id: string; title: string; manifest: Edition[]; markdown: string; withdrawn_at: Date | null };
+
+export function publishingCollections(
+  pool: Pool, policy: PublishingPolicy, releases: ReleaseService, groups: WorkingGroups, books: PublishingBooks,
+) {
+  async function collections(actor: Actor) {
+    const visibleGroups = (await groups.groups(actor)).map(group => group.id);
+    const { rows } = await pool.query<Collection>(
+      'SELECT * FROM tree_collections WHERE group_id = ANY($1::text[]) ORDER BY title', [visibleGroups]);
+    return rows;
+  }
+
+  async function createCollection(actor: Actor, group: string, title: string, slug: string) {
+    return inTransaction(pool, async db => {
+      await groups.requireRole(db, actor, group, 'editor');
+      if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug.length > 100) throw new PublishingError(400, 'Use a short slug with lowercase letters, numbers and hyphens.');
+      const id = randomUUID();
+      const { rowCount } = await db.query('INSERT INTO tree_collections (id, group_id, slug, title) VALUES ($1, $2, $3, $4) ON CONFLICT (slug) DO NOTHING',
+        [id, group, slug, titleText(title)]);
+      if (!rowCount) throw new PublishingError(409, 'That collection address is already in use.');
+      return id;
+    });
+  }
+
+  async function collection(actor: Actor, id: string, role: GroupRole = 'reader', db: Database = pool) {
+    const { rows: [entry] } = await db.query<Collection>('SELECT * FROM tree_collections WHERE id = $1', [recordId(id)]);
+    if (!entry) throw new PublishingError(404, 'Record unavailable.');
+    await groups.requireRole(db, actor, entry.group_id, role);
+    return entry;
+  }
+
+  async function projectRelease(actor: Actor, id: string, pins: string[], db: Database = pool) {
+    const entry = await collection(actor, id, 'publisher', db);
+    if (!pins.length || pins.length > 100 || new Set(pins).size !== pins.length) throw new PublishingError(400, 'Choose between 1 and 100 distinct editions.');
+    const manifest = await books.pinnedEditions(db, entry.group_id, pins);
+    if (manifest.length !== pins.length || new Set(manifest.map(edition => edition.book_id)).size !== manifest.length) {
+      throw new PublishingError(400, 'Choose one available edition per book in the working group.');
+    }
+    const projected = manifest.map(({ related, ...edition }) => ({ ...edition, related: related && pins.includes(related) ? related : null }));
+    if (policy.checkRelease) await policy.checkRelease({ ...actor }, { ...entry }, projected.map(edition => ({ ...edition })));
+    return { entry, manifest: projected };
+  }
+
+  const scope = (actor: Actor) => ({ workspaceId, actorId: actor.id });
+  type CollectionReview = { collectionId: string; pins: string[]; digest: string; canPublish: boolean };
+  type CollectionPublication = Pick<Release, 'title' | 'manifest' | 'markdown'>;
+  const series = ({ id, slug }: Collection, versionId: string | null): Series => ({ kind: 'collection', id, slug, versionId });
+  const release = ({ id, payload, withdrawn_at }: ReleaseRow<CollectionPublication>) => ({ id, ...payload, withdrawn_at });
+
+  async function stageRelease(actor: Actor, id: string, pins: string[]) {
+    return inTransaction(pool, db => releases.stageReleaseReview(db, scope(actor), randomUUID(), undefined, async ({ id: reviewId }) => {
+      const projection = await projectRelease(actor, id, pins, db);
+      const review: CollectionReview = { collectionId: id, pins, digest: releases.projectedReview(projection, []).digest, canPublish: true };
+      return { review, result: { ...projection, reviewId } };
+    }));
+  }
+
+  async function publish(actor: Actor, id: string, reviewId: string) {
+    return inTransaction(pool, async db => {
+      recordId(reviewId);
+      const entry = await collection(actor, id, 'publisher', db);
+      await releases.lockReleases(db, workspaceId);
+      const review = await releases.findReview<CollectionReview>(db, scope(actor), reviewId);
+      if (review?.preview.collectionId !== id) throw new PublishingError(404, 'Release review unavailable.');
+      const result = { slug: entry.slug, id: reviewId };
+      const now = await releases.publicationTime(db);
+      return releases.confirmRelease({
+        saved: review.preview, expiresAt: review.expires_at, now, digest: review.preview.digest, replayExpired: true,
+        async existing() { return await releases.findReleaseFromReview(db, workspaceId, reviewId) ? result : undefined; },
+        async project() { return releases.projectedReview(await projectRelease(actor, id, review.preview.pins, db), []); },
+        async commit({ entry: reviewed, manifest }) {
+          const markdown = [`# ${reviewed.title}`, ...manifest.map(item => `## ${item.title} · Edition ${item.number}\n\n${item.markdown}`)].join('\n\n') + '\n';
+          await releases.saveRelease(db, scope(actor), { id: reviewId, series: series(reviewed, reviewId), reviewId,
+            projection: { title: reviewed.title, manifest, markdown }, now });
+          return result;
+        },
+        reject(reason) {
+          throw new PublishingError(409, reason === 'preview_expired' ? 'This release review expired. Preview the collection again.'
+            : 'The collection changed. Preview the release again.');
+        },
+      });
+    });
+  }
+
+  async function releaseHistory(actor: Actor, id: string) {
+    const entry = await collection(actor, id);
+    return (await releases.listReleases(pool, workspaceId, { slug: entry.slug })).map(({ id, withdrawn_at }) => ({ id, withdrawn_at }));
+  }
+
+  async function withdraw(actor: Actor, id: string, releaseId: string) {
+    return inTransaction(pool, async db => {
+      const entry = await collection(actor, id, 'publisher', db);
+      await releases.lockReleases(db, workspaceId);
+      const row = await releases.findRelease(db, workspaceId, recordId(releaseId));
+      if (row?.slug !== entry.slug) throw new PublishingError(404, 'Release unavailable.');
+      if (!row.withdrawn_at) await releases.withdrawRelease(db, scope(actor), releaseId, await releases.publicationTime(db), 'Collection withdrawn');
+    });
+  }
+
+  async function publicRelease(slug: string, id?: string) {
+    const saved = await releases.findPublicRelease<CollectionPublication>(pool, workspaceId, slug, id ? recordId(id) : undefined);
+    if (!saved) throw new PublishingError(404, 'Release unavailable.');
+    return release(saved);
+  }
+
+  async function publicLibrary() {
+    const { rows } = await pool.query<{ slug: string; title: string }>(`SELECT slug, title FROM (
+      SELECT DISTINCT ON (slug) slug, payload->>'title' AS title, withdrawn_at
+      FROM publications WHERE workspace_id = $1 ORDER BY slug, publication_sequence DESC
+    ) latest WHERE withdrawn_at IS NULL ORDER BY title`, [workspaceId]);
+    return rows;
+  }
+
+  return { collections, createCollection,
+    collection, stageRelease, publish, releaseHistory, withdraw, publicRelease, publicLibrary };
+}
+
+export type PublishingCollections = ReturnType<typeof publishingCollections>;
+
+declare module 'cordis' {
+  interface Context {
+    publishingCollections: PublishingCollections;
+  }
+}
+
+export default definePlugin({
+  mount(ctx) {
+    ctx.provide('publishingCollections', publishingCollections(
+      ctx.publishingDatabase, ctx.publishingPolicy, ctx.publishingReleaseService,
+      ctx.publishingWorkingGroups, ctx.publishingBooks));
+  },
+});

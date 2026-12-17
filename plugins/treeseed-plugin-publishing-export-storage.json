@@ -1,0 +1,8 @@
+{
+  "id": "publishing-export-storage",
+  "sdk": 2,
+  "entry": "./../packages/knowledge/src/export-storage.js",
+  "provides": [
+    "publishingExportStorage"
+  ]
+}

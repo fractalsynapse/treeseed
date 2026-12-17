@@ -7,13 +7,13 @@
     "node": ">=24.0.0"
   },
   "scripts": {
-    "build": "npm run build:platform && node packages/platform/dist/cli.js build",
-    "build:platform": "tsc -p packages/platform/tsconfig.json",
-    "start": "node packages/platform/dist/cli.js serve",
+    "build": "npm run build:platform && node packages/sdk/dist/apps/cli/src/main.js build",
+    "build:platform": "node scripts/prepare-sdk.ts && tsc -p tsconfig.build.json",
+    "start": "node packages/sdk/dist/apps/cli/src/main.js serve",
     "test": "npm run check:types && npm run check:source && npm run test:unit",
     "check:types": "tsc -p tsconfig.json",
     "check:source": "node scripts/check-source-size.ts",
-    "test:unit": "node --test packages/platform/tests/*.unit.test.ts",
+    "test:unit": "node --test packages/*/tests/*.unit.test.ts",
     "audit:publishing": "sh scripts/audit-publishing.sh"
   },
   "dependencies": {

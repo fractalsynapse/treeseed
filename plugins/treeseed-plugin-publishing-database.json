@@ -1,0 +1,12 @@
+{
+  "id": "publishing-database",
+  "sdk": 2,
+  "entry": "./../packages/runtime/src/database.js",
+  "provides": [
+    "publishingDatabase"
+  ],
+  "migrations": [
+    "./../config/postgres/migrations/001_publishing_core.sql"
+  ],
+  "readiness": true
+}

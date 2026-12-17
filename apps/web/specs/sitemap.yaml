@@ -1,0 +1,57 @@
+routes:
+  library:
+    label: Published collections
+    path: /
+    operations: [listPublishedCollections]
+  exact-release:
+    label: Exact release
+    path: /read/{slug}/{release}
+    operations: [getPublishedRelease]
+  current-release:
+    label: Current release
+    path: /read/{slug}
+    operations: [currentRelease]
+  workspace:
+    label: Workspace
+    path: /work
+    operations: [workspace]
+  publishing-group:
+    label: Publishing group
+    path: /work/groups/{group}
+    operations: [publishingGroup]
+  publishing-book:
+    label: Publishing book
+    path: /work/books/{book}
+    operations: [publishingBook]
+  publishing-collection:
+    label: Publishing collection
+    path: /work/collections/{id}
+    operations: [publishingCollection]
+  create-publishing-group:
+    label: Create publishing group
+    path: /work/groups
+    operations: [createPublishingGroup]
+  set-publishing-group-member:
+    label: Set publishing group member
+    path: /work/groups/{group}/members
+    operations: [setPublishingGroupMember]
+  save-publishing-edition:
+    label: Save publishing edition
+    path: /work/books
+    operations: [savePublishingEdition]
+  create-publishing-collection:
+    label: Create publishing collection
+    path: /work/collections
+    operations: [createPublishingCollection]
+  preview-publishing-collection:
+    label: Preview publishing collection
+    path: /work/collections/{id}/preview
+    operations: [previewPublishingCollection]
+  publish-publishing-collection:
+    label: Publish publishing collection
+    path: /work/collections/{id}/publish
+    operations: [publishPublishingCollection]
+  withdraw-publishing-collection:
+    label: Withdraw publishing collection
+    path: /work/collections/{id}/withdraw
+    operations: [withdrawPublishingCollection]
