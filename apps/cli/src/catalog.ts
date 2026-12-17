@@ -12,12 +12,13 @@ export function isBuiltInCommand(path: readonly string[]) {
 }
 export const cliCommands = {
   init: '',
+  profile: 'list',
   plugin: `<${pluginCommands.join('|')}>`,
   build: '',
   migrate: '',
   serve: '',
 };
 
-export const cliUsage = 'trsd [--profile treeseed.json] ' + Object.entries(cliCommands)
+export const cliUsage = 'trsd [--profile <name>] ' + Object.entries(cliCommands)
   .map(([command, args]) => args ? `${command} ${args}` : command)
   .join(' | ');

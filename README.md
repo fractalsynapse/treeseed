@@ -16,11 +16,13 @@ Open [TreeSeed](http://127.0.0.1:4322). In the local [Keycloak console](http://1
 
 ```sh
 npm ci
-npm run build:platform
+npm run build
 npm test
 npm run audit:publishing
 ```
 
 The standalone audit uses fresh PostgreSQL and Keycloak volumes and Chromium under the same host lock as the TeamSeed audits. For Platfolio, see the [hosting guide](docs/platfolio.md).
+
+The selected [publication profile](profiles/publication/cordis.yml) assembles the standalone site.
 
 The [architecture](docs/architecture.md) explains how the CLI, Web, API, and MCP apps compose the publishing packages. The [SDK guide](packages/sdk/README.md) covers the CLI and extension interfaces. [Publishing browser routes](apps/web/specs/sitemap.yaml) · [HTTP API](apps/api/specs/openapi.yaml) · [MCP catalog](apps/mcp/specs/mcp.yaml) · [CLI catalog](apps/cli/src/catalog.ts) · [Split notes](docs/tree-seed-split.md)

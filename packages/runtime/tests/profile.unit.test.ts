@@ -1,73 +1,116 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import test, { type TestContext } from 'node:test';
-import { checkProfileLock, lockPath, profileLock, resolveProfile, type Profile } from '../src/profile.ts';
+import { stringify } from 'yaml';
+import { checkProfileLock, lockPath, profileFile, profileLock, resolveLockedProfile, resolveProfile, type Profile } from '../src/profile.ts';
 import { mountProfile } from '../src/runtime.ts';
 import type { PluginManifest } from '../../sdk/src/sdk.ts';
 
 async function fixture(t: TestContext) {
   const directory = await mkdtemp(join(tmpdir(), 'treeseed-profile-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
-  async function plugin(manifest: Omit<PluginManifest, 'entry' | 'sdk'> & { sdk?: number }, module: string) {
-    await writeFile(join(directory, manifest.id + '.mjs'), module);
-    await writeFile(join(directory, manifest.id + '.json'), JSON.stringify({ sdk: 2, entry: './' + manifest.id + '.mjs', ...manifest }));
-    return { manifest: './' + manifest.id + '.json' };
+  const filename = profileFile(directory, 'fixture');
+  await mkdir(dirname(filename), { recursive: true });
+  await writeFile(filename, '{}');
+  async function plugin(
+    metadata: Pick<PluginManifest, 'id' | 'requires' | 'provides' | 'routes' | 'configSchema'> & { sdk?: number },
+    apply: string, imports = '',
+  ) {
+    const { id, requires: inject, sdk = 3, ...contributions } = metadata;
+    await writeFile(join(directory, id + '.mjs'),
+      `${imports}\nexport default { ...${JSON.stringify({ sdk, inject, ...contributions })}, ${apply} };`);
+    return { id, name: '../../' + id + '.mjs' };
   }
-  return { directory, filename: join(directory, 'treeseed.json'), plugin };
+  return { directory, filename, plugin };
 }
 
-test('an explicit replacement supplies dependent plugins and the chosen page', async t => {
+test('explicit replacements select the provider and page without mounting the superseded component', async t => {
   const { directory, filename, plugin } = await fixture(t);
   await writeFile(join(directory, 'old.astro'), 'old');
   await writeFile(join(directory, 'new.astro'), 'new');
   const original = await plugin({ id: 'original', provides: ['sample'], routes: [{ id: 'home', pattern: '/', entrypoint: './old.astro' }] },
-    'throw new Error("superseded provider must not be imported")');
+    'apply() { throw new Error("superseded provider must not mount") }');
   const replacement = await plugin({ id: 'replacement', provides: ['sample'], routes: [{ id: 'home', pattern: '/', entrypoint: './new.astro' }] },
-    'export default { mount(ctx) { ctx.provide("sample", 42) } }');
+    'apply(ctx) { ctx.provide("sample", 42) }');
   const consumer = await plugin({ id: 'consumer', requires: ['sample'], provides: ['result'] },
-    'export default { mount(ctx) { ctx.provide("result", ctx.get("sample") + 1) } }');
-  const profile = { sdk: 2 as const, name: 'fixture', plugins: [consumer, original, replacement], required: ['result'] };
-  assert.throws(() => resolveProfile(filename, profile), /Select one provider for service:sample/);
-  assert.throws(() => resolveProfile(filename, { ...profile, replace: { 'service:sample': 'replacement' } }), /Select one provider for route:home/);
-  const providerOnly = await plugin({ id: 'new-service', provides: ['sample'] }, 'export default { mount() {} };');
-  const kept = resolveProfile(filename, { ...profile, plugins: [consumer, original, providerOnly], replace: { 'service:sample': 'new-service' } });
+    'apply(ctx) { ctx.provide("result", ctx.get("sample") + 1) }');
+  const profile: Profile = { patches: [{ insert: [consumer, original, replacement] }], required: ['result'] };
+  await assert.rejects(resolveProfile(filename, profile), /Select one provider for service:sample/);
+  await assert.rejects(resolveProfile(filename, { ...profile, replace: { 'service:sample': 'replacement' } }), /Select one provider for route:home/);
+  const providerOnly = await plugin({ id: 'new-service', provides: ['sample'] }, 'apply() {}');
+  const kept = await resolveProfile(filename, {
+    ...profile, patches: [{ insert: [consumer, original, providerOnly] }], replace: { 'service:sample': 'new-service' },
+  });
   assert.equal(kept.routes[0]?.entrypoint, join(directory, 'old.astro'));
   const selected = { ...profile, replace: { 'service:sample': 'replacement', 'route:home': 'replacement' } };
-  const plan = resolveProfile(filename, selected);
+  const plan = await resolveProfile(filename, selected);
   assert.deepEqual(plan.plugins.map(({ manifest }) => manifest.id), ['replacement', 'consumer']);
   assert.equal(plan.routes[0]?.entrypoint, join(directory, 'new.astro'));
-  await writeFile(lockPath(filename), JSON.stringify(profileLock(plan)));
+  await writeFile(filename, stringify(selected));
+  await writeFile(lockPath(filename), stringify(profileLock(plan)));
   checkProfileLock(filename, plan);
-  assert.throws(() => checkProfileLock(filename, resolveProfile(filename, { ...selected, name: 'changed' })), /lock differs/);
+  assert.equal((await resolveLockedProfile(filename)).digest, plan.digest);
+  await writeFile(filename, stringify({ ...selected, required: ['sample'] }));
+  await assert.rejects(resolveLockedProfile(filename), /lock differs/);
   const root = await mountProfile(plan);
   assert.equal(root.get('result'), 43);
   await root.fiber.dispose();
 });
 
-test('missing services, incompatible manifests and cycles fail before imports', async t => {
+test('ordered bundles can configure native Cordis modules and disable entries by ID', async t => {
+  const { directory, filename } = await fixture(t);
+  const installed = join(directory, 'node_modules', 'fixture-counter');
+  await mkdir(installed, { recursive: true });
+  await writeFile(join(installed, 'package.json'), JSON.stringify({
+    name: 'fixture-counter', version: '1.0.0', type: 'module', exports: { import: './counter.mjs' },
+  }));
+  await writeFile(join(installed, 'counter.mjs'),
+    'export default { inject: ["std:fs"], provide: ["count"], apply(ctx, config) { ctx.provide("count", config.count) } };');
+  await writeFile(join(directory, 'broken.mjs'), 'throw new Error("disabled component imported");');
+  const bundle = (count: number) => ({ patches: [{ id: 'counter', config: { count } }] });
+  await writeFile(join(directory, 'base.yml'), stringify({ patches: [{ insert: [
+    { id: 'counter', name: 'fixture-counter', config: { count: 1 } },
+    { id: 'broken', name: './broken.mjs' },
+  ] }] }));
+  await writeFile(join(directory, 'settings.yml'), stringify({ bundles: ['./base.yml'], ...bundle(2) }));
+  await writeFile(filename, stringify({ bundles: ['../../base.yml', '../../settings.yml'],
+    patches: [...bundle(3).patches, { id: 'broken', disabled: true }],
+  }));
+  const plan = await resolveProfile(filename);
+  assert.deepEqual(plan.plugins.map(({ manifest }) => manifest.id), ['counter']);
+  const ctx = await mountProfile(plan);
+  assert.equal(ctx.get('count'), 3);
+  await ctx.fiber.dispose();
+});
+
+test('invalid selections fail before Cordis activation', async t => {
   const { filename, plugin } = await fixture(t);
-  const a = await plugin({ id: 'a', requires: ['b'], provides: ['a'] }, 'throw new Error("unexpected import")');
-  const b = await plugin({ id: 'b', requires: ['a'], provides: ['b'] }, 'throw new Error("unexpected import")');
-  const incompatible = await plugin({ id: 'unsupported', sdk: 1 }, 'throw new Error("unexpected import")');
-  const profile: Profile = { sdk: 2 as const, name: 'fixture', plugins: [a] };
-  assert.throws(() => resolveProfile(filename, profile), /Missing required TreeSeed service: b/);
-  assert.throws(() => resolveProfile(filename, { ...profile, plugins: [a, b] }), /Cyclic plugin dependencies/);
-  assert.throws(() => resolveProfile(filename, { ...profile, plugins: [a, incompatible] }), /requires SDK 1/);
+  const neverMount = 'apply() { throw new Error("unexpected mount") }';
+  const a = await plugin({ id: 'a', requires: ['b'], provides: ['a'] }, neverMount);
+  const b = await plugin({ id: 'b', requires: ['a'], provides: ['b'] }, neverMount);
+  const obsolete = await plugin({ id: 'unsupported', sdk: 2 }, neverMount);
+  const configured = await plugin({ id: 'configured', configSchema: { type: 'boolean' } }, neverMount);
+  await assert.rejects(resolveProfile(filename, { patches: [{ insert: [a] }] }), /Missing required TreeSeed service: b/);
+  await assert.rejects(resolveProfile(filename, { patches: [{ insert: [a, b] }] }), /Cyclic plugin dependencies/);
+  await assert.rejects(resolveProfile(filename, { patches: [{ insert: [obsolete] }] }), /requires SDK 2/);
+  await assert.rejects(resolveProfile(filename, { patches: [{ insert: [{ ...configured, config: 'yes' }] }] }), /Invalid config/);
+  await assert.rejects(resolveProfile(filename, { patches: [{ insert: [a, a] }] }), /Duplicate plugin ID/);
+  await assert.rejects(resolveProfile(filename, { patches: [{ id: 'missing', disabled: true }] }), /Unknown plugin patch target/);
+  await writeFile(filename, 'patches: [{ insert: [{ id: bad, name: !!js dangerous }] }]');
+  await assert.rejects(resolveProfile(filename), /Invalid YAML/);
 });
 
 test('startup failure disposes the already-mounted providers', async t => {
   const { directory, filename, plugin } = await fixture(t);
   const marker = join(directory, 'disposed');
-  const provider = await plugin({ id: 'provider', provides: ['first'] }, `
-    import { writeFile } from 'node:fs/promises';
-    export default { mount(ctx) {
-      ctx.effect(() => () => writeFile(${JSON.stringify(marker)}, 'done'));
-      ctx.provide('first', true);
-    } };
-  `);
-  const broken = await plugin({ id: 'broken', requires: ['first'] }, 'export default { mount() { throw new Error("startup fixture") } }');
-  await assert.rejects(mountProfile(resolveProfile(filename, { sdk: 2 as const, name: 'fixture', plugins: [provider, broken] })), /broken failed: startup fixture/);
+  const provider = await plugin({ id: 'provider', provides: ['first'] }, `apply(ctx) {
+    ctx.effect(() => () => writeFile(${JSON.stringify(marker)}, 'done'));
+    ctx.provide('first', true);
+  }`, "import { writeFile } from 'node:fs/promises';");
+  const broken = await plugin({ id: 'broken', requires: ['first'] }, 'apply() { throw new Error("startup fixture") }');
+  const plan = await resolveProfile(filename, { patches: [{ insert: [provider, broken] }] });
+  await assert.rejects(mountProfile(plan), /broken failed: startup fixture/);
   assert.equal(await readFile(marker, 'utf8'), 'done');
 });

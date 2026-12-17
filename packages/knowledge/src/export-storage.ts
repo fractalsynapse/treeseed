@@ -16,7 +16,8 @@ declare module 'cordis' {
 }
 
 export default definePlugin({
-  async mount(ctx) {
+  provides: ['publishingExportStorage'],
+  async apply(ctx) {
     const directory = process.env.TREESEED_EXPORT_DIRECTORY ?? '.treeseed/exports';
     await mkdir(directory, { recursive: true });
     ctx.provide('publishingExportStorage', {

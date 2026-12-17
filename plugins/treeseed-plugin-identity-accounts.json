@@ -1,8 +1,0 @@
-{
-  "id": "identity-accounts",
-  "sdk": 2,
-  "entry": "./../packages/access/src/keycloak-accounts.js",
-  "provides": [
-    "identityAccounts"
-  ]
-}

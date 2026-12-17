@@ -12,7 +12,9 @@ declare module 'cordis' {
 }
 
 export default definePlugin({
-  mount(ctx) {
+  provides: ['publishingIdentity', 'browserIdentity'],
+  inject: ['publishingDatabase','browserSessionStorage'],
+  apply(ctx) {
     ctx.provide('browserIdentity', createBrowserIdentity);
     ctx.provide('publishingIdentity', (origin) => {
       const { issuer, identityOrigin, email } = publishingIdentityConfig();

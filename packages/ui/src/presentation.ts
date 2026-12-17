@@ -24,7 +24,8 @@ export const defaultPublishingPresentation: PublishingPresentation = {
 };
 
 export default definePlugin({
-  mount(ctx) {
+  provides: ['publishingPresentation'],
+  apply(ctx) {
     ctx.provide('publishingPresentation', defaultPublishingPresentation);
   },
 });

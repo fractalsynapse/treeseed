@@ -5,7 +5,7 @@ import type { SitemapCatalog } from './catalog.ts';
 import { profileIntegration } from './astro.ts';
 import type { PluginPlan } from '../../../packages/runtime/src/profile.ts';
 
-export async function buildWeb(filename: string, plan: PluginPlan) {
+export async function buildWeb(plan: PluginPlan) {
   if (!plan.catalogs) return;
   const [{ build }, { default: node }, { default: react }] = await Promise.all([
     import('astro'), import('@astrojs/node'), import('@astrojs/react'),
@@ -18,7 +18,7 @@ export async function buildWeb(filename: string, plan: PluginPlan) {
     output: 'server',
     publicDir: new URL('./host/static/', import.meta.url).pathname,
     adapter: node({ mode: 'middleware', staticHeaders: true }),
-    integrations: [react(), profileIntegration(filename, routes)],
+    integrations: [react(), profileIntegration(plan, routes)],
     vite: { ssr: { external: ['@fractalsynapse/treeseed/web/request'] } },
     server: { host: '127.0.0.1' },
     // The packaged host overwrites Host and forwarding headers from the runtime origin.

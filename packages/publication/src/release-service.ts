@@ -18,7 +18,8 @@ declare module 'cordis' {
 }
 
 export default definePlugin({
-  mount(context) {
+  provides: ['publishingReleaseService'],
+  apply(context) {
     context.provide('publishingReleaseService', releaseService);
   },
 });

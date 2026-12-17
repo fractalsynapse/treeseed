@@ -1,19 +1,22 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
+import { registerHooks } from 'node:module';
+import { basename, dirname, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { Inject, type Component } from 'cordis';
 import { parse } from 'yaml';
 import { loadContracts, type ContractFile } from '../../sdk/src/contracts.ts';
 import { isBuiltInCommand } from '../../../apps/cli/src/catalog.ts';
-import { checkedManifest, checkedProfile, checkPluginConfig, type Profile, type Selection } from '../../sdk/src/catalog.ts';
-import { sdkVersion, type PluginManifest, type ProductCatalogs, type RouteContribution } from '../../sdk/src/sdk.ts';
+import AjvDefault, { type Ajv as AjvInstance } from 'ajv';
+import { composeProfile, inside, pluginFile, profileRoot, readProfile, readYaml, type Profile } from './profile-source.ts';
+import { sdkVersion, type Plugin, type PluginManifest, type ProductCatalogs, type RouteContribution } from '../../sdk/src/sdk.ts';
 
-export type { Profile, Selection } from '../../sdk/src/catalog.ts';
+export { profileFile, profileNames, readProfile } from './profile-source.ts';
+export type { Profile } from './profile-source.ts';
 
-type ResolvedPlugin = { manifest: PluginManifest; entry: string; boundary: string; location: string; config?: unknown };
+type ResolvedPlugin = { manifest: PluginManifest; entry: string; boundary: string; location: string; config: unknown; plugin?: Plugin; version?: string; name: string };
 export type PluginPlan = {
-  name: string; profile: Profile; plugins: ResolvedPlugin[]; routes: RouteContribution[]; digest: string; webDirectory?: URL;
+  name: string; plugins: ResolvedPlugin[]; routes: RouteContribution[]; digest: string; webDirectory?: URL;
   operations: { id: string; owner: string; replace: boolean }[];
   commands: { id: string; owner: string; requires: string[] }[];
   migrations: { id: string; filename: string; checksum: string }[];
@@ -24,50 +27,42 @@ export type PluginPlan = {
 };
 
 const installedRoot = new URL('../../../', import.meta.url);
-const packageName = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/;
-const exactVersion = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
-function readJson(filename: string): unknown {
-  return JSON.parse(readFileSync(filename, 'utf8'));
-}
+export const runtimeServices: ReadonlySet<string> = new Set(['loader', 'std:fs', 'treeseedProfile', 'treeseedMode', 'treeseedCommands']);
+const ajv = new (AjvDefault as unknown as new (options: object) => AjvInstance)({ allErrors: true, strict: true });
 
-export function readProfile(filename: string): Profile {
-  return checkedProfile(readJson(filename));
-}
-
-function inside(root: string, directory: string, path: string) {
-  if (!path.startsWith('./')) throw new Error(`Plugin entry must use a relative ./ path: ${path}`);
-  const target = realpathSync(resolve(directory, path));
-  const child = relative(root, target);
-  if (child === '..' || child.startsWith('..' + sep) || isAbsolute(child)) throw new Error(`Plugin path leaves its package: ${path}`);
-  return target;
-}
-
-function resolvePlugin(root: string, directory: string, chosen: Selection): ResolvedPlugin {
-  let filename: string;
-  let boundary = root;
-  if ('core' in chosen) {
-    boundary = fileURLToPath(installedRoot);
-    filename = inside(boundary, boundary, './plugins/treeseed-plugin-' + chosen.core + '.json');
-  } else if ('manifest' in chosen) {
-    filename = inside(root, directory, chosen.manifest);
-  } else {
-    const { package: name, version } = chosen;
-    if (!packageName.test(name) || !exactVersion.test(version)) throw new Error('Use a package name and an exact version.');
-    const require = createRequire(resolve(root, 'package.json'));
-    const packageFile = require.resolve(name + '/package.json');
-    const installed = readJson(packageFile) as { name: string; version: string };
-    if (installed.name !== name || installed.version !== version) throw new Error(`Install ${name}@${version} before building the profile.`);
-    boundary = dirname(packageFile);
-    const suffix = chosen.plugin ? '-' + chosen.plugin : '';
-    const manifestUrl = require.resolve(name + '/treeseed-plugin' + suffix + '.json');
-    filename = inside(boundary, boundary, './' + relative(boundary, manifestUrl));
+async function resolvePlugin(selection: Parameters<typeof pluginFile>[0]): Promise<ResolvedPlugin> {
+  const { file: entry, boundary, version } = pluginFile(selection);
+  const { row } = selection;
+  const exported = await import(pathToFileURL(entry).href) as { default?: unknown };
+  let component = (exported.default ?? exported) as Component & { __esModule?: boolean; default?: Component };
+  if (component.__esModule && component.default) component = component.default;
+  const definition = component as Partial<Plugin>;
+  if (typeof component !== 'function' && typeof definition.apply !== 'function') {
+    throw new Error(`Plugin ${row.id} must export a Cordis component.`);
   }
-  const manifest = checkedManifest(readJson(filename), filename);
-  if (manifest.sdk !== sdkVersion) throw new Error(`Plugin ${manifest.id} requires SDK ${manifest.sdk}; this runtime provides ${sdkVersion}.`);
-  const config = 'config' in chosen ? chosen.config : undefined;
-  checkPluginConfig(manifest, config);
-  const location = dirname(filename);
-  return { manifest, boundary, location, entry: inside(boundary, location, manifest.entry), config: config ?? {} };
+  if (definition.sdk !== undefined && definition.sdk !== sdkVersion) {
+    throw new Error(`Plugin ${row.id} requires SDK ${definition.sdk}; this runtime provides ${sdkVersion}.`);
+  }
+  const plugin = definition.sdk === sdkVersion ? definition as Plugin : undefined;
+  const requires = Object.keys(Inject.resolve(component.inject));
+  const provided = component.provide;
+  const config = row.config === undefined ? {} : row.config;
+  const manifest: PluginManifest = {
+    id: row.id, sdk: sdkVersion, requires, provides: plugin?.provides ?? (typeof provided === 'string' ? [provided] : provided),
+    configSchema: plugin?.configSchema, routes: plugin?.routes, operations: plugin?.operations?.ids,
+    commands: plugin?.commands?.ids, commandRequires: plugin?.commandRequires, migrations: plugin?.migrations,
+    prepare: Boolean(plugin?.prepare), prepareRequires: plugin?.prepareRequires, inputs: plugin?.inputs,
+    catalogs: plugin?.catalogs, transport: plugin?.transport ? true : undefined,
+    requestContext: plugin?.requestContext ? true : undefined, readiness: plugin?.readiness ? true : undefined,
+    native: plugin?.native,
+  };
+  if (plugin?.configSchema !== undefined) {
+    const validate = ajv.compile(plugin.configSchema);
+    if (!validate(config)) throw new Error(`Invalid config for ${row.id}: ${ajv.errorsText(validate.errors)}`);
+  } else if (plugin && row.config !== undefined) {
+    throw new Error(`Plugin ${row.id} declares no config schema.`);
+  }
+  return { manifest, boundary, location: dirname(entry), entry, config, plugin, version, name: row.name };
 }
 
 function select(plugins: ResolvedPlugin[], kind: 'service' | 'route' | 'operation', replace: Record<string, string>, used: Set<string>) {
@@ -139,35 +134,38 @@ export function readProductContracts(catalogs: ProductCatalogs) {
   return loadContracts(filename => parse(readFileSync(files[filename], 'utf8')));
 }
 
-function profileChain(root: string, filename: string, profile: Profile) {
-  const layers = [{ profile, boundary: root, directory: dirname(resolve(filename)) }];
-  const seen = new Set<string>([resolve(filename)]);
-  while (layers[0]!.profile.extends) {
-    const layer = layers[0]!;
-    const parent = layer.profile.extends!;
-    const boundary = parent === 'publication' ? fileURLToPath(installedRoot) : layer.boundary;
-    const source = parent === 'publication'
-      ? fileURLToPath(new URL('treeseed.json', installedRoot))
-      : inside(boundary, layer.directory, parent);
-    if (seen.has(source)) throw new Error('Cyclic TreeSeed profile inheritance.');
-    seen.add(source);
-    layers.unshift({ profile: readProfile(source), boundary, directory: dirname(source) });
+export async function resolveProfile(filename: string, profile = readProfile(filename)): Promise<PluginPlan> {
+  filename = realpathSync(filename);
+  const root = profileRoot(filename);
+  const name = basename(dirname(filename));
+  const built = fileURLToPath(new URL(`profiles/${name}/cordis.yml`, installedRoot));
+  // The standalone checkout keeps its reviewed profile in source; its modules run from the SDK build.
+  const sdkOutput = resolve(root, 'packages/sdk/dist');
+  const boundary = fileURLToPath(installedRoot);
+  const compiled = sdkOutput === resolve(boundary) && existsSync(built);
+  const { layers, entries } = composeProfile({ profile, boundary: compiled ? boundary : root, file: compiled ? built : filename });
+  const imports: [string, string][] = [];
+  const hooks = registerHooks({ resolve(specifier, context, next) {
+    const result = next(specifier, context);
+    if (context.parentURL?.startsWith('file:') && result.url.startsWith('file:')) {
+      imports.push([fileURLToPath(context.parentURL), fileURLToPath(result.url)]);
+    }
+    return result;
+  } });
+  let plugins: ResolvedPlugin[];
+  try {
+    // These imports read definitions. Cordis activation only happens in the runtime.
+    plugins = await Promise.all(entries.map(resolvePlugin));
+  } finally {
+    hooks.deregister();
   }
-  return layers;
-}
-
-export function resolveProfile(filename: string, profile = readProfile(filename)): PluginPlan {
-  checkedProfile(profile);
-  const root = realpathSync(dirname(resolve(filename)));
-  const layers = profileChain(root, filename, profile);
-  const plugins = layers.flatMap(layer => (layer.profile.plugins ?? []).map(chosen =>
-    resolvePlugin(layer.boundary, layer.directory, chosen)));
-  const product = layers.findLast(layer => layer.profile.product);
-  if (product) plugins.push(resolvePlugin(product.boundary, product.directory, product.profile.product!));
-  if (new Set(plugins.map(plugin => plugin.manifest.id)).size !== plugins.length) throw new Error('Duplicate plugin ID.');
   const used = new Set<string>();
   const replacements = Object.assign({}, ...layers.map(layer => layer.profile.replace ?? {}));
   const services = select(plugins, 'service', replacements, used);
+  for (const service of runtimeServices) {
+    if (services.has(service)) throw new Error(`TreeSeed owns the runtime service ${service}.`);
+    services.set(service, '');
+  }
   const ordered = orderPlugins(plugins, services, layers.flatMap(layer => layer.profile.required ?? []));
   const owners = select(plugins, 'route', replacements, used);
   const operations = [...select(ordered, 'operation', replacements, used)]
@@ -238,27 +236,35 @@ export function resolveProfile(filename: string, profile = readProfile(filename)
   const lockedInputs = ordered.map(({ manifest, boundary, location, entry }) => ({
     boundary, entry, files: (manifest.inputs ?? []).flatMap(path => productionInputs(inside(boundary, location, path))),
   }));
+  const localInputs = new Set(lockedInputs.filter(input => input.boundary === root)
+    .flatMap(({ entry, files }) => [entry, ...files]));
+  for (const [from, to] of imports) {
+    if (localInputs.has(from) && !localInputs.has(to) &&
+        !to.startsWith(resolve(root, 'node_modules') + sep) && !to.startsWith(boundary)) {
+      throw new Error(`Undeclared TreeSeed production input: ${to} (imported by ${from}).`);
+    }
+  }
   const productionFiles = new Set([...lockedInputs.flatMap(({ entry, files }) => [entry, ...files]),
     ...routes.map(route => route.entrypoint)]);
   const extensionFiles = new Set(lockedInputs.filter(({ boundary }) => boundary === root)
     .flatMap(({ entry, files }) => [entry, ...files]));
   const npmLock = resolve(root, 'package-lock.json');
   const digest = createHash('sha256').update(JSON.stringify({
-    profiles: layers.map(layer => layer.profile),
-    sdkRelease: (readJson(fileURLToPath(new URL('packages/sdk/package.json', installedRoot))) as { version: string }).version,
+    name, profiles: layers.map(({ profile, version }) => ({ profile, version })),
+    sdkRelease: (JSON.parse(readFileSync(new URL('packages/sdk/package.json', installedRoot), 'utf8')) as { version: string }).version,
     ...(migrations.length && { migrations: migrations.map(({ id, checksum }) => ({ id, checksum })) }),
     ...(catalogs && { catalogs: Object.values(catalogs).map(fileHash) }),
     inputs: lockedInputs.map(({ boundary, files }) => files.map(file => [relative(boundary, file), fileHash(file)])),
-    manifests: plugins.map(({ manifest, entry }) => ({ manifest, entryHash: fileHash(entry) })),
+    plugins: plugins.map(({ manifest, entry, name, version }) => ({ manifest, name, version, entryHash: fileHash(entry) })),
     routeHashes: routes.map(route => fileHash(route.entrypoint)),
     npmLock: existsSync(npmLock) ? readFileSync(npmLock, 'utf8') : null,
   })).digest('hex');
   const webDirectory = catalogs || routes.length ? pathToFileURL(resolve(root, 'dist/client') + sep) : undefined;
-  return { name: profile.name, root, profile, plugins: ordered, routes, operations, commands, migrations, digest, webDirectory, catalogs, productionFiles, extensionFiles };
+  return { name, root, plugins: ordered, routes, operations, commands, migrations, digest, webDirectory, catalogs, productionFiles, extensionFiles };
 }
 
 export function lockPath(filename: string) {
-  return filename.replace(/\.json$/, '') + '.lock.json';
+  return resolve(dirname(filename), 'cordis.lock.yml');
 }
 
 export function describeProfile(plan: PluginPlan) {
@@ -270,22 +276,19 @@ export function describeProfile(plan: PluginPlan) {
 }
 
 export function profileLock(plan: PluginPlan) {
-  return { version: 4, ...describeProfile(plan), profile: plan.profile };
+  return { version: 1, ...describeProfile(plan) };
 }
 
 export function checkProfileLock(filename: string, plan: PluginPlan) {
-  if (JSON.stringify(readJson(lockPath(filename))) !== JSON.stringify(profileLock(plan))) {
+  if (JSON.stringify(readYaml(lockPath(filename))) !== JSON.stringify(profileLock(plan))) {
     throw new Error('TreeSeed profile lock differs from the resolved profile. Run trsd plugin build and review the change.');
   }
 }
 
-export function resolveLockedProfile(filename: string): PluginPlan {
-  const lock = readJson(lockPath(filename)) as { version?: number; profile?: Profile } | null;
-  if (lock?.version !== 4 || !lock.profile) throw new Error('Run trsd plugin build to create a deployable TreeSeed profile lock.');
-  const plan = resolveProfile(filename, lock.profile);
-  if (JSON.stringify(lock) !== JSON.stringify(profileLock(plan))) {
-    throw new Error('The deployed TreeSeed profile lock differs from installed code or dependencies.');
-  }
+export async function resolveLockedProfile(filename: string): Promise<PluginPlan> {
+  const plan = await resolveProfile(filename);
+  if (!existsSync(lockPath(filename))) throw new Error('Run trsd plugin build to create a deployable TreeSeed profile lock.');
+  checkProfileLock(filename, plan);
   return plan;
 }
 

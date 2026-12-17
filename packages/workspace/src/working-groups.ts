@@ -58,7 +58,9 @@ declare module 'cordis' {
 }
 
 export default definePlugin({
-  mount(ctx) {
+  provides: ['publishingWorkingGroups'],
+  inject: ['publishingDatabase'],
+  apply(ctx) {
     ctx.provide('publishingWorkingGroups', workingGroups(ctx.publishingDatabase));
   },
 });

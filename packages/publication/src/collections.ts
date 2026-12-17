@@ -143,7 +143,9 @@ declare module 'cordis' {
 }
 
 export default definePlugin({
-  mount(ctx) {
+  provides: ['publishingCollections'],
+  inject: ['publishingDatabase','publishingPolicy','publishingReleaseService','publishingWorkingGroups','publishingBooks'],
+  apply(ctx) {
     ctx.provide('publishingCollections', publishingCollections(
       ctx.publishingDatabase, ctx.publishingPolicy, ctx.publishingReleaseService,
       ctx.publishingWorkingGroups, ctx.publishingBooks));
