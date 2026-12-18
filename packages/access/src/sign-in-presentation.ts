@@ -1,4 +1,5 @@
-import type { PoolClient } from 'pg';
+import type { Pool, PoolClient } from 'pg';
+import type { PublishingDataAccess } from '../../runtime/src/data-access.ts';
 import { readWorkspace } from '../../workspace/src/workspaces.ts';
 
 type Query = Pick<PoolClient, 'query'>;
@@ -54,4 +55,28 @@ export async function saveSignInPresentation(db: Query, workspace: string, actor
   const current = await readSignInSettings(db, workspace);
   if (current.revision !== input.expectedRevision) throw errors.conflict(current.revision);
   return writeSignInSettings(db, workspace, actor, { ...settings, revision: current.revision + 1 });
+}
+
+export function workspaceSignInSettings<Actor extends { workspaceId: string; id: string }>(
+  data: Pick<PublishingDataAccess, 'commitIntent'>, pool: Pool, policy: {
+    authorize(db: Query, actor: Actor): Promise<void>;
+    providers: ReadonlySet<string>;
+    invalid(message: string): Error;
+    conflict(revision: number): Error;
+    idempotencyConflict(message: string): Error;
+  },
+) {
+  return {
+    async read(actor: Actor) {
+      await policy.authorize(pool, actor);
+      return readSignInSettings(pool, actor.workspaceId);
+    },
+    save(actor: Actor, input: Omit<SignInSettings, 'revision'> & { expectedRevision: number }, key: string) {
+      return data.commitIntent(pool, { workspaceId: actor.workspaceId, actorId: actor.id, targetId: actor.workspaceId,
+        operationId: 'saveSignInSettings', idempotencyKey: key, normalizedInput: input }, {
+        authorize: db => policy.authorize(db, actor),
+        execute: db => saveSignInPresentation(db, actor.workspaceId, actor.id, input, policy.providers, policy),
+      }, policy.idempotencyConflict);
+    },
+  };
 }

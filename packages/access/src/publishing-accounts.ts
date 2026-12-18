@@ -1,7 +1,7 @@
 import { definePlugin } from '../../sdk/src/sdk.ts';
 import { publishingOrigin } from '../../runtime/src/config.ts';
 import { accountSignInMail, accountSignInProvider, hostedAccountSignInMail } from './account-provider.ts';
-import { accountSignInChanges, type AccountProblemCode, type AccountSignInChangeReason } from './sign-in-changes.ts';
+import { type AccountProblemCode, type AccountSignInChangeReason } from './sign-in-changes.ts';
 import { keycloakRealmAdmin, type RealmCredentials } from './keycloak-accounts.ts';
 import type {} from './browser-sessions.ts';
 import type {} from '../../runtime/src/database.ts';
@@ -40,7 +40,7 @@ function publishingAccounts(ctx: import('cordis').Context) {
   }
   const admin = credentials && keycloakRealmAdmin(issuer, backchannel, credentials);
   const storage = ctx.browserSessionStorage;
-  return accountSignInChanges<AccountSession>({
+  return ctx.accountWorkflows.accountSignInChanges<AccountSession>({
     pool: ctx.publishingDatabase, table: 'publishing_account_sign_in_changes', product: 'TreeSeed',
     provider: accountSignInProvider(admin, ctx.identityAccounts, providerUnavailable, missing),
     send: config.TREESEED_ACCOUNT_SMTP_URL || config.TREESEED_ACCOUNT_MAIL_FROM
@@ -63,7 +63,7 @@ declare module 'cordis' { interface Context { publishingAccounts: ReturnType<typ
 
 export default definePlugin({
   provides: ['publishingAccounts'],
-  inject: ['publishingDatabase','browserSessionStorage','identityAccounts'],
+  inject: ['publishingDatabase','browserSessionStorage','identityAccounts','accountWorkflows'],
   migrations: ['./../../../config/postgres/migrations/003_publishing_accounts.sql'],
   apply(ctx) { ctx.provide('publishingAccounts', publishingAccounts(ctx)); },
 });

@@ -8,6 +8,8 @@ patches:
         name: ../../packages/publication/src/policy.js
       - id: publishing-releases
         name: ../../packages/publication/src/release-service.js
+      - id: publishing-workflows
+        name: ../../packages/publication/src/publishing-workflows.js
       - id: publishing-document-versions
         name: ../../packages/knowledge/src/document-versions.js
       - id: publishing-data-access
