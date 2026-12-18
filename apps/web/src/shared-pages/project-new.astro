@@ -1,0 +1,30 @@
+---
+import ProgressLayout from 'virtual:treeseed/web-components/projectLayout';
+import { ProjectForm } from '../../../../packages/ui/src/workspace/ProjectForm.js';
+import './projects.css';
+import { sharedPages } from './context.js';
+
+const { projects, workspaceEntry, unavailable } = sharedPages(Astro.locals);
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+const entry = await workspaceEntry(Astro.request, Astro.url);
+if (entry.redirect) return Astro.redirect(entry.redirect);
+if (!entry.account || !projects.canCreate(entry.account)) return Astro.rewrite(unavailable.path);
+const [page, teams, returnPath] = await Promise.all([
+  projects.list(Astro.request, new URLSearchParams({ limit: '1' })),
+  projects.scopes(Astro.request),
+  projects.creationReturn(Astro.request, Astro.url),
+]);
+if (!page?.canCreate) return Astro.rewrite(unavailable.path);
+const csrf = projects.csrf(Astro.request);
+const cancelPath = returnPath ?? projects.directory;
+const { displayName, capabilities } = entry.account;
+---
+<ProgressLayout title="New project" layout="project" editorial {displayName} {capabilities}>
+  <a class="project-back" slot="before" href={cancelPath}>← {returnPath ? 'Link project' : 'Projects'}</a>
+  <p class="subtle" slot="summary">Save a profile for the work your working group tracks elsewhere.</p>
+  <div class="project-form-slot">
+    <ProjectForm client:only="react" {teams} {csrf} endpoint={projects.createEndpoint} {cancelPath} {returnPath}>
+      <p slot="fallback" role="status">Loading project form…</p>
+    </ProjectForm>
+  </div>
+</ProgressLayout>

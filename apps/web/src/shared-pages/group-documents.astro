@@ -1,0 +1,19 @@
+---
+import WorkspaceLayout from 'virtual:treeseed/web-components/workspaceLayout';
+import GroupDocuments from '../../../../packages/ui/src/workspace/GroupDocuments.astro';
+import { sharedPages } from './context.js';
+import './group-documents.css';
+
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+const { group, unavailable, workspaceEntry } = sharedPages(Astro.locals);
+const entry = await workspaceEntry(Astro.request, Astro.url);
+if (entry.redirect) return Astro.redirect(entry.redirect);
+if (!entry.account) return Astro.rewrite(unavailable.path);
+const id = Astro.params[group.parameter]!;
+const team = await group.read(Astro.request, id);
+if (!team) return Astro.rewrite(unavailable.path);
+---
+<WorkspaceLayout mainClass="workspace-team" title={team.name} displayName={entry.account.displayName}>
+  <GroupDocuments {team} items={team.items} homePath={group.home} searchPath={group.search(id)}
+    libraryPath={group.library(id)} />
+</WorkspaceLayout>

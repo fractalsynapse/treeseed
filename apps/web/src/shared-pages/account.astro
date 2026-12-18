@@ -1,0 +1,48 @@
+---
+import WorkspaceLayout from 'virtual:treeseed/web-components/workspaceLayout';
+import AccountNavigation from 'virtual:treeseed/web-components/noticeNavigation';
+import AccountSections from 'virtual:treeseed/web-components/accountSections';
+import { AccountSignInDetails } from '../../../../packages/ui/src/account/AccountSignInDetails.js';
+import { NoticePreferences } from '../../../../packages/ui/src/account/NoticePreferences.js';
+import './account.css';
+import { sharedPages } from './context.js';
+
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+const { workspaceEntry, unavailable, account: page } = sharedPages(Astro.locals);
+const entry = await workspaceEntry(Astro.request, Astro.url);
+if (entry.redirect) return Astro.redirect(entry.redirect);
+if (!entry.account) return Astro.rewrite(unavailable.path);
+const { account } = entry;
+const csrf = page.csrf(Astro.request);
+const query = Astro.url.searchParams;
+const editor = query.get('edit');
+const initialEditor = editor === 'username' || editor === 'email' || editor === 'password' ? editor : undefined;
+const profileView = query.get('profile') === '1';
+if (profileView && !await page.allowProfile(Astro.request)) return Astro.redirect(page.overviewPath);
+const [profile, preferences] = profileView ? [await page.readProfile(Astro.request), undefined]
+  : [null, await page.readPreferences(Astro.request)];
+---
+<WorkspaceLayout mainClass="account-overview" title="Account" displayName={account.displayName} capabilities={account.capabilities}>
+  <header class="account-heading">
+    <div><h1>Account</h1><p>{account.displayName} · {page.workspaceName}</p></div>
+    <form action={page.signOutPath} method="POST">
+      <input type="hidden" name="csrf" value={csrf} />
+      <button type="submit" class="secondary-action editorial-button">Sign out</button>
+    </form>
+  </header>
+  <AccountNavigation {account} />
+  <div class="account-content">
+    {profileView ? <AccountSignInDetails client:load product={page.product} accountName={page.accountName} initial={profile} {csrf}
+      overviewPath={page.overviewPath} recoveryPath={page.recoveryPath} passwordRecoveryPath={page.passwordRecoveryPath} viewEndpoint={page.viewEndpoint}
+      {initialEditor} verificationFailed={query.get('verification') === 'failed'} verifyEndpoint={page.verifyEndpoint}
+      beginEndpoint={page.beginEndpoint} confirmEndpoint={page.confirmEndpoint} /> : <>
+    <AccountSections />
+    <section id="notice-preferences" class="preferences" aria-labelledby="notice-preferences-title">
+      <h2 id="notice-preferences-title">Notice preferences</h2>
+      <p>Choose which updates appear in your Notices.</p>
+      {preferences ? <NoticePreferences client:load endpoint={page.savePreferencesEndpoint} {csrf} initial={preferences} options={page.noticeOptions} refreshEvent={page.noticeRefreshEvent} />
+        : <p>Notice preferences are temporarily unavailable.</p>}
+    </section>
+    </>}
+  </div>
+</WorkspaceLayout>

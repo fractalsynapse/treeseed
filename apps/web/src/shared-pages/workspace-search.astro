@@ -1,0 +1,63 @@
+---
+import WorkspaceLayout from 'virtual:treeseed/web-components/workspaceLayout';
+import RecordRows from '../../../../packages/ui/src/workspace/RecordRows.astro';
+import CollectionPager from '../../../../packages/ui/src/workspace/CollectionPager.astro';
+import { sharedPages } from './context.js';
+import './workspace-search.css';
+
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+const { search, unavailable, workspaceEntry } = sharedPages(Astro.locals);
+const entry = await workspaceEntry(Astro.request, Astro.url);
+if (entry.redirect) return Astro.redirect(entry.redirect);
+if (!entry.account || !search.allowed(entry.account)) return Astro.rewrite(unavailable.path);
+const filters = new URLSearchParams();
+for (const name of ['q', 'kind', 'teamId', 'edition', 'cursor']) {
+  const value = Astro.url.searchParams.get(name)?.trim();
+  if (value) filters.set(name, value);
+}
+const started = filters.size > 0;
+const [response, teams] = await Promise.all([
+  started ? search.read(Astro.request, filters) : undefined, search.scopes(Astro.request),
+]);
+if (response && !response.items) {
+  if (response.status !== 400 && response.status !== 404) return Astro.rewrite(unavailable.path);
+  Astro.response.status = response.status;
+}
+if (!teams) return Astro.rewrite(unavailable.path);
+const results = response?.items;
+const { path, recordKinds, editions, defaultEdition, storageKey } = search;
+const first = new URLSearchParams(filters);
+first.delete('cursor');
+const selectedKind = recordKinds[filters.get('kind') ?? ''];
+const broadSearch = new URLSearchParams(first);
+broadSearch.delete('kind');
+const broaden = broadSearch.size ? `${path}?${broadSearch}` : path;
+const canClear = [...filters.keys()].some(key => key !== 'q' && key !== 'cursor' && !(key === 'edition' && filters.get(key) === defaultEdition));
+const clearPath = filters.get('q') ? `${path}?${new URLSearchParams({ q: filters.get('q')! })}` : path;
+const groups = Object.entries(recordKinds).map(([kind, heading]) => ({
+  heading: search.kindHeadings?.[kind]?.[filters.get('edition') ?? defaultEdition] ?? heading,
+  items: results?.filter(item => item.kind === kind) ?? [],
+})).filter(({ items }) => items.length);
+---
+<WorkspaceLayout mainClass="workspace-search" title="Search" displayName={entry.account.displayName} capabilities={entry.account.capabilities}>
+  <h1 class="search-heading">Search</h1>
+  <div class="search-content">
+    <form action={path} role="search" aria-label="Search workspace">
+      <label for="query">Search workspace</label>
+      <div class="query"><input id="query" type="search" name="q" value={filters.get('q') ?? ''} placeholder="Search by keyword" maxlength="200" /><button type="submit" class="primary-action editorial-button">Search</button></div>
+      <div class="filters">
+        <label>Scope<select name="teamId"><option value="">All visible scopes</option>{teams.map(team => <option value={team.id} selected={filters.get('teamId') === team.id}>{team.name}</option>)}</select></label>
+        <label>Record type<select name="kind"><option value="">All record types</option>{Object.entries(recordKinds).map(([value, label]) =>
+          <option {value} selected={filters.get('kind') === value}>{label}</option>)}</select></label>
+        <label>Document editions<select name="edition">{Object.entries(editions).map(([value, label]) =>
+          <option {value} selected={(filters.get('edition') ?? defaultEdition) === value}>{label}</option>)}</select></label>
+        {canClear && <a class="clear-filters" href={clearPath}>Clear filters</a>}
+      </div>
+    </form>
+    {started && (results ? (groups.length ? groups.map(({ heading, items }) => <RecordRows {heading} {items} layout="search" />)
+      : <section class="message" role="status"><h2>No {selectedKind?.toLowerCase() ?? 'results'} match this search</h2>
+        {selectedKind && <a href={broaden}>Search all record types <span aria-hidden="true">→</span></a>}</section>)
+      : <section class="message" role="status"><h2>Search unavailable</h2><p>Check the search filters or start a new search.</p><a href={path}>Clear search filters</a></section>)}
+    {started && results && <CollectionPager {storageKey} {path} filter={first} cursor={filters.get('cursor')} nextCursor={response?.nextCursor ?? null} label="Search pages" />}
+  </div>
+</WorkspaceLayout>

@@ -1,0 +1,31 @@
+---
+interface Props { unavailableHref?: string }
+const { unavailableHref } = Astro.props;
+---
+{unavailableHref ? <section class="export-recovery" aria-labelledby="export-recovery-title">
+  <div><h2 id="export-recovery-title">This snapshot is unavailable</h2>
+    <p>Create a new snapshot using your current access.</p></div>
+  <a class="primary-action editorial-button" href={unavailableHref}>Create a new snapshot <span aria-hidden="true">→</span></a>
+</section> : <section class="export-notice" aria-label="Download status" role="status" hidden data-download-notice>
+  <h2>Markdown download requested</h2>
+  <p>If the file did not save, retry the same reviewed snapshot.</p>
+</section>}
+
+<script>
+  const notice = document.querySelector<HTMLElement>('[data-download-notice]');
+  const download = document.querySelector('[data-export-download]');
+  download?.addEventListener('click', () => {
+    if (notice) notice.hidden = false;
+    download.textContent = 'Retry download';
+  });
+</script>
+
+<style>
+  .export-recovery, .export-notice { padding: 17px 21px; border-radius: 6px; }
+  .export-recovery { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px;
+    justify-content: space-between; background: var(--attention-tint); }
+  .export-notice { grid-column: 1 / -1; background: var(--positive-tint); }
+  h2 { margin: 0 0 6px; font-size: clamp(22px, 2vw, 28px); font-weight: 650; letter-spacing: -.038em; }
+  p { margin: 0; color: var(--secondary); }
+  @media (max-width: 760px) { .export-recovery, .export-notice { padding: 15px; } }
+</style>

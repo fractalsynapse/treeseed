@@ -1,0 +1,12 @@
+---
+import PublicLayout from 'virtual:treeseed/web-components/publicLayout';
+import NotFound from '../../../../packages/ui/src/public/NotFound.astro';
+import { sharedPages } from './context.js';
+
+const { unavailable } = sharedPages(Astro.locals);
+Astro.response.status = 404;
+Astro.response.headers.set('Cache-Control', 'no-store');
+---
+<PublicLayout mainClass="public-fallback" title="Page not found">
+  <NotFound home={unavailable.home} library={unavailable.library} />
+</PublicLayout>

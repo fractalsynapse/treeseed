@@ -7,7 +7,7 @@ import type { OperationHandler, OperationPolicy } from '../../runtime/src/operat
 
 export const sdkVersion = 3;
 
-export type RouteContribution = { id: string; pattern: string; entrypoint: string };
+export type RouteContribution = { id: string; pattern: string; entrypoint: string; components?: string[] };
 export type ProductCatalogs = { sitemap: string; openapi: string; mcp: string };
 export type NativeRoute = { id: string; method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'; path: string; fallthrough?: boolean };
 export type TransportPolicy<Actor> = {
@@ -28,6 +28,7 @@ export type PluginManifest = {
   provides?: string[];
   configSchema?: AnySchema;
   routes?: RouteContribution[];
+  webComponents?: Readonly<Record<string, string>>;
   operations?: string[];
   commands?: string[];
   migrations?: string[];
@@ -49,7 +50,7 @@ type Bindings<T> = {
 };
 
 type PluginResources = Pick<PluginManifest,
-  'provides' | 'configSchema' | 'routes' | 'migrations' | 'prepareRequires' | 'inputs' | 'catalogs' | 'native' | 'commandRequires'>;
+  'provides' | 'configSchema' | 'routes' | 'webComponents' | 'migrations' | 'prepareRequires' | 'inputs' | 'catalogs' | 'native' | 'commandRequires'>;
 
 export type Plugin = PluginResources & {
   sdk: typeof sdkVersion;

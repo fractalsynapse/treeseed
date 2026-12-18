@@ -1,0 +1,35 @@
+---
+import WorkspaceLayout from 'virtual:treeseed/web-components/workspaceLayout';
+import NoticeNavigation from 'virtual:treeseed/web-components/noticeNavigation';
+import NoticeList from '../../../../packages/ui/src/account/NoticeList.astro';
+import '../../../../packages/ui/src/workspace/record-command.css';
+import { sharedPages } from './context.js';
+
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+const { workspaceEntry, unavailable, notices } = sharedPages(Astro.locals);
+const entry = await workspaceEntry(Astro.request, Astro.url);
+if (entry.redirect) return Astro.redirect(entry.redirect);
+if (!entry.account) return Astro.rewrite(unavailable.path);
+const { account } = entry;
+const csrf = notices.csrf(Astro.request);
+const { path, preferences, storageKey } = notices;
+const unread = Astro.url.searchParams.get('view') === 'unread';
+const cursor = Astro.url.searchParams.get('cursor');
+const filter = new URLSearchParams(unread ? { view: 'unread' } : {});
+let next = cursor;
+let page;
+let items = [];
+for (;;) {
+  const result = await notices.read(Astro.request, account, next);
+  if (!result) break;
+  page = result;
+  items = unread ? page.items.filter(notice => !notice.readAt) : page.items;
+  if (items.length || !page.nextCursor) break;
+  next = page.nextCursor;
+}
+---
+<WorkspaceLayout mainClass="account-notices-page" title="Notices" displayName={account.displayName} capabilities={account.capabilities}>
+  <header class="notices-heading"><h1>Notices</h1><a class="secondary-action editorial-button" href={preferences}>Notice preferences</a></header>
+  <NoticeNavigation {account} />
+  <NoticeList {unread} {path} {filter} {cursor} {csrf} {items} available={Boolean(page)} nextCursor={page?.nextCursor ?? null} {storageKey} />
+</WorkspaceLayout>

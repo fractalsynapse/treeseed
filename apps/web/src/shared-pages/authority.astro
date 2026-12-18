@@ -1,0 +1,92 @@
+---
+import WorkspaceLayout from 'virtual:treeseed/web-components/workspaceLayout';
+import { NamedPicker } from '../../../../packages/ui/src/workspace/NamedPicker.js';
+import { RecordCommand } from '../../../../packages/ui/src/workspace/RecordCommand.js';
+import '../../../../packages/ui/src/workspace/record-command.css';
+import './book-actions.css';
+import './directory-filters.css';
+import './authority.css';
+import { sharedPages } from './context.js';
+
+const { workspaceEntry, unavailable, authority } = sharedPages(Astro.locals);
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+const entry = await workspaceEntry(Astro.request, Astro.url);
+if (entry.redirect) return Astro.redirect(entry.redirect);
+if (!entry.account || !authority.allowed(entry.account)) return Astro.rewrite(unavailable.path);
+const { account } = entry;
+const query = new URLSearchParams();
+for (const key of ['participantId', 'cursor']) {
+  const value = Astro.url.searchParams.get(key);
+  if (value) query.set(key, value);
+}
+const [grants, teams] = await Promise.all([authority.list(Astro.request, query), authority.groups(Astro.request)]);
+if (!grants || !teams) return Astro.rewrite(unavailable.path);
+const { path, optionPath } = authority;
+const participant = query.get('participantId');
+const names = new Map(await Promise.all([...new Set(grants.items.map(grant => grant.participantId).concat(participant ?? []))]
+  .map(async id => [id, await authority.participant(Astro.request, id)] as const)));
+const csrf = authority.csrf(Astro.request);
+const queryPath = (state: Record<string, string> = {}) => {
+  const params = new URLSearchParams({ ...Object.fromEntries(query), ...state });
+  return params.size ? `${path}?${params}` : path;
+};
+const adding = Astro.url.searchParams.get('add') === '1';
+const grantToRevoke = grants.items.find((grant) =>
+  grant.id === Astro.url.searchParams.get('revoke') && grant.state === 'active');
+const editing = adding || Boolean(grantToRevoke);
+const scopeFor = (id: string | null) => teams.find((team) => team.id === id)?.name ?? id ?? 'Workspace';
+const nameFor = (id: string) => names.get(id)?.label ?? id;
+const scopeOptions = [{ value: '', label: 'Workspace' }, ...teams.map((team) => ({ value: team.id, label: team.name }))];
+const choicesByScope = adding ? Object.fromEntries(await Promise.all(scopeOptions.map(async ({ value: teamId }) => {
+  const choices = await authority.choices(Astro.request, teamId);
+  return [teamId, choices] as const;
+}))) : {};
+---
+<WorkspaceLayout mainClass="authority-directory" title="Authority" displayName={account.displayName} capabilities={account.capabilities}>
+  <a class="book-back" href={authority.administration}>← Administration</a>
+  <h1 class="book-heading">Authority</h1>
+  <p class="authority-description">Review and delegate permissions by participant and scope.</p>
+  <div class="authority-content">
+  {Astro.url.searchParams.has('saved') && <p class="authority-result" role="status">Authority change recorded.</p>}
+  {adding ? <section class="authority-panel authority-editor" aria-label="Add authority grant">
+    <h2>Add authority grant</h2>
+    <RecordCommand client:load editorial endpoint={authority.createEndpoint} csrf={csrf} next={queryPath({ saved: '1' })}
+      cancel={{ path: queryPath(), label: 'Cancel' }}
+      fields={[{ name: 'participantId', label: 'Participant', kind: 'lookup', endpoint: `${optionPath}?purpose=grant` },
+        { name: 'teamId', label: 'Working group or workspace scope', kind: 'select', required: false,
+          choices: scopeOptions },
+        { name: 'capabilities', label: 'Permissions you can delegate', kind: 'checkboxes',
+          scopedChoices: { field: 'teamId', byValue: choicesByScope } },
+        { name: 'reason', label: 'Reason for the grant', kind: 'textarea', rows: 2 }]}
+      actions={[{ label: 'Grant authority' }]} />
+  </section> : grantToRevoke && <section class="authority-panel authority-revoke" aria-label="Revoke authority grant">
+    <h2>Revoke {nameFor(grantToRevoke.participantId)}’s grant?</h2>
+    <p>{scopeFor(grantToRevoke.teamId)} · {authority.labels(grantToRevoke.capabilities)}</p>
+    <RecordCommand client:load editorial endpoint={authority.revokeEndpoint(grantToRevoke.id)} csrf={csrf}
+      next={queryPath({ saved: '1' })} input={{ expectedRevision: grantToRevoke.revision }}
+      cancel={{ path: queryPath(), label: 'Cancel' }}
+      fields={[{ name: 'reason', label: 'Reason for revocation', kind: 'textarea', rows: 2 }]} actions={[{ label: 'Revoke grant' }]} />
+  </section>}
+  <form class="governance-list-filters" role="search" aria-label="Filter authority grants" action={path}>
+    <NamedPicker client:load name="participantId" label="Participant" placeholder="All participants" appearance="select"
+      selected={participant ? names.get(participant) ?? { id: participant, label: 'Unavailable participant' } : undefined} endpoint={`${optionPath}?purpose=filter`} allowClear submitFilter />
+    {participant && <a class="secondary-action" href={path}>Clear filter</a>}
+  </form>
+  <section class="authority-panel" aria-label="Human authority grants">
+    <header><div><h2>Human authority grants</h2>
+      <p>{authority.introduction}{authority.related && <> <a href={authority.related.path}>{authority.related.label}</a>.</>}</p></div>
+      {!editing && <a class="primary-action editorial-button" href={queryPath({ add: '1' })}>Add grant</a>}
+    </header>
+    {grants.items.length ? <ul>{grants.items.map((grant) => <li class="authority-row">
+      <div class="authority-person"><h3>{nameFor(grant.participantId)}</h3><p>{scopeFor(grant.teamId)}</p></div>
+      <p class="authority-capabilities">{authority.labels(grant.capabilities)}</p>
+      <div class="authority-actions">
+        <span class="authority-status" data-state={grant.state}>{grant.state === 'active' ? 'Active' : 'Revoked'}</span>
+        {!grantToRevoke && grant.state === 'active' && <a aria-label={`Revoke ${nameFor(grant.participantId)}’s authority grant`}
+          href={queryPath({ revoke: grant.id })}>Revoke</a>}
+      </div>
+    </li>)}</ul> : <p>{participant ? 'No grants match this participant.' : 'No delegated grants are recorded.'}</p>}
+    {grants.nextCursor && <p><a href={queryPath({ cursor: grants.nextCursor })}>Next page</a></p>}
+  </section>
+  </div>
+</WorkspaceLayout>

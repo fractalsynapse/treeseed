@@ -1,4 +1,6 @@
 import type { PoolClient } from 'pg';
+import { participantIdentities } from './participant-identities.ts';
+import { accountIntents } from './account-intents.ts';
 import { definePlugin } from '../../sdk/src/sdk.ts';
 
 type Database = Pick<PoolClient, 'query'>;
@@ -14,6 +16,8 @@ type NewSession = Pick<BrowserSession, 'principalId' | 'expiresAt'> & Partial<Om
 export function browserSessionStorage() {
   const columns = 'principal_id AS "principalId", expires_at AS "expiresAt", identity_id AS "identityId", oidc_logout_hint AS "logoutHint", authenticated_at AS "authenticatedAt"';
   return {
+    identities: participantIdentities,
+    intents: accountIntents,
     async insert(db: Database, digest: string, session: NewSession) {
       await db.query(`INSERT INTO browser_sessions (identifier_digest, principal_id, expires_at, identity_id, oidc_logout_hint, authenticated_at)
         VALUES ($1, $2, $3, $4, $5, $6)`, [digest, session.principalId, session.expiresAt, session.identityId ?? null,

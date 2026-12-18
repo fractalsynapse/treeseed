@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.1.0-beta.20]
+
+- Export shared Astro pages that derivatives can bind to their own approved route catalogs. Resolve Cordis-contributed layouts and panels as part of the locked Web build.
+- Move reusable publishing, account, workspace, project, and grant screens into the SDK. Share draft writes, workspace cursor signing, branding reads, and export and backup helpers.
+- Document the standalone publishing workflows and add 111 responsive states with automated checks for route, operation, and mockup coverage.
+
 ## [0.1.0-beta.19]
 
 - Add standalone XML import, export, backup, recovery, and test-copy workflows.

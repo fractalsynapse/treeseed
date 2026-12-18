@@ -1,20 +1,303 @@
 # TreeSeed design index
 
-[Visual system](design.md) · [Service workflows](workflows.md) · [Responsive mockups](mockups/README.md)
+[Workflow inventory](workflows.md) · [Visual system](design.md) · [Responsive artwork](mockups/README.md) · [Sitemap](sitemap.yaml) · [OpenAPI](openapi.yaml) · [MCP](mcp.yaml)
 
-| Workflow | Product routes | Implementation reference |
+This catalog specifies the standalone `publication` profile. It covers the Astro routes, native browser handlers, provider screens, and machine interfaces. Each page identifies the actor, starting state, next action, and visible evidence. The operation IDs below refer to the owning catalog. Browser actions use the same operation registry where they have a catalog ID. Provider screens belong to the bundled Keycloak theme.
+
+## Workflow map
+
+| Journey | Screen sequence | Completion evidence |
 | --- | --- | --- |
-| Read and cite | `/`, `/read/{slug}`, `/read/{slug}/{release}` | Library grid, contents rail, exact citation, Markdown download. |
-| Work as a group | `/work`, `/work/groups/{group}` | Workspace masthead and rail, scoped work lists, group roles. |
-| Write and compare | `/work/books/{book}` | Editorial text, edition navigation, related editions, comparison and save controls. |
-| Publish and withdraw | `/work/collections/{id}`, `/work/collections/{id}/preview` | Ordered release review, publication confirmation, and release history. |
-| Import, export, and restore | `/work/transfers`, `/read/{slug}/{release}/download.xml` | Group selection, edition chooser, upload review, backup history, exact downloads, restore receipt. |
-| Manage your account | `/work/account`, `/work/account/notices`, `/work/branding` | In-app sign-in details, recent verification, password and email changes, notification preferences, and administrator branding. |
-| Find books and collections | `/work/search`, `/` | Scoped edition results, public collection discovery, and filter-bound page links. |
-| Sign in and recover | `/auth/sign-in`, `/auth/callback`, Keycloak `treeseed` realm | Branded provider pages for sign-in, invalid credentials, password setup and reset, verification, and expired links. |
+| [Provision, sign in, or recover](workflows.md#identity-and-first-access) | [Provider sign-in](#sign-in-and-provider-actions) → [Workspace](#workspace). A signed-out public reader can stay in the library. | The verified account owns a session. The protected destination is available only after its normal access checks. |
+| [Manage credentials](workflows.md#manage-an-existing-account) | [Account](#account) → protected sign-in verification → editor or email challenge → save receipt. | The account shows the verified value, or a provider recovery action explains how to retry. |
+| [Manage publishing access](workflows.md#workspace-and-working-groups) | [Workspace](#workspace) → [Working group](#working-group) → create group or grant, change, or remove a role. | The roster and workspace reflect access. Deep links continue to enforce the new scope. |
+| [Find, write, and compare](workflows.md#books-and-editions) | [Search books](#workspace-search) or [Working group](#working-group) → [Book](#book) → exact edition, comparison, or new revision. | A saved revision has a distinct exact ID. A prior citation still opens its original text. |
+| [Publish and withdraw](workflows.md#collections-and-publication) | [Working group](#working-group) → [Collection](#collection) → [Preview release](#release-review) → [Public reader](#public-reader) or withdraw from history. | The release keeps reviewed edition IDs and order. Active earlier releases retain their exact addresses. |
+| [Discover, read, and distribute](workflows.md#public-discovery-reading-citation-and-export) | [Public library](#public-library) → [Public reader](#public-reader) → exact citation, Markdown, XML, [HTTP or MCP](#machine-consumers). | The chosen exact manifest and file agree. Access to an unavailable release ends across its surfaces. |
+| [Trade files and recover](workflows.md#import-xml-export-backup-and-restore) | [Import and export](#transfers) → [Transfer review](#transfer-review-and-receipt), [Saved snapshot](#saved-snapshot), or [Backup and restore](#backup-and-restore). | A review records what will transfer. A saved file or receipt identifies the exact snapshot and checksum. |
+| [Manage branding and notice preferences](workflows.md#manage-an-existing-account) | [Account](#account), [Notices](#notices), and [Workspace branding](#workspace-branding). | A saved topic selection affects the feed. A saved brand revision determines which assets the shell serves. |
 
-The [sitemap](sitemap.yaml), [OpenAPI catalog](openapi.yaml), and [MCP catalog](mcp.yaml) link to their owning apps. The visual refresh keeps publishing routes and operation bindings stable. Browser and provider-owned credential actions keep their original authorization boundaries.
+## Page catalog
 
-Review desktop and mobile for the empty and populated library, exact reader, workspace, book editor and comparison, release review, and Keycloak sign-in and recovery. Use the disposable publishing audit with known fixtures and record the source, viewport, and interaction alongside each image. The [mockup index](mockups/README.md) lists the review references.
+### Public library
 
-The import, export, and restore states have functional browser coverage and desktop and mobile review captures in the mockup index. [Transfer workflow](workflows.md#import-xml-export-backup-and-restore)
+`GET /` · Anonymous or signed in · `library`
+
+Show the collection grid in title order. Display an initial empty state and a separate no-match state with **Clear search**. Search collection titles case-insensitively. The filter and continuation are bound together. A populated page shows up to 20 entries. After a withdrawal, discovery omits a collection whose latest release is unavailable. The JSON listing uses `listPublishedCollections`.
+
+| State | Start and action | Check |
+| --- | --- | --- |
+| Empty or populated library | Visit before or after the first release. | Workspace entry or collection card leads to the correct surface. |
+| No matches | Search beyond the visible titles. | Keep the query and offer Clear search. |
+| Long catalog and continuation | Search a fixture with 21 published matching titles. | The second page contains the final title. Its cursor fails under a different query with HTTP 400. |
+
+[Library and reader artwork](mockups/README.md#discover-read-and-publish) · [Library behavior and cursor fixture](../tests/publishing/page-states.test.mts)
+
+### Public reader
+
+`GET /read/{slug}` and `GET /read/{slug}/{release}` · Anonymous · `currentRelease`, `exactRelease`
+
+The current address resolves the latest release. An exact address resolves one saved release. The same release has the same layout from either address. The reader displays the ordered book sections, an exact citation link, and separate Markdown and XML downloads. Related links inside the release point to included exact editions. External reader mode first checks availability, then hands the visit to the configured origin with the path and query intact.
+
+| State | Start and action | Check |
+| --- | --- | --- |
+| Current release and pinned earlier release | Open the same title from its library card and an older saved link after another publication. | The two addresses can show different edition sets. The earlier release keeps its original wording, order, and downloads. |
+| Linked long-form release | Follow an included related-book link. | The anchor stays inside the release. Unselected targets have no public related link. |
+| Withdrawn or unavailable | Visit the withdrawn exact address and the current address when the newest release is withdrawn. | Both return 404. A still-active earlier exact address remains readable. |
+
+[Reader artwork](mockups/README.md#discover-read-and-publish) · [Public downloads and withdrawal](../tests/publishing/standalone.test.mts)
+
+### Sign-in and provider actions
+
+`GET /auth/sign-in`, `GET /auth/callback`, `POST /auth/sign-out` · Bundled Keycloak realm and TreeSeed browser session
+
+Record which origin owns each screen in reviews. TreeSeed starts the flow and validates the callback. The provider presents the username/password, email verification, password setup or reset forms, and action result. A signed-out visitor entering the private workspace sees the provider before protected content. Account reauthentication uses its own verified continuation to the credential editor. A successful sign-out returns to the public surface.
+
+| State | Start and action | Check |
+| --- | --- | --- |
+| Initial sign-in and invalid credentials | Open the provider from TreeSeed. Submit an invalid password. | The branded form remains reachable, with a retry and password reset link. |
+| Forgotten password | Enter the account email, open the delivered link, and submit a new password. | Confirm the branded sent and password form states. The new password completes a subsequent sign-in. |
+| Protected credential change | Start a protected edit after the recent-authentication window. | The in-app prompt leads to the provider and successful proof returns to the intended editor. |
+| Required verification and invalid action | Sign in as an unverified fixture or reopen a consumed provider action. | The provider asks for proof or shows the branded recovery message. No workspace state is granted by an invalid action. |
+
+[Account and provider artwork](mockups/README.md#sign-in-manage-an-account-and-brand-the-workspace) · [Keycloak templates](../config/keycloak/themes/treeseed/login/) · [Publishing acceptance](../tests/publishing/standalone.test.mts)
+
+### Workspace
+
+`GET /work` · Signed-in participant · `workspace`
+
+The first panel lists visible working groups and their roles. The second lists visible collections. An installation administrator can create a group through `createPublishingGroup`. A participant without grants has an empty, usable workspace and can still manage their account. The compact menu carries the same workspace destinations as the desktop rail.
+
+| State | Start and action | Check |
+| --- | --- | --- |
+| Empty administrator | Open a fresh installation as its administrator. | Group creation is visible and the library link is usable. |
+| No group grants | Sign in with a provisioned account before assignment. | The workspace gives empty guidance without showing another group's data. |
+| Assigned workspace | Reopen after the group grant and edition creation. | Links open the correct group and collection. |
+| Duplicate group | Attempt to create an existing name. | HTTP 409, with a workspace return and the original group intact. |
+
+[Workspace artwork](mockups/README.md#work-as-a-group-and-edit-books) · [Group creation fixture](../tests/publishing/page-states.test.mts)
+
+### Working group
+
+`GET /work/groups/{group}` · Group reader, editor, publisher, or installation administrator · `publishingGroup`
+
+Show latest book entries and the link to **Import and export**. Editors and publishers can save books and create collections. The installation administrator sees **Group access** with the roster, verified email selector, and role options. A grant requires an account that has signed in and provided a verified address. `setPublishingGroupMember` also removes access using the same control.
+
+| State | Start and action | Check |
+| --- | --- | --- |
+| Empty group and reader group | Compare an empty group as administrator with a populated group as assigned reader. | The reader sees books and exports. Editing and group administration controls are absent. |
+| Editor and administrator | Open with an editor grant and again as administrator. | Editors can author and create collections. Only the administrator sees the grant form. |
+| Unknown address or unassigned group | Submit an address without a provisioned account, or open a group without a grant. | The grant is refused until sign-in. The group URL returns 404 for the unassigned account. |
+
+[Group artwork](mockups/README.md#work-as-a-group-and-edit-books) · [Access contracts](sitemap.yaml) · [Role fixture](../tests/publishing/page-states.test.mts)
+
+### Workspace search
+
+`GET /work/search` · Signed-in participant · `publishingSearch`
+
+Search titles and saved Markdown over editions in visible groups. Filter to a visible group or leave all visible groups selected. Each result shows group and edition and opens the exact private edition. Pages contain up to 20 rows. The cursor is scoped to the actor, selected groups and roles, and current search. Changing access can make a previously valid continuation unavailable.
+
+| State | Start and action | Check |
+| --- | --- | --- |
+| Scoped match and empty result | Use the same group with matching and nonmatching queries. | Results reveal only permitted exact editions. Empty search has distinct guidance. |
+| Continuation | Open a scoped search with 21 matching books. | The second page retains the active query and scope. |
+| Group access removed | Reopen the old group-scoped continuation after revocation. | HTTP 404 without group content. |
+
+[Search artwork](mockups/README.md#work-as-a-group-and-edit-books) · [Search and revoked-access fixture](../tests/publishing/page-states.test.mts)
+
+### Book
+
+`GET /work/books/{book}` · Scoped reader or editor · `publishingBook`, `savePublishingEdition`
+
+Default to the latest edition. Selecting `?edition=` pins the reader. The comparison binds the selected edition and `compare` to this book. The editor presents content and the selected same-group related edition when editing the head. The historical reader stays available while authorized. A stale base is rejected before creating a revision. Reopen the latest edition and reconcile changes before submitting again.
+
+| State | Start and action | Check |
+| --- | --- | --- |
+| Create, revise, or link | Open a group or latest editable book. Select an exact related edition. | A new save produces a fresh exact edition. The link remains pinned after the target book changes. |
+| Exact private edition | Visit as a reader, including a long book with several headings and varied blocks. | The same readable text and anchors fit both widths, with no editor controls. |
+| Compare | Compare different editions in both directions and compare two identical texts. | Added and removed sections invert when the base and candidate swap. Identical text has its own message. |
+| Stale or access removed | Send a stale base, or revisit a saved exact path after revocation. | HTTP 409 or 404, respectively. No revision is written from the stale request. |
+
+[Edition artwork](mockups/README.md#work-as-a-group-and-edit-books) · [Edition behavior](../tests/publishing/page-states.test.mts)
+
+### Collection
+
+`GET /work/collections/{id}` · Scoped reader, editor, publisher, or administrator · `publishingCollection`
+
+Group editors can create the collection and supply a unique public slug. Publishers and installation administrators can number the editions starting at 1 and enter review. Other group members can inspect release history. Published entries link to exact editions. Withdrawn entries show their status in history without a public link. A withdrawal applies to the selected release only.
+
+| State | Start and action | Check |
+| --- | --- | --- |
+| Empty history and ordered selection | Open a fresh collection as a publisher. Fill positions for a subset. | Unselected editions stay out of the review. Readers have history without the publish controls. |
+| Several releases or mixed history | Publish twice and withdraw the most recent one. | Both entries remain in history. Only the still-readable release has a live exact link. |
+| Slug already taken | Create a second collection with the same slug. | HTTP 409. The original address remains assigned. |
+
+[Collection artwork](mockups/README.md#discover-read-and-publish) · [Collection fixture](../tests/publishing/page-states.test.mts)
+
+### Release review
+
+`POST /work/collections/{id}/preview` and `POST /work/collections/{id}/publish` · Publisher or installation administrator · `previewPublishingCollection`, `publishPublishingCollection`
+
+Review an ordered exact manifest of 1 to 100 editions, with one edition per book. A successful publish redirects to the exact reader. Confirming an already-published review returns the same exact address. A review belongs to its publisher and expires after 30 minutes. Denied reviews show a browser problem and leave the release history intact.
+
+| State | Start and action | Check |
+| --- | --- | --- |
+| Review ready | Select exact editions in a different order from their appearance in the group. | Preview and exact release agree with the selected order. |
+| Invalid selection | Repeat a position or select two editions of the same book. | HTTP 400 before a publishable review is created. |
+| Review expired or changed | Confirm after expiry. A changed projection is a separate service-level conflict. | HTTP 409 and an instruction to re-preview. No release for the expired review becomes available. |
+
+[Review artwork](mockups/README.md#discover-read-and-publish) · [Release service](../packages/publication/src/releases.ts)
+
+### Account
+
+`GET /work/account` · Signed-in participant
+
+Show the current username, verified email, password change action, and notice preferences. Username edits use the existing session. Email and password can require recent verification. An email address is saved only after an eight-digit code is confirmed. Retain a clear recovery path for an expired code, a conflicting login name, or an unavailable provider. Password fields are masked by default.
+
+| State | Start and action | Check |
+| --- | --- | --- |
+| Account details and editors | Open Account and select each credential action. | Current details remain readable and the editor names the field being changed. |
+| Credential saved | Save each credential and reopen the session or account. | The receipt and recorded details identify the completed change. |
+| Username or password validation | Use a conflicting username or mismatched passwords. | The editor stays open and explains how to correct the input. |
+| Email challenge | Request a code, attempt a resend during the wait, and try an incorrect code. | The code input and correction route remain available. |
+| Expired email code | Let the current challenge expire and submit. | The editor offers a new code and the saved address stays unchanged. |
+| Provider problem | Verification or write cannot be completed. | The account view offers the available retry, fresh proof, or recovery path for that condition. |
+
+[Account artwork](mockups/README.md#sign-in-manage-an-account-and-brand-the-workspace) · [Credential fixture](../tests/publishing/account.test.mts) · [Account browser handlers](../apps/web/src/publishing/account.ts)
+
+### Notices
+
+`GET|POST /work/account/notices` · Signed-in participant · `publishingNotices`, `markPublishingNoticeRead`
+
+Show publication and withdrawal events scoped by current group access and the participant's enabled topics. An exact event can be marked read. Unread view hides read items. The participant changes topics in Account and sees a save receipt there.
+
+| State | Start and action | Check |
+| --- | --- | --- |
+| Unread and caught up | Publish a release and mark its notice read. | Unread filter omits that event. |
+| All events and filtered topics | Publish and withdraw from an assigned group, then disable withdrawals. | The feed shows the enabled topic subset. |
+| Loss of group access | Revoke access and revisit the feed. | Previous scoped notices are no longer disclosed. |
+
+[Notices artwork](mockups/README.md#sign-in-manage-an-account-and-brand-the-workspace) · [Notice browser handlers](../apps/web/src/publishing/notices.ts)
+
+### Workspace branding
+
+`GET /work/branding` · Installation administrator
+
+Offer separate logo, wordmark, and favicon PNG slots, each up to 1 MiB and 2048 pixels per side. Preview the selected file before saving. A revision conflict retains the selected file and offers **Review current settings**. The header preview reflects saved assets. A standalone favicon takes precedence over the logo. The default returns as slots are removed.
+
+| State | Start and action | Check |
+| --- | --- | --- |
+| Defaults and unsaved file | Enter with no saved artwork, then choose a valid PNG. | The selected image and filename appear before the upload. Cancel clears the pending file. |
+| Saved and removed asset | Save a logo, then remove it. | Show a receipt for each operation and use the appropriate fallback. |
+| Oversized or conflicting change | Choose a file over the size bound, or save after another admin session advances the revision. | Refuse the oversized file. Retain the candidate after the conflict and permit an explicit settings refresh and retry. |
+| Separate favicon | Save a favicon when a logo already exists. | The preview reports the separate favicon. |
+
+[Branding artwork](mockups/README.md#sign-in-manage-an-account-and-brand-the-workspace) · [Branding fixture](../tests/publishing/account.test.mts)
+
+### Transfers
+
+`GET|POST /work/transfers` · Signed-in in the workspace, scoped by group for files · `publishingTransfers`, `submitPublishingTransfer`
+
+Start with the list of visible groups. Within a group, readers can select exact editions and download XML. Editors, publishers and installation administrators can review a group import. Standalone backup and restore are installation administrator actions. Save and protect the retained export independently of the browser that created it.
+
+| State | Start and action | Check |
+| --- | --- | --- |
+| No group, empty group, or populated group | Visit with no grants, then as a reader or editor in an assigned group. | No unassigned data appears. Edition controls appear when the group has editions. Only authoring roles have import controls. |
+| Missing selection | Submit export with no checked editions. | Explain that exact editions must be selected. |
+| Valid XML export | Select editions and download. | Retain the saved file and link its exact history and preview. |
+
+[Transfer artwork](mockups/README.md#import-export-and-recover) · [Transfer fixture](../tests/publishing/transfers.test.mts)
+
+### Transfer review and receipt
+
+`GET /work/transfers?review={id}` with `POST /work/transfers` · Review owner with current permission
+
+Show the exact editions and collection manifest. Confirm the staged checksum before creating private records. Markdown creates a book. XML can preserve linked editions and privately stage an imported collection. Group uploads are limited to 8 MiB and Historical knowledge archives to 64 MiB. An unconfirmed review expires after 24 hours. The confirmed receipt can be reopened and links to the resulting records.
+
+| State | Start and action | Check |
+| --- | --- | --- |
+| Markdown or XML review | Stage a valid file in the selected group. | Inspect the edition list before any import writes. |
+| Invalid or expired | Upload malformed XML, or open an expired review. | Show the error and preserve the destination. Stage a valid file again. |
+| Checksum differs | Confirm with a checksum other than the reviewed value. | HTTP 409, with no restore or import write. |
+| Import complete | Confirm a book or collection import. | The receipt links to private objects and shows the reviewed checksum. |
+
+[Review and receipt artwork](mockups/README.md#import-export-and-recover) · [Transfer browser](../apps/web/src/publishing/transfers.ts)
+
+### Saved snapshot
+
+`GET /work/transfers/{exportId}/preview` and `GET /work/transfers?download={exportId}` · Current read access to export scope
+
+Preview the record counts, exact saved ID and digest. The download returns an attachment and ETag for the exact file. Review snapshots stay within their working group. Installation backups and their downloads are restricted to its administrator. An unavailable export does not expose a preview or its bytes.
+
+[Snapshot artwork](mockups/README.md#import-export-and-recover) · [Snapshot preview](../apps/web/src/pages/publishing-transfer-preview.astro)
+
+### Backup and restore
+
+`GET|POST /work/transfers` and `GET /work/transfers?latest=backup` · Installation administrator
+
+A backup queues work and appears in status. The stable link follows the most recent completed backup. An unsuccessful job leaves earlier files available and **Create backup** queues another attempt. On a fresh destination, upload Historical knowledge XML, compare source and cutoff, choose **Recovery** or **Test copy**, and reopen the receipt. Review rejects a destination that already holds records.
+
+| State | Start and action | Check |
+| --- | --- | --- |
+| No backup yet | Open the administrator overview before the first run. | History is empty and a direct latest address reports no completed backup. |
+| Queued and creating | Pause the disposable worker and inspect both job states. | Show the current status and **Refresh backup status**. |
+| Failed with retained history | Leave a failed job beside a completed backup. | The same earlier file is still the latest completed backup. Retry starts another job. |
+| Restore review and mode | Open a valid archive on a fresh target. | Show source, cutoff, record counts and checksum before selecting a mode. |
+| Recovery or test-copy complete | Confirm in the appropriate clean target. | Show the selected mode in the receipt and check restored exact attachments and access. |
+| Destination populated | Try to review the same archive after completion. | Reject the restore and keep the existing workspace. |
+
+[Backup and recovery artwork](mockups/README.md#import-export-and-recover) · [Recovery fixture](../tests/publishing/transfers.test.mts)
+
+## Browser action bindings
+
+These endpoints transition a page or return browser data. The preceding page states supply their visual references. JSON, redirects, and downloads use their wire or protocol checks.
+
+| Entry | Binding | Browser or wire result |
+| --- | --- | --- |
+| `POST /work/groups` | `createPublishingGroup` | Redirect to Workspace or show invalid input or duplicate name. |
+| `POST /work/groups/{group}/members` | `setPublishingGroupMember` | Redirect to current roster after assignment or removal. |
+| `POST /work/books` | `savePublishingEdition` | Redirect to the latest saved book, or show stale edition, denied role, unavailable record, or invalid input. |
+| `POST /work/collections` | `createPublishingCollection` | Redirect to collection history or reject an invalid or existing slug. |
+| `POST /work/collections/{id}/preview` | `previewPublishingCollection` | Render reviewed pins and order. |
+| `POST /work/collections/{id}/publish` | `publishPublishingCollection` | Redirect to the exact reader or show review recovery. |
+| `POST /work/collections/{id}/withdraw` | `withdrawPublishingCollection` | Redirect to history and revoke the selected public address and files. |
+| `GET /read/{slug}/{release}/download` and `GET /read/{slug}/{release}/download.xml` | `downloadRelease`, `downloadReleaseXml` | Stream Markdown or XML for an available exact release. |
+| `GET|PATCH /work/account/settings` | `publishing-account-read`, `publishing-account-write` | Read the current identity profile or save username or password. |
+| `GET|POST /work/account/verify` | `publishing-account-verify-provider`, `publishing-account-reauthenticate` | Start or continue a protected account edit through the provider. |
+| `POST /work/account/email` and `POST /work/account/email/{changeId}` | `publishing-account-email`, `publishing-account-confirm-email` | Stage email verification or confirm the active challenge. |
+| `PUT /work/account/notice-preferences` | `publishing-notice-preferences` | Save per-account enabled topic IDs. |
+| `GET /work/branding/settings`, `PUT|DELETE /work/branding/settings/{asset}` | `publishing-brand-settings`, `publishing-brand-save`, `publishing-brand-remove` | Read, save or remove a revisioned asset. |
+| `GET /branding/{asset}/{digest}` | `publishing-brand-image` | Serve the selected brand asset by digest and slot. |
+| `GET /auth/sign-in`, `GET /auth/callback`, `POST /auth/sign-out` | `publishing-sign-in`, `publishing-auth-callback`, `publishing-sign-out` | Provider handoff, verified return, or end session. |
+| `GET /theme.css`, `GET /fonts/geist.woff2`, `GET /fonts/space-grotesk.woff2` | `publishing-theme`, `publishing-font-geist`, `publishing-font-space-grotesk` | Shared visual assets consumed by the browser shell. |
+
+[Native route declarations](../apps/web/src/publishing/product.ts) · [Approved operation IDs](openapi.yaml)
+
+### Native request details
+
+| Family | Inputs and authority | Outcome and recovery |
+| --- | --- | --- |
+| Account read and direct update | The bundled account session identifies the provider subject. PATCH uses JSON with `kind` and either `username` or `newPassword`. Writes require the application origin and an `Idempotency-Key`. | The read returns sign-in details and the recent-authentication requirement. Direct writes return a receipt. A conflict keeps the editor open. An unconfirmed write leads to a fresh read or password recovery. |
+| Email and renewed proof | Email start uses `{ kind: 'email', email }`. Confirmation uses the issued change ID and an eight-digit code. The selected protected editor is `email` or `password`. | The challenge returns an ID, expiry, and resend time. The previous verified address remains in place until confirmation. A used, expired, or inaccessible challenge cannot authorize a new write. |
+| Branding | Administration and the application origin are required for writes. Select the `logo`, `wordmark`, or `favicon` slot and the current `expectedRevision`. PUT carries an `image/png` body. | A successful write returns the updated profile and revision. HTTP 409 lets the administrator review saved settings without losing the pending image. Digest-addressed public reads return the saved image or 404. |
+| Notice preferences | The signed-in account sends `{ enabledTopics: [...] }` from the owning application origin. Topics are the publication and withdrawal preferences presented in Account. | Confirm the saved set and use it on the next feed read. Unauthorized writes return 403. Malformed preferences return 422. |
+| Saved XML and public exact files | Workspace XML delivery uses the retained ID and current scope. Public files substitute the exact release ID in the reader address. | A successful response is a downloadable attachment. XML provides an ETag and byte count. HTML feedback stays on the corresponding reader or preview, and file access errors retain their response status. |
+
+## Machine consumers
+
+| Client | Contract | Acceptance |
+| --- | --- | --- |
+| Anonymous HTTP | `GET /api/v1/collections` → `listPublishedCollections` | Collection titles and stable slugs for currently discoverable releases. |
+| Anonymous HTTP | `GET /api/v1/collections/{slug}/releases/{release}` → `getPublishedRelease` | Exact release ID, title, ordered manifest and Markdown. Withdrawn or unknown exact release returns 404. |
+| MCP | `exact_release` at `treeseed://collections/{slug}/releases/{release}` → `getPublishedRelease` | Read the exact contracted JSON and hand humans to the exact reader. The standalone profile has no tool bindings. |
+| Operator or extension developer | `trsd`, selected profile, profile lock, and the deployment stack | Resolve, build, launch, check readiness, and run a disposable publishing round trip before using an image or release package. |
+
+[HTTP catalog](openapi.yaml) · [MCP resource](mcp.yaml) · [Runtime architecture](architecture.md) · [Installation and extension workflows](workflows.md#installation-and-extension-workflows)
+
+## Workflow state coverage
+
+Start each state with its documented role and fixture. Capture desktop at 1440 × 868 and compact at 390 × 844. Record the renderer and image source with the run. Use one reference for paths that render identically. Keep machine responses, action redirects, and invisible authorization behavior in protocol tests.
+
+The runtime has a generic browser problem presentation for many invalid inputs. The catalog uses the distinct operational states that change the user's recovery step. A generic 503 or an unbranded text-only response has a response contract. A new screen for those failures would require a separate design and implementation decision. Likewise, authoring autosave, an in-app discovery-and-invitation flow, and self-registration are outside the current standalone workflow.
+
+[Mockup and capture catalog](mockups/README.md) · [Test entry point](../scripts/audit-publishing.sh)

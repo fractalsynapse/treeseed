@@ -1,0 +1,17 @@
+.governance-directory { display: grid; gap: 15px; }
+.governance-list-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 16px; margin-bottom: 2px; }
+.governance-list-filters label, .governance-list-filters .named-picker {
+  display: grid; gap: 5px; width: min(100%, 270px); min-width: 0;
+}
+.governance-list-filters label, .governance-list-filters .named-picker-label { font-size: 14px; font-weight: 670; }
+.governance-list-filters select, .governance-list-filters .named-picker-trigger {
+  width: 100%; min-height: 44px; padding: 9px 10px; background: var(--surface); color: var(--text);
+  border: 1px solid var(--control-border); border-radius: 6px; font: inherit; font-size: 15px; font-weight: 400;
+}
+.governance-list-filters .named-picker-trigger { padding-inline: 14px 24px; }
+.governance-list-filters a {
+  display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; font-weight: 650; text-underline-offset: 4px;
+}
+@media (max-width: 760px) {
+  .governance-list-filters label, .governance-list-filters .named-picker { width: 100%; }
+}

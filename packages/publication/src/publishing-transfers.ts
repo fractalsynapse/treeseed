@@ -4,7 +4,7 @@ import type { Actor } from '../../access/src/publishing-identity.ts';
 import type { ExportStorage } from '../../knowledge/src/export-storage.ts';
 import { storeArchiveBackup } from '../../knowledge/src/xml/archive-files.ts';
 import { xmlHeader, xmlRecords } from '../../knowledge/src/xml/format.ts';
-import { runBackupJob } from '../../knowledge/src/xml/backup-worker.ts';
+import { claimBackup, runBackupJob } from '../../knowledge/src/xml/backup-worker.ts';
 import type { PublishingBooks } from '../../knowledge/src/publishing-editions.ts';
 import { knowledgeFileLimits, readKnowledgeFile, KnowledgeFileError } from '../../knowledge/src/xml/read.ts';
 import { reviewArchiveWrites, isArchiveDataError } from '../../knowledge/src/xml/review.ts';
@@ -113,12 +113,7 @@ export function publishingTransfers(pool: Pool, storage: ExportStorage, groups: 
 
   function tick() {
     return runBackupJob(pool, 'treeseed-publishing-backup', {
-      async claim(worker) {
-        const { rows: [job] } = await worker.query<Job>(`UPDATE tree_transfer_backups SET state='creating' WHERE id=(
-          SELECT id FROM tree_transfer_backups WHERE state IN ('creating','queued') ORDER BY (state='creating') DESC,requested_at,id LIMIT 1
-        ) RETURNING *`);
-        return job;
-      },
+      claim: worker => claimBackup<Job>(worker, { kind: 'installation' }),
       async execute(job) {
         await removeUnregistered(job.id);
         await saveExport({ id: job.owner_id }, null, job.id, async (db, time) => {

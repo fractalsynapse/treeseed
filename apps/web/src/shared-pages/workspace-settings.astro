@@ -1,0 +1,39 @@
+---
+import WorkspaceLayout from 'virtual:treeseed/web-components/workspaceLayout';
+import SignInSettings from 'virtual:treeseed/web-components/signInSettings';
+import { WorkspaceSettings } from '../../../../packages/ui/src/workspace/WorkspaceSettings.js';
+import { WorkspaceBranding } from '../../../../packages/ui/src/workspace/WorkspaceBranding.js';
+import '../../../../packages/ui/src/workspace/organization-settings.css';
+import './workspace-settings.css';
+import { sharedPages } from './context.js';
+
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+const { settings, unavailable, workspaceEntry } = sharedPages(Astro.locals);
+const entry = await workspaceEntry(Astro.request, Astro.url);
+if (entry.redirect) return Astro.redirect(entry.redirect);
+if (!entry.account) return Astro.rewrite(unavailable.path);
+const response = await settings.read(Astro.request);
+if ([401, 403, 404].includes(response.status)) return Astro.rewrite(unavailable.path);
+if (!response.ok) Astro.response.status = response.status;
+const saved = response.ok ? await response.json() : undefined;
+const canManageIdentity = settings.canManageIdentity(entry.account);
+const requested = Astro.url.searchParams.get('tab');
+const tab = requested === 'branding' || requested === 'sign-in' && canManageIdentity ? requested : 'profile';
+const route = settings.path;
+const csrf = settings.csrf(Astro.request);
+const tabs = [{ id: 'profile', label: 'Profile' }, { id: 'branding', label: 'Branding' },
+  ...(canManageIdentity ? [{ id: 'sign-in', label: 'Sign-in options' }] : [])];
+---
+<WorkspaceLayout mainClass="organization-settings-page" title="Organization settings">
+  <a class="organization-back" href={settings.administration}>← Administration</a>
+  <h1>Organization settings</h1>
+  <p class="organization-description">{settings.introduction}</p>
+  <nav class="organization-tabs" aria-label="Organization settings">{tabs.map(({ id, label }) =>
+    <a href={id === 'profile' ? route : `${route}?tab=${id}`} aria-current={tab === id ? 'page' : undefined}>{label}</a>)}</nav>
+  {saved && tab === 'profile' && <WorkspaceSettings client:load productName={settings.productName} profileLabel={settings.profileLabel}
+    profileId={settings.profileId} nameLabel={settings.nameLabel} initial={saved} endpoint={settings.endpoint} {csrf} libraryPath={settings.library} />}
+  {saved && tab === 'branding' && <WorkspaceBranding client:load initial={saved} endpoints={settings.brandEndpoints}
+    readEndpoint={settings.endpoint} wordmarkTreatment={settings.wordmarkTreatment} nameFallback={settings.brandFallback} {csrf} />}
+  {saved && tab === 'sign-in' && <SignInSettings path={`${route}?tab=sign-in`} />}
+  {!saved && <p role="status">Organization settings are temporarily unavailable.</p>}
+</WorkspaceLayout>

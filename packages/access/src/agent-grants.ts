@@ -61,3 +61,31 @@ export const agentGrantRecords = {
     return row;
   },
 };
+
+export function activeGrantExpiry(value: string, now: Date, invalid: (message: string) => Error) {
+  const expiresAt = new Date(value);
+  if (expiresAt <= now || !Number.isFinite(expiresAt.getTime())) throw invalid('Choose a future grant expiry.');
+  return expiresAt;
+}
+
+export function normalizeGrantScope(input: { teamId?: string; targetIds?: string[]; scopes: string[] }) {
+  return { teamId: input.teamId ?? null, targetIds: [...(input.targetIds ?? [])].sort(), scopes: [...input.scopes].sort() };
+}
+
+export function assertGrantRevocable(row: AgentGrantRecord, revision: number, now: Date, conflict: (message: string) => Error) {
+  if (row.revision !== revision) throw conflict('This record changed. Reopen it and review the current state.');
+  if (row.revoked_at || row.expires_at <= now) throw conflict('Only an active grant can be revoked.');
+}
+
+export async function resolveGrantAuthorities<AgentSponsor>(
+  rows: readonly AgentGrantRecord[], resolveSponsor: (id: string) => Promise<AgentSponsor | null>,
+  access: (sponsor: AgentSponsor, row: AgentGrantRecord) => { scopes: string[]; visibleTeams: string[] } | undefined,
+) {
+  const resolved = new Map<string, AgentSponsor | null>();
+  for (const id of new Set(rows.map(row => row.sponsor_id))) resolved.set(id, await resolveSponsor(id));
+  return rows.flatMap(row => {
+    const sponsor = resolved.get(row.sponsor_id);
+    const scope = sponsor && access(sponsor, row);
+    return scope?.scopes.length ? [{ id: row.id, sponsorId: row.sponsor_id, teamId: row.team_id, targetIds: row.target_ids, ...scope }] : [];
+  });
+}

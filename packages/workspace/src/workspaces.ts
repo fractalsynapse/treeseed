@@ -39,3 +39,25 @@ export async function countWorkspaces(db: Database) {
 export function restoreWorkspace(db: Database, id: string, name: string | null, mode: string | null, revision: string | null) {
   return db.query('UPDATE workspaces SET name=$2,public_reader_mode=$3,revision=$4 WHERE id=$1', [id, name, mode, revision]);
 }
+
+export function normalizeOrganizationName(value: string) {
+  const name = value.normalize('NFC').trim();
+  return name && [...name].length <= 240 && !/[\r\n]/.test(name) ? name : null;
+}
+
+export function workspaceReaderOrigin(mode: PublicReaderMode, origin: URL, external?: URL) {
+  return mode === 'external' ? external?.origin : origin.origin;
+}
+
+export async function saveWorkspaceSettings(db: Database, workspace: string,
+  input: { name: string; publicReaderMode: PublicReaderMode; expectedRevision: number }, external: URL | undefined,
+  errors: { invalid(message: string): Error; conflict(): Error }) {
+  const name = normalizeOrganizationName(input.name);
+  if (!name) throw errors.invalid('Enter one line for the organization name.');
+  if (input.publicReaderMode === 'external' && !external) {
+    throw errors.invalid('Configure a distinct external reader origin before selecting it.');
+  }
+  const saved = await updateWorkspace(db, workspace, name, input.publicReaderMode, input.expectedRevision);
+  if (!saved) throw errors.conflict();
+  return saved;
+}

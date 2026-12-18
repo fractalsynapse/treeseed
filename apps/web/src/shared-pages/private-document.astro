@@ -1,0 +1,30 @@
+---
+import DocumentPresentation from 'virtual:treeseed/web-components/documentPresentation';
+import HistoryCandidate from 'virtual:treeseed/web-components/historyCandidate';
+import DocumentHistory from './DocumentHistory.astro';
+import DocumentComparison from './DocumentComparison.astro';
+import { sharedPages } from './context.js';
+
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+const { documentReading: reading, workspaceEntry, unavailable } = sharedPages(Astro.locals);
+const documentId = Astro.params[reading.documentParameter] ?? '';
+const editionId = Astro.params[reading.editionParameter];
+const exact = editionId !== undefined;
+const tab = Astro.url.searchParams.get('tab');
+const result = await reading.read(Astro.request, documentId, editionId);
+if (result.signIn) return Astro.redirect(result.signIn);
+if (!result.edition) return Astro.rewrite(unavailable.path);
+const { edition, documentType } = result;
+const { account } = await workspaceEntry(Astro.request, Astro.url);
+const history = !exact && tab === 'versions'
+  ? await reading.history(Astro.request, documentId, result, Astro.url.searchParams.get('cursor')) : undefined;
+if (!exact && tab === 'versions' && !history) return Astro.rewrite(unavailable.path);
+const comparison = exact && tab === 'changes' ? await reading.compare(Astro.request, documentId, edition, documentType,
+  Astro.url.searchParams.get('baseVersionId') ?? undefined, Astro.url.searchParams.get('historyCursor')) : undefined;
+if (exact && tab === 'changes' && !comparison) return Astro.rewrite(unavailable.path);
+const presentation = history || comparison ? undefined : await reading.present(Astro.request, Astro.url, result, exact, account);
+---
+{history ? <DocumentHistory {reading} {documentId} {edition} {documentType} page={history}>
+  {history.pending && <HistoryCandidate slot="pending" data={history.pending} />}
+</DocumentHistory> : comparison ? <DocumentComparison {reading} {documentId} {documentType} {comparison} {account}>
+</DocumentComparison> : <DocumentPresentation {presentation} />}

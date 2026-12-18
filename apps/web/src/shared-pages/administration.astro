@@ -1,0 +1,27 @@
+---
+import WorkspaceLayout from 'virtual:treeseed/web-components/workspaceLayout';
+import AdministrationLinks from '../../../../packages/ui/src/workspace/AdministrationLinks.astro';
+import ActionCallout from '../../../../packages/ui/src/workspace/ActionCallout.astro';
+import './administration.css';
+import { sharedPages } from './context.js';
+
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+const { workspaceEntry, unavailable, administration } = sharedPages(Astro.locals);
+const entry = await workspaceEntry(Astro.request, Astro.url);
+if (entry.redirect) return Astro.redirect(entry.redirect);
+if (!entry.account) return Astro.rewrite(unavailable.path);
+const { account } = entry;
+const visible = administration.links.filter(section => account.capabilities.includes(section.capability));
+if (!visible.length) return Astro.rewrite(unavailable.path);
+const priority = await administration.priority(Astro.request, account);
+---
+<WorkspaceLayout mainClass="administration-home" title="Administration" profileLayout displayName={account.displayName} capabilities={account.capabilities}>
+  <h1 class="admin-index-title">Administration</h1>
+  <p class="summary">{administration.summary}</p>
+  {priority && <div class="admission-priority">
+    <ActionCallout title={priority.title} path={priority.path} action={priority.action} layout="directory" arrow>
+      <p>{priority.caption}</p>
+    </ActionCallout>
+  </div>}
+  <AdministrationLinks label={administration.navigationLabel} entries={visible} />
+</WorkspaceLayout>

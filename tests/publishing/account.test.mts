@@ -4,6 +4,7 @@ import { chromium, type Page } from 'playwright';
 import { expect } from '@playwright/test';
 import sharp from 'sharp';
 import { captureMockup } from './mockup-capture.mts';
+import { fixtureSql, reviewing } from './state-fixture.mts';
 
 const origin = process.env.TREESEED_ACCEPTANCE_ORIGIN;
 const inbox = process.env.TREESEED_ACCEPTANCE_MAIL_ORIGIN;
@@ -27,23 +28,44 @@ test('the TreeSeed account edits credentials in its workspace and verifies a new
     await account.getByRole('heading', { name: 'Sign-in details' }).waitFor();
     await captureMockup(account, 'account');
     await account.getByRole('button', { name: 'Change username' }).click();
+    await captureMockup(account, 'account-username');
+    if (reviewing) {
+      await account.getByLabel('New username').fill('admin');
+      await account.getByRole('button', { name: 'Save username' }).click();
+      await expect(account.getByRole('alert')).toContainText(/already|unavailable/i);
+      await captureMockup(account, 'account-username-conflict');
+    }
     await account.getByLabel('New username').fill('reviewer');
     const saveUsername = account.waitForResponse(response => response.url().endsWith('/work/account/settings') && response.request().method() === 'PATCH');
     await account.getByRole('button', { name: 'Save username' }).click();
     const usernameResponse = await saveUsername;
     assert.equal(usernameResponse.status(), 200, await usernameResponse.text());
     await account.getByText('Username updated.').waitFor();
+    await captureMockup(account, 'account-username-saved');
 
+    if (reviewing) {
+      fixtureSql("UPDATE browser_sessions SET authenticated_at=now()-interval '1 hour' WHERE principal_id=(SELECT id FROM tree_users WHERE email='account@treeseed.local')");
+      await account.reload();
+      await account.getByRole('button', { name: 'Change email' }).click();
+      await account.getByRole('heading', { name: 'Verify your sign-in' }).waitFor();
+      await captureMockup(account, 'account-reverify-prompt');
+      await account.goto('/work/account?edit=email&verification=failed');
+      await expect(account.getByRole('alert')).toContainText('couldn’t verify');
+      await captureMockup(account, 'account-reverify-failed');
+    }
     await account.goto('/work/account/verify?edit=email');
     await account.locator('#password').waitFor();
+    await captureMockup(account, 'account-reauthentication');
     if (await account.locator('#username').isVisible()) await account.locator('#username').fill('reviewer');
     await account.locator('#password').fill(initialPassword);
     await account.locator('#kc-login').click();
     await account.waitForURL(origin + '/work/account?edit=email');
+    await captureMockup(account, 'account-email');
     const email = 'reviewer-update@treeseed.local';
     await account.getByLabel('New email address').fill(email);
     await account.getByRole('button', { name: 'Send verification code' }).click();
     await account.getByRole('heading', { name: 'Verify your new email' }).waitFor();
+    await captureMockup(account, 'account-email-verification');
     let code = '';
     await expect.poll(async () => {
       const { messages } = await (await fetch(inbox + '/api/v1/messages')).json();
@@ -54,32 +76,114 @@ test('the TreeSeed account edits credentials in its workspace and verifies a new
       }
       return code.length;
     }).toBe(8);
+    if (reviewing) {
+      await account.getByRole('button', { name: 'Resend code' }).click();
+      await expect(account.getByRole('alert')).toContainText('Try again');
+      await captureMockup(account, 'account-email-resend-wait');
+      await account.getByLabel('Verification code').fill(code === '00000000' ? '00000001' : '00000000');
+      await account.getByRole('button', { name: 'Verify and save' }).click();
+      await expect(account.getByRole('alert')).toContainText('Check the verification code');
+      await account.getByLabel('Verification code').fill('');
+      await captureMockup(account, 'account-email-wrong-code');
+    }
     await account.getByLabel('Verification code').fill(code);
     await account.getByRole('button', { name: 'Verify and save' }).click();
     await account.getByText('Email updated.').waitFor();
     await account.getByText(email, { exact: false }).first().waitFor();
+    await captureMockup(account, 'account-email-saved');
 
+    if (reviewing) {
+      await account.getByRole('button', { name: 'Change email' }).click();
+      await account.getByLabel('New email address').fill('second-reviewer@treeseed.local');
+      fixtureSql("UPDATE publishing_account_sign_in_changes SET created_at=created_at-interval '2 minutes' WHERE proposed_value='reviewer-update@treeseed.local'");
+      await account.getByRole('button', { name: 'Send verification code' }).click();
+      await account.getByRole('heading', { name: 'Verify your new email' }).waitFor();
+      fixtureSql("UPDATE publishing_account_sign_in_changes SET expires_at=now()-interval '1 second' WHERE proposed_value='second-reviewer@treeseed.local'");
+      await account.getByLabel('Verification code').fill('00000000');
+      await account.getByRole('button', { name: 'Verify and save' }).click();
+      await account.getByRole('button', { name: 'Send new code' }).waitFor();
+      await captureMockup(account, 'account-email-expired-code');
+      await account.getByRole('button', { name: 'Edit address' }).click();
+      await account.getByRole('button', { name: 'Cancel', exact: true }).click();
+    }
     await account.getByRole('button', { name: 'Change password' }).click();
+    await account.getByLabel('New password', { exact: true }).waitFor();
+    await captureMockup(account, 'account-password');
     await account.getByLabel('New password', { exact: true }).fill(password);
+    if (reviewing) {
+      await account.getByLabel('Confirm new password').fill('different-audit-password');
+      await account.getByRole('button', { name: 'Save password' }).click();
+      await expect(account.getByText(/passwords do not match|passwords don’t match/i)).toBeVisible();
+      await captureMockup(account, 'account-password-mismatch');
+    }
     await account.getByLabel('Confirm new password').fill(password);
     await account.getByRole('button', { name: 'Save password' }).click();
     await account.getByText('Password updated.').waitFor();
+    await captureMockup(account, 'account-password-saved');
     const fresh = await browser.newPage({ baseURL: origin });
     await signIn(fresh, 'reviewer', password);
     assert.equal((await fresh.request.get('/work/account/settings')).status(), 200);
+    if (reviewing) {
+      await fresh.goto('/work/account');
+      await fresh.getByRole('button', { name: 'Change username' }).click();
+      await fresh.getByLabel('New username').fill('retry-reviewer');
+      const fail = (route: import('playwright').Route) => route.abort('failed');
+      await fresh.route('**/work/account/settings', fail);
+      await fresh.getByRole('button', { name: 'Save username' }).click();
+      await fresh.getByRole('heading', { name: /Couldn’t confirm the username change/ }).waitFor();
+      await captureMockup(fresh, 'account-write-unconfirmed');
+      await fresh.getByRole('button', { name: 'Check sign-in details' }).click();
+      await fresh.getByRole('heading', { name: 'Sign-in details unavailable' }).waitFor();
+      await captureMockup(fresh, 'account-provider-unavailable');
+      await fresh.unroute('**/work/account/settings', fail);
+      await fresh.getByRole('button', { name: 'Try again' }).click();
+      await fresh.getByRole('heading', { name: 'Sign-in details', exact: true }).waitFor();
+    }
 
     const admin = await browser.newPage({ baseURL: origin });
     await signIn(admin, 'admin');
     await admin.goto('/work/branding');
     await admin.getByRole('heading', { name: 'Workspace branding' }).waitFor();
+    await captureMockup(admin, 'workspace-branding');
     const logo = await sharp({ create: { width: 24, height: 24, channels: 4, background: '#265443' } }).png().toBuffer();
+    const secondAdmin = reviewing ? await browser.newPage({ baseURL: origin }) : undefined;
+    if (secondAdmin) {
+      await signIn(secondAdmin, 'admin');
+      await secondAdmin.goto('/work/branding');
+      await secondAdmin.getByLabel('Choose favicon PNG').setInputFiles({ name: 'favicon.png', mimeType: 'image/png', buffer: logo });
+      await secondAdmin.getByAltText('Selected favicon').waitFor();
+      await captureMockup(secondAdmin, 'branding-selected-preview');
+      await admin.getByLabel('Choose logo PNG').setInputFiles({ name: 'oversize.png', mimeType: 'image/png', buffer: Buffer.alloc(1_048_577) });
+      await admin.getByText('Choose a PNG up to 1 MiB.').waitFor();
+      await captureMockup(admin, 'branding-file-too-large');
+      await admin.getByLabel('Choose logo PNG').setInputFiles({ name: 'unreadable.png', mimeType: 'image/png', buffer: Buffer.from('not a PNG') });
+      await admin.getByRole('button', { name: 'Save image' }).click();
+      await expect(admin.getByRole('alert')).toContainText(/readable PNG/);
+      await captureMockup(admin, 'branding-invalid-png');
+    }
     await admin.getByLabel('Choose logo PNG').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: logo });
     await admin.getByRole('button', { name: 'Save image' }).click();
     await admin.getByText('Image saved.').waitFor();
+    await captureMockup(admin, 'workspace-branding-saved');
+    if (secondAdmin) {
+      await secondAdmin.getByRole('button', { name: 'Save image' }).click();
+      await secondAdmin.getByRole('button', { name: 'Review current settings' }).waitFor();
+      await captureMockup(secondAdmin, 'branding-revision-conflict');
+      await secondAdmin.getByRole('button', { name: 'Review current settings' }).click();
+      await secondAdmin.getByRole('button', { name: 'Save image' }).click();
+      await secondAdmin.getByText('Favicon: Uses the separate favicon').waitFor();
+      await captureMockup(secondAdmin, 'branding-favicon-override');
+      await secondAdmin.getByRole('button', { name: 'Remove favicon' }).click();
+      await secondAdmin.getByText('Image removed.').waitFor();
+      await admin.reload();
+    }
     const settings = await (await admin.request.get('/work/branding/settings')).json();
     assert.match(settings.profile.branding.logoPath, /^\/branding\/logo\//);
     assert.equal((await admin.request.get(settings.profile.branding.logoPath)).status(), 200);
     assert.equal((await account.request.get('/work/branding/settings')).status(), 404);
+    await admin.getByRole('button', { name: 'Remove logo' }).click();
+    await admin.getByText('Image removed.').waitFor();
+    await captureMockup(admin, 'workspace-branding-removed');
   } finally {
     await browser.close();
   }

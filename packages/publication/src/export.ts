@@ -1,4 +1,6 @@
 import type { Pool, PoolClient } from 'pg';
+import { randomUUID } from 'node:crypto';
+import { titlePositionOrder } from '../../knowledge/src/scoped-query.ts';
 import type { ArtifactStore } from '../../knowledge/src/artifacts.ts';
 import { markdownHeaders } from '../../knowledge/src/editions.ts';
 
@@ -63,4 +65,29 @@ export async function listStoredMarkdownChecksums(db: Pick<PoolClient, 'query'>,
   const { rows } = await db.query<{ id: string; sha: string }>(
     "SELECT id,receipt->>'sha256' AS sha FROM knowledge_exports WHERE workspace_id=$1 ORDER BY id", [workspace]);
   return rows;
+}
+
+export async function readAuthorizedMarkdownArtifact<Receipt, Edition>(
+  db: ExportQuery, workspace: string, id: string, allowed: (editions: readonly Edition[]) => Promise<boolean>, unavailable: () => Error,
+) {
+  const saved = await findMarkdownArtifact<Receipt, Edition>(db, workspace, id);
+  if (!saved || !await allowed(saved.editions)) throw unavailable();
+  return saved;
+}
+
+export function orderExportEditions<Entry extends { documentId: string; title: string }, Selected extends { entry: Entry }>(entries: Selected[]) {
+  return entries.sort((a, b) => titlePositionOrder(
+    { id: a.entry.documentId, title: a.entry.title }, { id: b.entry.documentId, title: b.entry.title }));
+}
+
+export async function saveWorkspaceMarkdown<Receipt extends MarkdownArtifact, Edition>(
+  db: ExportQuery, artifacts: ArtifactStore, workspace: string, asOf: Date, prefix: string, editions: Edition[],
+  body: Iterable<string> | AsyncIterable<string>,
+  receiptFor: (receipt: MarkdownArtifact & { exportId: string; asOf: string; documentCount: number }) => Receipt,
+) {
+  const exportId = `pack_${randomUUID()}`;
+  const cutoff = asOf.toISOString();
+  const filename = `${prefix}-knowledge-${cutoff.slice(0, 10)}.md`;
+  return saveMarkdownArtifact(db, artifacts, workspace, exportId, editions, body,
+    sha256 => receiptFor({ exportId, asOf: cutoff, documentCount: editions.length, filename, sha256 }));
 }

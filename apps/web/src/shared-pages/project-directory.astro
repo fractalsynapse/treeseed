@@ -1,0 +1,55 @@
+---
+import ProgressLayout from 'virtual:treeseed/web-components/projectLayout';
+import CollectionPager from '../../../../packages/ui/src/workspace/CollectionPager.astro';
+import './projects.css';
+import { sharedPages } from './context.js';
+
+const { projects, workspaceEntry, unavailable } = sharedPages(Astro.locals);
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+const entry = await workspaceEntry(Astro.request, Astro.url);
+if (entry.redirect) return Astro.redirect(entry.redirect);
+if (!entry.account || !projects.canRead(entry.account)) return Astro.rewrite(unavailable.path);
+const { displayName, capabilities } = entry.account;
+const selection = Astro.url.searchParams.get('state');
+const state = selection === 'archived' || selection === 'all' ? selection : 'active';
+const query = Astro.url.searchParams.get('query')?.trim().slice(0, 240) ?? '';
+const cursor = Astro.url.searchParams.get('cursor');
+const filters = new URLSearchParams({ ...(state !== 'active' && { state }), ...(query && { query }) });
+const search = new URLSearchParams(filters);
+if (cursor) search.set('cursor', cursor);
+const page = await projects.list(Astro.request, search);
+const path = projects.directory;
+const referenceTime = projects.referenceTime();
+---
+<ProgressLayout title="Projects" section="projects" layout="collection" {displayName} {capabilities}>
+  <p class="subtle" slot="summary">{projects.introduction}</p>
+  {page?.canCreate && <a class="primary-action editorial-button" slot="action" href={projects.createPath}>New project</a>}
+  <section class="progress-panel project-directory-panel" aria-label="Project directory">
+    <form class="project-filters" action={path} method="get">
+      <label>Search projects<input type="search" name="query" placeholder="Search by name" value={query} maxlength={240} /></label>
+      <label>Status<select name="state"><option value="active" selected={state === 'active'}>Active</option>
+        <option value="archived" selected={state === 'archived'}>Archived</option><option value="all" selected={state === 'all'}>All projects</option></select></label>
+      <noscript><button class="secondary-action editorial-button" type="submit">Apply filters</button></noscript>
+    </form>
+    {!page ? <p role="status">Projects are temporarily unavailable. {cursor && <a href={`${path}${filters.size ? '?' + filters : ''}`}>Return to the first page</a>}</p>
+      : page.items.length ? <ul class="progress-rows">
+        {page.items.map(({ project }) => <li class="project-row"><div>
+          <h3><a href={project.path}>{project.title}</a></h3><p>{project.summary}</p>
+          <p class="subtle">{project.teamName && `${project.teamName} · `}{project.lastReportAt
+            ? <>Last report <time datetime={project.lastReportAt}>{projects.shortDate(project.lastReportAt, referenceTime)}</time></>
+            : 'No reports yet'}</p>
+        </div><span class="project-status" data-state={project.state}>{project.state === 'active' ? 'Active' : 'Archived'}</span></li>)}
+      </ul> : <div class="project-empty">
+        <h2>{query ? 'No matching projects' : state === 'archived' ? 'No archived projects' : 'No projects yet'}</h2>
+        {query || state !== 'active' ? <><p>Change the search or status filter.</p><a href={path}>Clear filters</a></>
+          : page.canCreate && <p>{projects.emptyHint}</p>}
+      </div>}
+    {page && <CollectionPager storageKey={projects.storageKey} {path} filter={filters} {cursor} nextCursor={page.nextCursor} label="Project pages" />}
+  </section>
+</ProgressLayout>
+
+<script>
+  for (const field of document.querySelectorAll<HTMLSelectElement>('.project-filters select')) {
+    field.addEventListener('change', () => field.form?.requestSubmit());
+  }
+</script>

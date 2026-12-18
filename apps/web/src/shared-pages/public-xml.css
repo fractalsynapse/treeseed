@@ -1,0 +1,51 @@
+@import './typography.css';
+
+.public-xml-frame { --heading-font: 'Space Grotesk Knowledge', sans-serif; min-height: 100vh; font: 15px/1.53 'Geist Knowledge', sans-serif; }
+.public-xml-masthead { display: flex; align-items: center; justify-content: space-between; gap: 20px; min-height: 68px; padding: 10px 32px;
+  background: var(--surface); border-bottom: 1px solid var(--divider); }
+.public-xml-masthead nav { display: flex; gap: 12px; }
+.public-xml-masthead a { font-weight: 600; }
+.public-xml-masthead .cooperative-brand { font-size: 24px; letter-spacing: normal; line-height: 1.1; }
+.public-xml-masthead :is(.wordmark, .corporate-wordmark img) { max-width: min(215px, 58vw); width: auto; max-height: 33px; height: auto; }
+.public-xml-masthead .corporate-wordmark img { filter: none; mix-blend-mode: normal; }
+.public-xml-main { width: 100%; max-width: 1150px; margin: 0 auto; padding: 36px 42px 55px; }
+.public-xml-main h1 { font-size: clamp(38px, 4.1vw, 57px); line-height: 1.13; letter-spacing: -.035em; margin: 10px 0 0; }
+.public-xml-lead { margin: 12px 0 0; max-width: 64ch; color: var(--secondary); font-size: 17px; }
+.public-xml-main .xml-preview { margin-top: 25px; }
+.public-xml-main .xml-card h2 { line-height: 1.13; letter-spacing: -.02em; }
+.public-xml-main .xml-card p + form { margin-top: 0; }
+.public-xml-main .xml-card [data-copy-export-status] { flex-basis: 100%; }
+.public-xml-main .xml-actions { margin-block: 16px 12px; }
+.public-xml-main :is(.primary-action, .secondary-action), .public-xml-masthead .secondary-action {
+  border: 1px solid var(--control-border); border-radius: 6px; padding: 8px 14px; min-height: 44px;
+  font: inherit; font-weight: 650; text-decoration: none; justify-content: center; cursor: pointer;
+}
+.public-xml-main .primary-action { border-color: var(--primary); }
+.public-xml-shelves { margin: 0; padding: 0; border: 0; }
+.public-xml-shelves label { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.public-xml-shelves input { width: 17px; height: 17px; accent-color: var(--primary); }
+.public-xml-stack { display: grid; gap: 16px; }
+.public-xml-stack > .xml-actions:last-child { margin-bottom: 0; }
+.public-xml-stack form .xml-actions { margin-bottom: 0; }
+.public-xml-records { padding: 0; margin: 0; list-style: none; }
+.public-xml-records li { border-bottom: 1px solid var(--divider); padding: 8px 0; }
+.public-xml-records li:first-child { padding-top: 0; }
+.public-xml-records li:last-child { border-bottom: 0; }
+.public-xml-records :is(span, small) { display: block; }
+.public-xml-records small { color: var(--secondary); font-size: inherit; }
+.public-xml-notice { padding: 14px 16px; background: var(--negative-tint, #fbe8e9); border: 1px solid var(--divider); border-radius: 10px; }
+.public-xml-notice p { margin: 3px 0 0; color: var(--secondary); }
+@media (max-width: 720px) {
+  .public-xml-masthead { gap: 7px; padding: 10px 15px; }
+  .public-xml-masthead nav { display: none; }
+  .public-xml-masthead .cooperative-brand { font-size: 21px; }
+  .public-xml-main { padding: 21px 15px 30px; }
+  .public-xml-lead { font-size: 16px; }
+  .public-xml-main .xml-preview { margin-top: 20px; }
+  .public-xml-main .xml-card h2 { font-size: 23px; }
+  .public-xml-stack { gap: 12px; }
+  .public-xml-main .xml-actions .primary-action:first-child { flex: 1 0 100%; }
+}
+
+.public-template-list .xml-card .xml-actions:last-child { margin-bottom: 0; }
+.public-template-list .public-xml-records :is(strong, a:not(.primary-action)) { font-weight: 700; }

@@ -1,0 +1,48 @@
+.publication-form { display: grid; justify-items: start; align-content: start; gap: 14px; margin-block: 12px; }
+.publication-form p { margin: 0; }
+.publication-form label { display: grid; gap: 6px; width: min(100%, 40rem); font-weight: 650; }
+.publication-select { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; gap: 16px; }
+.publication-select .publication-review { margin-block: 0; }
+.publication-select .publication-form { margin-bottom: 0; }
+.publication-select aside p { color: var(--secondary); line-height: 1.5; font-size: .9375rem; }
+.publication-select aside .reviewed-address { color: var(--text); }
+.source-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; width: 100%; }
+.reviewed-address { overflow-wrap: anywhere; }
+#public-address-help { color: var(--secondary); font-size: .875rem; margin-top: -8px; }
+.publication-form input, .publication-form select, .publication-form textarea { min-height: 44px; min-width: 0; width: 100%; border: 1px solid var(--control-border); background: var(--surface); color: var(--text); padding: 8px 10px; border-radius: 6px; font: inherit; font-size: .9375rem; font-weight: 400; line-height: 1.45; }
+.publication-form button { font-family: inherit; font-size: .875rem; font-weight: 650; cursor: pointer; }
+.publication-form button:disabled { opacity: .65; cursor: wait; }
+.publication-edition, .publication-actions, .preview-status { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.publication-edition, .preview-status { justify-content: space-between; }
+.publication-edition p { margin: 0; }
+.publication-badge { padding: 4px 8px; border-radius: 4px; background: var(--subtle); font-size: .875rem; font-weight: 650; }
+.publication-badge:is([data-state='published'], [data-state='current']) { background: var(--positive-tint); color: var(--primary); }
+.withdraw-review { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; align-items: start; }
+.withdraw-review .publication-review { margin-block: 0; }
+.withdrawal-effect { grid-column: 2; grid-row: 2; }
+.withdrawal-form-panel { grid-column: 1; grid-row: 2; }
+.withdrawal-form-panel > p { color: var(--secondary); margin: 4px 0 12px; }
+.withdraw-review .publication-actions a { display: inline-flex; min-height: 44px; align-items: center; font-weight: 650; }
+.publication-review { margin-block: 12px; padding: clamp(16px, 2vw, 24px); border: 1px solid var(--divider); border-radius: 10px; background: var(--surface); }
+.publication-review h2 { margin: 0 0 8px; }
+.publication-select h2, .withdraw-review h2 { font-size: clamp(1.5rem, 2vw, 1.875rem); }
+.publication-select .publication-actions a { font-size: .875rem; font-weight: 650; }
+.publication-review .publication-form label { width: 100%; }
+.publication-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 12px 0 0; padding-block: 14px; border-block: 1px solid var(--divider); }
+.publication-facts dt { font-size: .875rem; color: var(--secondary); }
+.publication-facts dd { margin: 4px 0 0; font-weight: 650; overflow-wrap: anywhere; }
+@media (max-width: 860px) {
+  .withdraw-review, .publication-select, .source-fields { grid-template-columns: minmax(0, 1fr); }
+  .withdrawal-effect, .withdrawal-form-panel { grid-area: auto; }
+}
+@media (max-width: 460px) { .publication-facts { gap: 12px; } }
+.preview-status { border-radius: 8px; padding: 16px 18px; }
+.preview-status.ready { background: var(--positive-tint); }
+.preview-status.waiting { background: var(--attention-tint); }
+.publication-badge[data-state='waiting'] { background: var(--attention-tint); color: var(--attention-text); }
+.preview-status h2 { font-size: 1.25rem; margin: 0; }
+.preview-status p, .preview-status ul { margin: 8px 0 0; }
+.preview-status .publication-form { margin: 0; }
+.preview-status a > span[aria-hidden] { margin-inline-start: 10px; }
+.preview-status button:disabled { opacity: .65; cursor: not-allowed; }
+.preview-status[role='status'] { margin-bottom: 16px; }

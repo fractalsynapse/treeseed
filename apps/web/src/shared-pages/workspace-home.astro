@@ -1,0 +1,37 @@
+---
+import WorkspaceLayout from 'virtual:treeseed/web-components/workspaceLayout';
+import HomeParticipation from 'virtual:treeseed/web-components/homeParticipation';
+import HomeMembership from 'virtual:treeseed/web-components/homeMembership';
+import RecordRows from '../../../../packages/ui/src/workspace/RecordRows.astro';
+import './workspace-home.css';
+import { sharedPages } from './context.js';
+
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+const { workspaceEntry, unavailable, home } = sharedPages(Astro.locals);
+const entry = await workspaceEntry(Astro.request, Astro.url);
+if (entry.redirect) return Astro.redirect(entry.redirect);
+if (!entry.account) return Astro.rewrite(unavailable.path);
+const { account } = entry;
+const model = await home.read(Astro.request);
+if (!model) return Astro.rewrite(unavailable.path);
+const { editorial, limited, drafts, groups, hasMemberships, presentation } = model;
+---
+<WorkspaceLayout {editorial} mainClass={editorial ? "workspace-home people-home people-memberships" : "workspace-home"} title="Home" displayName={account.displayName} capabilities={account.capabilities} {limited}>
+  <header class:list={['home-head', { 'people-heading': editorial }]}><div><h1>Home</h1><p>{account.displayName} · {home.workspaceName}</p></div></header>
+  {limited ? <HomeParticipation {presentation} /> : <div class="home-grid">
+    <div class="home-priorities">
+      <HomeParticipation {presentation} />
+      <RecordRows heading="Your drafts" layout="tasks" empty="No drafts to resume." items={drafts}
+        action={drafts[0] ? { label: 'Resume draft', href: drafts[0].path, arrow: true, placement: 'first-row' }
+          : { label: 'Open Knowledge', href: home.library, ...(editorial && { placement: 'footer' }) }} />
+    </div>
+    {(hasMemberships || groups.length > 0) && <div class:list={['home-scopes', { 'people-split': editorial }]}>
+      {hasMemberships && <HomeMembership {presentation} />}
+      {groups.length > 0 && <section class="people-panel" aria-labelledby="working-groups-heading"><h2 id="working-groups-heading">Your working groups</h2>
+        <p>Groups you work with and the records you can access.</p>
+        {groups.map(team => <div class="people-callout"><strong>{team.name}</strong><small>Internal documents and projects</small>
+          <a href={team.path}>Open {team.name}</a></div>)}
+      </section>}
+    </div>}
+  </div>}
+</WorkspaceLayout>

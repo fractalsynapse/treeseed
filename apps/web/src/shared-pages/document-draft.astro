@@ -1,0 +1,15 @@
+---
+import DraftEditor from 'virtual:treeseed/web-components/documentEditor';
+import DraftHandoff from 'virtual:treeseed/web-components/documentHandoff';
+import DocumentDraftFrame from './DocumentDraftFrame.astro';
+import { sharedPages } from './context.js';
+
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+const { documentAuthoring, unavailable } = sharedPages(Astro.locals);
+const result = await documentAuthoring.read(Astro.request, Astro.url, Astro.params[documentAuthoring.documentParameter]);
+if (result.redirect) return Astro.redirect(result.redirect);
+if (!result.frame && !result.handoff) return Astro.rewrite(unavailable.path);
+---
+{result.handoff ? <DraftHandoff data={result.handoff} /> : result.frame && <DocumentDraftFrame frame={result.frame}>
+  <DraftEditor data={result.editor} />
+</DocumentDraftFrame>}
