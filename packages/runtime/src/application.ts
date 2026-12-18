@@ -65,7 +65,7 @@ export function createApplication(plan: PluginPlan, gateways: { web: WebGateway;
     get port() { return port; },
     async configure({ operations, transport, requestContexts, readiness, native }: ApplicationContributions) {
       if (!plan.catalogs || !transport) throw new Error('Serving requires a product catalog and transport policy.');
-      const contracts = readProductContracts(plan.catalogs);
+      const contracts = readProductContracts(plan.catalogs, plan.catalogFragments);
       if (transport.mcp.path !== contracts.mcpPath) throw new Error('The MCP gateway differs from the product catalog.');
       const registry = createOperationRegistry(contracts, transport.operations);
       registry.applyContributions(operations);

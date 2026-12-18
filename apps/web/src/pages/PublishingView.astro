@@ -3,9 +3,11 @@ import ExportSelector from '../../../../packages/ui/src/exports/ExportSelector.a
 import PageFrame from '../../../../packages/ui/src/public/PageFrame.astro';
 import treeseedLogo from '../../../../packages/ui/src/assets/treeseed-logo.png';
 const { title, body, signedIn } = Astro.props;
-const { publishingAccountUrl } = Astro.locals as { publishingAccountUrl: string };
-const { publishingBrandProfile } = Astro.locals as { publishingBrandProfile: () => Promise<import('../../../../packages/workspace/src/branding-contract.ts').BrandProfile> };
-const { branding } = (await publishingBrandProfile()).profile;
+const { publishingAccountUrl = '/work/account', publishingBrandProfile } = Astro.locals as {
+  publishingAccountUrl?: string;
+  publishingBrandProfile?: () => Promise<import('../../../../packages/workspace/src/branding-contract.ts').BrandProfile>;
+};
+const branding = (await publishingBrandProfile?.())?.profile.branding;
 const logo = branding?.logoPath ?? treeseedLogo.src;
 const path = Astro.url.pathname;
 const workspace = signedIn && (path === '/work' || path.startsWith('/work/'));

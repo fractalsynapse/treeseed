@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.1.0-beta.23]
+
+- Register publishing pages, HTTP and MCP handlers, and shared services as independently selected Cordis contributions.
+- Let derivatives extend the default catalogs and select providers by route, operation, service, and component ID. Keep stock sign-in, downloads, and theme assets available when a derivative replaces a library or workspace page.
+- Share account credential and Markdown export operation bindings while letting products supply their own authority and record policies.
+
 ## [0.1.0-beta.22]
 
 - Provide shared Cordis workflows for document and edition changes, publication review and withdrawal, exact reads, and Markdown and XML export.

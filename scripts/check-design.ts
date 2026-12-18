@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { parse } from 'yaml';
+import type { NativeRoute } from '../packages/sdk/src/sdk.ts';
 
 const root = new URL('../', import.meta.url);
 const read = (name: string) => readFileSync(new URL(name, root), 'utf8');
@@ -12,9 +13,14 @@ for (const [id, route] of Object.entries(routes)) {
   assert.ok(design.includes(route.path), `Document the ${id} route at ${route.path}.`);
   for (const operation of route.operations) assert.ok(design.includes('`' + operation + '`'), `Document the ${operation} operation.`);
 }
-const native = read('apps/web/src/publishing/product.ts').split('export default', 1)[0];
-const handlers = [...native.matchAll(/\{id: '([^']+)'[^\n]+path: '([^']+)'/g)];
-for (const [, id, path] of handlers) {
+const profile = new URL('profiles/publication/cordis.yml', root);
+const { patches } = parse(readFileSync(profile, 'utf8')) as { patches: { insert?: { name: string }[] }[] };
+const features = patches.flatMap(patch => patch.insert ?? []).filter(entry => entry.name.includes('/apps/web/src/publishing/'));
+const handlers = (await Promise.all(features.map(async ({ name }) => {
+  const plugin = await import(new URL(name.replace(/\.js$/, '.ts'), profile).href) as { default: { native?: NativeRoute[] } };
+  return plugin.default.native ?? [];
+}))).flat();
+for (const { id, path } of handlers) {
   assert.ok(design.includes('`' + id + '`') && design.includes(path), `Document the native ${id} handler at ${path}.`);
 }
 const { paths } = parse(read('apps/api/specs/openapi.yaml')) as { paths: Record<string, Record<string, { operationId?: string }>> };

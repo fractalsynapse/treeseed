@@ -29,12 +29,14 @@ export function startAccountReauthentication(storage: BrowserSessionStorage, poo
   });
 }
 
+export type AccountOperationScope<Actor extends { sessionIdentityId?: string | null }> = {
+  signInChanges: ReturnType<typeof accountSignInChanges<Actor>>;
+  reauthenticate(actor: Actor, editor: ProtectedEditor, requestKey: string): Promise<{ expiresAt: string; nextPath: string }>;
+  unavailable(): Error;
+};
+
 export function accountOperations<Actor extends { sessionIdentityId?: string | null }>() {
-  type Scope = {
-    signInChanges: ReturnType<typeof accountSignInChanges<Actor>>;
-    reauthenticate(actor: Actor, editor: ProtectedEditor, requestKey: string): Promise<{ expiresAt: string; nextPath: string }>;
-    unavailable(): Error;
-  };
+  type Scope = AccountOperationScope<Actor>;
   const account = (actor: Actor | null, scope: Scope) => {
     if (!actor) throw scope.unavailable();
     return actor;

@@ -1,0 +1,31 @@
+import type { Context } from 'cordis';
+import { definePlugin, type NativeRoute } from '../../../../packages/sdk/src/sdk.ts';
+import { publishingPageOperations, publishingNativeHandlers } from './browser-plugin.ts';
+
+const native: NativeRoute[] = [
+  {id: 'publishing-sign-in', path: '/auth/sign-in', method: 'GET', forOperation: 'workspace' },
+  {id: 'publishing-auth-callback', path: '/auth/callback', method: 'GET', forOperation: 'workspace' },
+  {id: 'publishing-sign-out', path: '/auth/sign-out', method: 'POST', forOperation: 'workspace' },
+];
+const transferAdapter = (ctx: Context) => ({ transfers: ctx.publishingTransfers });
+
+export default definePlugin({
+  catalogScoped: true,
+  inject: ['publishingBrowser', 'publishingTransfers'],
+  routes: [
+    {id: 'workspace', pattern: '/work', entrypoint: './../pages/workspace.astro'},
+    {id: 'publishing-group', pattern: '/work/groups/[group]', entrypoint: './../pages/publishing-group.astro'},
+    {id: 'create-publishing-group', pattern: '/work/groups', entrypoint: './../pages/create-publishing-group.astro'},
+    {id: 'set-publishing-group-member', pattern: '/work/groups/[group]/members', entrypoint: './../pages/set-publishing-group-member.astro'},
+    {id: 'publishing-book', pattern: '/work/books/[book]', entrypoint: './../pages/publishing-book.astro'},
+    {id: 'save-publishing-edition', pattern: '/work/books', entrypoint: './../pages/save-publishing-edition.astro'},
+    {id: 'publishing-collection', pattern: '/work/collections/[id]', entrypoint: './../pages/publishing-collection.astro'},
+    {id: 'create-publishing-collection', pattern: '/work/collections', entrypoint: './../pages/create-publishing-collection.astro'},
+    {id: 'preview-publishing-collection', pattern: '/work/collections/[id]/preview', entrypoint: './../pages/preview-publishing-collection.astro'},
+    {id: 'publish-publishing-collection', pattern: '/work/collections/[id]/publish', entrypoint: './../pages/publish-publishing-collection.astro'},
+    {id: 'withdraw-publishing-collection', pattern: '/work/collections/[id]/withdraw', entrypoint: './../pages/withdraw-publishing-collection.astro'},
+  ],
+  operations: publishingPageOperations(['workspace', 'publishingGroup', 'createPublishingGroup', 'setPublishingGroupMember', 'publishingBook', 'savePublishingEdition', 'publishingCollection', 'createPublishingCollection', 'previewPublishingCollection', 'publishPublishingCollection', 'withdrawPublishingCollection'], transferAdapter),
+  native,
+  nativeHandlers: publishingNativeHandlers(native, transferAdapter),
+});
