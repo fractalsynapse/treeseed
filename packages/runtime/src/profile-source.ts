@@ -91,7 +91,7 @@ export function inside(root: string, directory: string, path: string) {
   return target;
 }
 
-function installed(root: string, specifier: string) {
+export function installed(root: string, specifier: string) {
   const match = /^(?<package>@[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._-]*|[a-z0-9][a-z0-9._-]*)(?:\/[\w./-]+)?$/.exec(specifier);
   if (!match || specifier.split('/').some(part => part === '.' || part === '..')) {
     throw new Error(`Use an installed package export or a relative path: ${specifier}`);

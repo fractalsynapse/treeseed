@@ -1,0 +1,17 @@
+---
+import NoticeList from '../../../../packages/ui/src/account/NoticeList.astro';
+import PublishingView from "./PublishingView.astro";
+import { loadPublishingView } from "./publishing-view.ts";
+type Notice = { id: string; title: string; topicLabel: string; createdAt: string; timeLabel: string; readAt: string | null };
+const view = await loadPublishingView<{ unread: boolean; items: Notice[] }>(Astro.locals, Astro.request.method === 'POST' ? 'markPublishingNoticeRead' : 'publishingNotices', Astro.request, Astro.params, Astro.response);
+if (view instanceof Response) return view;
+Astro.response.status = view.status;
+---
+<PublishingView title={view.title} body={view.body} signedIn={view.signedIn}>
+  <div class="account-notices-page">
+    <p><a href="/work/account#notice-preferences">Notice preferences</a></p>
+    <NoticeList items={view.items} unread={view.unread} available path="/work/account/notices" postPath="/work/account/notices"
+      filter={new URLSearchParams(view.unread ? { view: 'unread' } : {})} nextCursor={null}
+      emptyUnread="No unread notices." emptyAll="No notices yet." />
+  </div>
+</PublishingView>

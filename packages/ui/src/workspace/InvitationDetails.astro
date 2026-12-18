@@ -1,0 +1,28 @@
+---
+import './record-command.css';
+import './record-facts.css';
+import { RecordCommand } from './RecordCommand.js';
+interface Props {
+  title: string; heading: string; copy: string; unavailable: boolean; pending: boolean;
+  back: string; facts: { label: string; value: string; datetime?: string }[]; revision: number;
+  endpoint: string; csrf: string; next: string; accepted?: { href: string; label: string };
+}
+const { title, heading, copy, unavailable, pending, back, facts, revision, endpoint, csrf, next, accepted } = Astro.props;
+---
+<header class="invitation-page-heading"><h1>{title}</h1></header>
+<slot name="navigation" />
+<section class:list={['invitation', { unreachable: unavailable }]} aria-labelledby="invitation-heading">
+  <header class="invitation-header">
+    <div><h2 id="invitation-heading">{heading}</h2><p>{copy}</p></div>
+    {pending && <span class="ready">Ready to accept</span>}
+    {unavailable && <a class="secondary-action editorial-button" href={back}>Back to Account <span aria-hidden="true">→</span></a>}
+  </header>
+  {!unavailable && <dl class="record-facts">
+    {facts.map(({ label, value, datetime }) => <div><dt>{label}</dt><dd>{datetime ? <time {datetime}>{value}</time> : value}</dd></div>)}
+  </dl>}
+  {pending && <div class="invitation-actions"><RecordCommand client:load {endpoint} {csrf} input={{ expectedRevision: revision }}
+    {next} actions={[{ label: 'Accept invitation' }]} />
+    <a href={back}>Back to Account</a>
+  </div>}
+  {accepted && <a class="secondary-action" href={accepted.href}>{accepted.label}</a>}
+</section>

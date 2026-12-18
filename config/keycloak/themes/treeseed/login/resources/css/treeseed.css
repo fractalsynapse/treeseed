@@ -1,0 +1,171 @@
+@font-face {
+  font-family: 'Geist Variable';
+  src: url('../fonts/geist.woff2') format('woff2');
+  font-weight: 400 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Space Grotesk Variable';
+  src: url('../fonts/space-grotesk.woff2') format('woff2');
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+body#keycloak-bg {
+  --provider-inset: 35px;
+  --provider-header: 70px;
+  --provider-frame: min(calc(100% - 48px), 1168px);
+  --pf-v5-global--primary-color--100: var(--primary);
+  --pf-v5-global--primary-color--200: var(--primary-hover);
+  --pf-v5-global--link--Color: var(--link);
+  --pf-v5-global--link--Color--hover: var(--primary-hover);
+  --pf-v5-global--BackgroundColor--100: var(--surface);
+  --pf-v5-global--FontFamily--sans-serif: 'Geist Variable', system-ui, sans-serif;
+  background: var(--canvas);
+  color: var(--text);
+  font: 15px/1.55 var(--pf-v5-global--FontFamily--sans-serif);
+}
+
+.pf-v5-c-login { display: block; padding: 0 16px 28px; }
+.pf-v5-c-login__container {
+  display: grid;
+  max-width: 1168px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 61px;
+  margin-inline: auto;
+}
+#kc-header { display: flex; align-items: center; height: var(--provider-header); margin: 0; border-bottom: 0; }
+#kc-header-wrapper { color: var(--primary); text-transform: none; font-weight: 700; }
+body:has(.treeseed-provider) #kc-header-wrapper { visibility: hidden; }
+.pf-v5-c-login__main {
+  width: min(100%, 498px);
+  margin-inline: auto;
+  border: 1px solid var(--divider);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: none;
+}
+.pf-v5-c-login__main-header { padding: 33px var(--provider-inset) 0; border: 0; column-gap: 0; }
+.pf-v5-c-login__main-body { padding: 13px var(--provider-inset) 30px; }
+#kc-page-title { margin: 0; font: 650 43px/1.08 var(--heading-font); letter-spacing: -.038em; }
+.treeseed-masthead {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  width: var(--provider-frame);
+  min-height: var(--provider-header);
+  margin-inline: auto;
+  border-bottom: 1px solid var(--divider);
+  font-size: 14px;
+}
+.treeseed-masthead a { color: var(--primary); font-weight: 650; text-underline-offset: 4px; }
+.treeseed-masthead .treeseed-provider-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text);
+  font: 700 clamp(21px, 3vw, 28px)/1 var(--heading-font);
+  letter-spacing: -.045em;
+  text-decoration: none;
+}
+.seed-mark {
+  display: grid;
+  width: 25px;
+  height: 25px;
+  grid-template: repeat(2, 1fr) / repeat(2, 1fr);
+  gap: 2px;
+  color: var(--primary);
+}
+.seed-mark i { background: currentColor; border-radius: 100% 100% 20% 100%; }
+.seed-mark i:nth-child(2) { transform: rotate(90deg); }
+.seed-mark i:nth-child(3) { transform: rotate(-90deg); }
+.seed-mark i:nth-child(4) { transform: rotate(180deg); }
+.treeseed-provider .treeseed-intro { color: var(--secondary); margin: 0 0 22px; line-height: 1.6; }
+.treeseed-provider .treeseed-error { padding: 12px 14px; margin: 0 0 18px; border-radius: 6px; background: #fbe8e9; color: var(--error-text); }
+.treeseed-provider .treeseed-help { border-top: 1px solid var(--divider); margin: 22px 0 0; padding: 14px 0 0; }
+.treeseed-help a { text-decoration: underline; text-underline-offset: 3px; }
+.treeseed-session-options { margin-block: 12px; color: var(--secondary); }
+.treeseed-session-options summary { cursor: pointer; font-size: 14px; }
+.treeseed-mail {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  margin-bottom: 14px;
+  border-radius: 8px;
+  background: var(--positive-tint);
+  color: var(--primary);
+  font: 400 22px/1 'Geist Variable', system-ui, sans-serif;
+}
+.pf-v5-c-button.pf-m-primary {
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 1px solid var(--primary);
+  border-radius: 6px;
+  background: var(--primary);
+  color: var(--on-primary);
+  font: 700 14px/1.45 'Geist Variable', system-ui, sans-serif;
+}
+.pf-v5-c-button.pf-m-primary:hover { background: var(--primary-hover); }
+.treeseed-provider-action { display: inline-flex; align-items: center; justify-content: center; gap: 8px; margin-top: 16px; text-decoration: none; }
+.treeseed-provider :is(#kc-form-login, #kc-reset-password-form, #kc-passwd-update-form) {
+  row-gap: 15px;
+  .pf-v5-c-form__group { display: grid; gap: 6px; }
+  .pf-v5-c-form__group-label { padding-block: 0; }
+  .pf-v5-c-form__label { display: block; color: var(--text); font-size: 14px; font-weight: 650; }
+  .pf-v5-c-form-control { display: block; border: 0; background: transparent; color: inherit; font: inherit; }
+  .pf-v5-c-form-control::before, .pf-v5-c-form-control::after { content: none; }
+  .pf-v5-c-form-control input {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    min-height: 45px;
+    padding: 8px 11px;
+    border: 1px solid var(--control-border);
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+  }
+  .pf-v5-c-input-group { position: relative; display: block; }
+  .pf-v5-c-input-group__item { position: static; }
+  .pf-v5-c-input-group input { min-height: 48px; padding-right: 54px; }
+  .pf-v5-c-form__helper-text:not(:has(a, label, span, button)) { display: none; }
+  [id^='input-error-container-']:not(:has(*)) { display: none; }
+  .pf-v5-c-form__actions { --pf-v5-global--spacer--xs: 0px; margin: 0; }
+}
+.treeseed-provider [data-password-toggle] {
+  position: absolute;
+  inset: 2px 3px 2px auto;
+  min-width: 44px;
+  padding-inline: 4px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--subtle);
+  color: var(--primary);
+  font: 650 12px/1.55 'Geist Variable', system-ui, sans-serif;
+}
+.treeseed-provider [data-password-toggle] i { display: none; }
+.treeseed-provider [data-password-toggle]::after { position: static; border: 0; content: "Show"; }
+.treeseed-provider [data-password-toggle][aria-label="Hide password"]::after { content: "Hide"; }
+.treeseed-forgot-password { text-align: end; font-size: 13px; }
+.treeseed-forgot-password a { color: var(--primary); text-underline-offset: 4px; }
+#kc-reset-password-form .pf-v5-c-form__label-required { display: none; }
+#kc-verify-email-form { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+
+@media (max-width: 680px) {
+  body#keycloak-bg {
+    --provider-header: 64px;
+    --provider-inset: 22px;
+    --provider-frame: calc(100% - 32px);
+  }
+  .pf-v5-c-login__container { gap: 34px; }
+  .pf-v5-c-login__main-header { padding-top: 24px; }
+  .pf-v5-c-login__main-body { padding-bottom: 24px; }
+  #kc-page-title { font-size: 36px; }
+  .treeseed-masthead { font-size: 13px; }
+}

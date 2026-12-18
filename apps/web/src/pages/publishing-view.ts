@@ -1,4 +1,4 @@
-export async function loadPublishingView(
+export async function loadPublishingView<Fields = object>(
   locals: unknown, operation: string, request: Request, params: Record<string, string | undefined>, outgoing: Response,
 ) {
   const { publishingRequest } = locals as {
@@ -9,5 +9,5 @@ export async function loadPublishingView(
   for (const [name, value] of response.headers) {
     if (name !== 'content-type' && name !== 'x-treeseed-view') outgoing.headers.set(name, value);
   }
-  return { ...(await response.json() as { title: string; body: string; signedIn: boolean }), status: response.status };
+  return { ...(await response.json() as { title: string; body: string; signedIn: boolean } & Fields), status: response.status };
 }

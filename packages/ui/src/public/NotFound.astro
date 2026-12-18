@@ -1,0 +1,16 @@
+---
+import './public-fallback.css';
+interface Props { home: { href: string; label: string }; library: { href: string; label: string }; }
+const { home, library } = Astro.props;
+---
+  <section class="unavailable" aria-labelledby="unavailable-title">
+    <p class="status-code" aria-label="Error 404">404</p>
+    <div class="editorial-intro">
+      <h1 id="unavailable-title">Page not found</h1>
+      <p>Check the address and try again, or choose a destination below.</p>
+      <div class="recovery-links">
+        <a class="primary-action editorial-button" href={home.href}>{home.label} <span aria-hidden="true">→</span></a>
+        <a class="editorial-action" href={library.href}>{library.label}</a>
+      </div>
+    </div>
+  </section>

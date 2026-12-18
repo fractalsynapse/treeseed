@@ -1,0 +1,46 @@
+import type { PoolClient } from 'pg';
+
+type Query = Pick<PoolClient, 'query'>;
+export type SignInChoice = { provider: string; label: string; helpText?: string };
+export type SignInSettings = { heading?: string; choices: SignInChoice[]; revision: number };
+
+export async function readSignInSettings(db: Query, workspaceId: string): Promise<SignInSettings> {
+  const { rows: [saved] } = await db.query<{ heading: string | null; choices: SignInChoice[]; revision: number }>(
+    'SELECT heading, choices, revision FROM organization_sign_in WHERE workspace_id = $1', [workspaceId]);
+  return saved ? { choices: saved.choices, revision: saved.revision, ...(saved.heading ? { heading: saved.heading } : {}) }
+    : { choices: [], revision: 1 };
+}
+
+export function normalizeSignInSettings(input: Omit<SignInSettings, 'revision'>, providers: ReadonlySet<string>, invalid: (message: string) => Error) {
+  const keys = new Set(input.choices.map(({ provider }) => provider));
+  if (keys.size !== input.choices.length || [...keys].some(key => !providers.has(key))) {
+    throw invalid('Use one choice for each provisioned provider.');
+  }
+  const clean = (value: string) => {
+    const cleaned = value.normalize('NFC').trim();
+    if (!cleaned || /[\u0000-\u001f\u007f]/.test(cleaned)) throw invalid('Enter sign-in labels and help text on one line.');
+    return cleaned;
+  };
+  const heading = input.heading === undefined ? undefined : clean(input.heading);
+  const choices = input.choices.map(({ provider, label, helpText }) => ({
+    provider, label: clean(label), ...(helpText === undefined ? {} : { helpText: clean(helpText) }),
+  }));
+  return { choices, ...(heading ? { heading } : {}) };
+}
+
+export async function writeSignInSettings(db: Query, workspaceId: string, actorId: string, settings: SignInSettings) {
+  await db.query(`INSERT INTO organization_sign_in (workspace_id, heading, choices, revision) VALUES ($1,$2,$3,$4)
+    ON CONFLICT (workspace_id) DO UPDATE SET heading = EXCLUDED.heading, choices = EXCLUDED.choices, revision = EXCLUDED.revision`,
+  [workspaceId, settings.heading ?? null, JSON.stringify(settings.choices), settings.revision]);
+  await db.query(`INSERT INTO organization_presentation_events (workspace_id, actor_id, section, revision)
+    VALUES ($1,$2,'sign_in',$3)`, [workspaceId, actorId, settings.revision]);
+  return settings;
+}
+
+export function orderSignInChoices(saved: SignInChoice[], defaults: SignInChoice[], primary: string) {
+  const available = new Map(defaults.map(choice => [choice.provider, choice]));
+  const configured = saved.filter(({ provider }) => available.has(provider));
+  for (const { provider } of configured) available.delete(provider);
+  return [...configured, ...[...available.values()].sort((a, b) => a.provider === primary ? -1
+     : b.provider === primary ? 1 : a.provider.localeCompare(b.provider))];
+}

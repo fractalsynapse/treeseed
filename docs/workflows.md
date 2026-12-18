@@ -1,0 +1,147 @@
+# TreeSeed workflow inventory
+
+This inventory describes the standalone `publication` profile running locally. It follows the actual user journeys from entry to outcome, including the identity-provider screens and common failure paths. Read it alongside the [visual design index](design-index.md), [browser sitemap](sitemap.yaml), [OpenAPI catalog](openapi.yaml), and [MCP catalog](mcp.yaml).
+
+## Roles and boundaries
+
+| Role | What they can do |
+| --- | --- |
+| Public visitor | Discover published collections, read current and exact releases, follow included links, cite a release, download its Markdown, and read the public API and MCP resource. |
+| Signed-in user with no group | Open the workspace and manage their identity account. The workspace has no group records for them yet. |
+| Group reader | Open the group's private books, editions, comparisons, collections, and release histories. |
+| Group editor | Use all reader features, create and revise books, link editions, and create collections. |
+| Group publisher | Use all editor features, order editions, preview and publish releases, and withdraw releases. |
+| TreeSeed installation administrator | Create working groups, grant or remove group access, and act as a publisher in every group. |
+| Keycloak realm operator | Provision identities and configure credentials, account actions, and verification and recovery email. This role is independent of the TreeSeed installation administrator. |
+
+Group permissions are scoped to each group. A signed-in user without access gets an unavailable-record response for private group records. A signed-in member with insufficient authority gets a forbidden response when attempting a restricted change. The workspace is shared by the installation and filters its data by group. [Working groups and roles](../packages/workspace/src/working-groups.ts)
+
+## Identity and first access
+
+| Workflow | Entry and steps | Outcome and states |
+| --- | --- | --- |
+| Provision the first administrator | A realm operator creates the Keycloak identity whose verified email matches `TREESEED_ADMIN_EMAIL`, then provides credentials or sends a Keycloak password setup action. The person signs in to TreeSeed. | The matching identity claims the installation administrator role when no administrator exists. There is no first-run setup page in the TreeSeed web app. |
+| Provision a participant | The realm operator creates a Keycloak user. The participant sets a password if required, verifies their email, and signs in to TreeSeed once. | TreeSeed records the account on sign-in so an administrator can find it by verified email when assigning group access. Registration is disabled in the bundled realm. |
+| Set an initial password | Open the Keycloak setup link or follow the required password action after temporary-credential sign-in. Enter and confirm the new password. | The credential is set in Keycloak. Invalid values or mismatched confirmation keep the user on the password form. |
+| Verify an email address | Follow the Keycloak verification prompt and open the verification email. The provider offers a resend when that screen is available. | TreeSeed requires a verified email claim before accepting the sign-in. Password and verification emails go to Mailpit on local Compose. |
+| Sign in and enter the workspace | Choose **Sign in** from the library or open a private workspace URL. Sign in at Keycloak, then return through `/auth/callback`. | Successful sign-in lands on `/work`, including when a private deep link started the journey. Bad credentials stay at Keycloak. An expired or invalid TreeSeed callback or an unverified claim is rejected. |
+| Reset a forgotten password | Choose **Forgot Password?** at Keycloak, submit the account email, open the reset email, and enter and confirm a new password. | Keycloak shows a check-your-email state, then the password form on a valid link. The user can sign in again with the new password. Keycloak handles expired or invalid links. |
+| Sign out of TreeSeed | Choose **Sign out** from the workspace. | TreeSeed revokes its local application session and returns to the public library. Keycloak's own sign-in session has separate controls. |
+
+[TreeSeed sign-in and session behavior](../packages/access/src/publishing-identity.ts) · [Realm settings](../config/keycloak/treeseed-realm.json) · [Keycloak login and recovery templates](../config/keycloak/themes/treeseed/login/)
+
+### Manage an existing account
+
+Open **Account** from the TreeSeed workspace. TreeSeed owns the forms, session checks, verification-code workflow, and receipts. Its identity-provider adapter stores the credential.
+
+| Workflow | Entry and steps | Outcome |
+| --- | --- | --- |
+| Change username | Open **Account → Change username**, edit the username, and save. | Use the new username at the next sign-in. The current TreeSeed session remains available. |
+| Change verified email | Choose **Change email**, verify a recent sign-in when prompted, submit the new address, and enter the emailed code. | TreeSeed updates the verified address after confirmation. Local Compose sends the messages to Mailpit. |
+| Change password | Choose **Change password**, verify a recent sign-in when prompted, enter and confirm a new password, and save. | The identity provider saves the credential. The app presents the existing TeamSeed-style verification and password strength states. |
+| Read notices and set preferences | Open **Account → Notices** to filter unread releases or mark an item read. Choose topics under **Notice preferences**. | TreeSeed shows publication notices from authorized working groups in the selected topics. |
+| Configure workspace artwork | As installation administrator, open **Workspace branding** from Account. Upload or remove a PNG for the logo, wordmark, or favicon. | TreeSeed validates the image, saves a new revision, and shows the selected artwork in the application masthead. |
+
+[Account screen](../apps/web/src/pages/publishing-account.astro) · [Shared credential workflow](../packages/access/src/sign-in-changes.ts)
+
+## Workspace and working groups
+
+| Workflow | Entry and steps | Outcome and states |
+| --- | --- | --- |
+| Search private books | Open **Search books** from the workspace. Enter text or filter to an assigned working group. | Results list exact matching editions the user may read. Page links are tied to the selection. |
+| Find work | Open `/work`. Choose a working group to reach its books, or go directly to a collection from the workspace list. | The workspace shows assigned groups, each role, and collections in the visible groups. It has empty states for both lists. |
+| Create a working group | As installation administrator, enter a group name in **Workspace → Working groups**, then choose **Create group**. | The new group appears in the workspace. An existing name produces a conflict. |
+| Open a working group | Select a group at `/work/groups/{group}`. | See the current edition of each book and an empty state before the first book. The group shows authoring and collection creation to editors and publishers, and group access controls to the installation administrator. |
+| Grant group access | As installation administrator, find **Group access** on the group page. Enter the participant's verified email and choose reader, editor, or publisher. | The group and its records appear in that participant's workspace. The participant must have completed a TreeSeed sign-in first. This form grants access to an existing account and sends no invitation. |
+| Change or revoke group access | Enter the same participant's email and save another role or **remove**. | The next private request uses the changed authority. Removing access from one group leaves other groups and public releases available under their own rules. |
+
+[Workspace and group handlers](../apps/web/src/publishing/browser.ts)
+
+## Books and editions
+
+| Workflow | Entry and steps | Outcome and states |
+| --- | --- | --- |
+| Write the first edition | As editor or publisher, open a working group, enter a title and Markdown under **New book**, and choose **Save edition**. | The book opens on edition 1. Empty text and text longer than two million characters are rejected. |
+| Add, change, or remove a book relationship | In the new book or revision form, choose one saved **Linked edition** from the same working group, or choose **No link**, then save. | The relationship is stored on that exact edition. It appears as a public reader link only when the exact target is also selected in that release. |
+| Read the latest private edition | Open a book at `/work/books/{book}`. | The latest edition opens as rendered Markdown, with its edition number and edition navigation. A group reader can read it without authoring controls. |
+| Revise a book | As editor or publisher, open the latest edition, update the title, Markdown, or linked edition under **Revise book**, and save. | The save creates a numbered edition and keeps the earlier edition addressable. A stale save is rejected if someone saved a newer edition while the form was open. |
+| Read an earlier private edition | On the book page, choose its edition number. The exact private selection uses `?edition={edition}`. | The saved historical text opens under the same group permissions. A missing or invalid edition is unavailable. |
+| Compare two private editions | Select an edition and choose **Compare** beside another edition of the same book. The comparison adds `compare={edition}` to the URL. | The comparison shows added, removed, changed, or moved sections, or a no-changes state. It does not create an edition. |
+
+[Book edition service](../packages/knowledge/src/publishing-editions.ts) · [Book view and comparison](../apps/web/src/publishing/browser.ts#L136) · [Editor and reader controls](../packages/ui/src/pages.ts)
+
+## Collections and publication
+
+A **collection** is a named series with a public slug. A **release** is the immutable, ordered selection of exact book editions published under that slug. Creating a collection or saving a newer book edition leaves the public library as it was.
+
+| Workflow | Entry and steps | Outcome and states |
+| --- | --- | --- |
+| Create a collection | As editor or publisher, open a working group, enter the title and public slug in **New collection**, and submit. | The private collection opens at `/work/collections/{id}`. The slug is unique across the installation, up to 100 characters, and accepts lowercase letters and numbers separated by hyphens. |
+| Open a collection and inspect its history | Open the collection from the workspace. Review its release history and open any still-public exact release. | An unpublished collection has no history entries. Withdrawn releases are marked. Readers and editors can inspect history, with ordering and withdrawal controls reserved for publishers. |
+| Assemble and preview a release | As publisher, give the desired editions contiguous positions beginning at 1. Leave others blank, then choose **Preview release**. | TreeSeed previews 1–100 editions from the collection's group, with at most one edition per book. The preview uses the chosen order and retains only links whose exact targets are included. Invalid order or unavailable selections are rejected. |
+| Confirm publication | The same publisher reviews the preview and chooses **Publish this release**. | A successful publication opens the new exact public release and makes it current. The review expires after 30 minutes. A changed or expired review requires a new preview. Repeating a successful confirmation returns the same release. |
+| Publish another release | Reopen the collection, select exact editions for the next release, preview, and publish. | The new release becomes current. Earlier releases remain available through their exact links until individually withdrawn. |
+| Withdraw a release | As publisher, choose **Withdraw** beside the release in collection history. | Its exact browser page, Markdown download, API response, and MCP resource stop serving it. If the withdrawn release is the most recent one, the collection leaves the library and its current URL stops working. Older exact releases remain available if unwithdrawn, and a new release restores the current route. |
+
+[Collection lifecycle and selection rules](../packages/publication/src/collections.ts) · [Release expiry and lookup](../packages/publication/src/releases.ts)
+
+## Public discovery, reading, citation, and export
+
+| Workflow | Entry and steps | Outcome and states |
+| --- | --- | --- |
+| Browse the public library | Open `/` and choose a collection card. | The library lists collections whose most recent release is public. Search filters by collection title and results are paged. An empty library offers an entry to the workspace. |
+| Read the current release | Open a collection card or visit `/read/{slug}`. | See the most recent public release under that slug. If the latest release was withdrawn, this URL is unavailable until a new release is published. |
+| Read an exact release | Open `/read/{slug}/{release}` from a citation, the current reader, or collection history. | The reader loads the saved title, edition text, and order for that release. A withdrawn or unknown release is unavailable. |
+| Navigate inside a release | Select a book in **Contents** or follow a **Related book** link. | The browser jumps to the selected book in that release. Related links can only resolve to included exact editions. |
+| Cite a release or book within it | Use the **Exact release** link in the citation panel. The contents links expose an anchor for each included book. | The exact URL, optionally with a book anchor, continues to identify those editions after a newer release goes live. |
+| Download the published text | Choose **Download Markdown** in the reader. | The browser downloads a `.md` snapshot of the collection and its chosen edition text in release order. A withdrawn release blocks new downloads. |
+
+[Reader and citation controls](../packages/ui/src/pages.ts) · [Public reader and download routes](../apps/web/src/publishing/product.ts)
+
+## Import, XML export, backup, and restore
+
+| Workflow | Entry and outcome |
+| --- | --- |
+| Import a Markdown file | Open a working group, select **Import and export**, and choose a Markdown file and title. Review the checksum and book before confirming. TreeSeed creates a private edition with a new ID. |
+| Import a published collection or current editions | Upload a TreeSeed XML file in the destination working group. Review the editions and any collections, then confirm. TreeSeed copies the editions and included links, and uses the exported collection order in the new private collection's release form. |
+| Export selected private editions as XML | From a working group, select exact editions and choose **Download XML**. The exported file is retained in **XML export history** and can be downloaded again by authorized group members. |
+| Export an exact public release as XML | Choose **Download XML** beside the exact citation and Markdown download. The XML includes the pinned edition order and included relationships. Withdrawal removes access to this XML through the public release URL. |
+| Create and download a Historical knowledge backup | As installation administrator, open the workspace's **Import and export**, choose **Create backup**, check the queued or completed state, then download from **Backup history**. The latest-completed link follows the last successful backup. Each exact backup has a cutoff and SHA-256. A failed attempt leaves earlier completed backups available. |
+| Restore a Historical knowledge backup | In an empty TreeSeed installation, sign in as its administrator, choose **Restore backup**, upload the file, and review the source, cutoff, counts, and checksum. Confirm **Recovery** or **Test copy**. The receipt records the mode. Incomplete uploads, failed checks, expired reviews, and nonempty destinations leave existing records intact. |
+
+The backup preserves publishing IDs, saved edition bytes, group roles, collection order, release and withdrawal history, and retained group XML files. Destination Keycloak accounts and deployment configuration are managed separately. A verified account on the destination reclaims its restored group access by email. Earlier full backup XMLs are independent files and can be retained outside the destination.
+
+[Transfer service and authorizations](../packages/publication/src/publishing-transfers.ts) · [Backup record inventory](../packages/publication/src/publishing-archive.ts)
+
+## API and MCP consumer workflows
+
+| Workflow | Entry and steps | Outcome |
+| --- | --- | --- |
+| Discover public collections over HTTP | `GET /api/v1/collections` with no login. | JSON list of collection slugs and titles from the same public library. |
+| Fetch an exact release over HTTP | `GET /api/v1/collections/{slug}/releases/{release}`. | JSON with the release ID, title, ordered edition manifest, and Markdown. Unknown or withdrawn releases return 404. |
+| Read an exact release from an MCP client | Connect at `/mcp`, then read `treeseed://collections/{slug}/releases/{release}`. | The same public release payload as HTTP. The profile publishes one resource template and zero MCP tools. |
+
+Workspace changes use signed-in browser forms. The standalone JSON API and MCP surfaces expose public reads. [OpenAPI catalog](openapi.yaml) · [MCP catalog](mcp.yaml)
+
+## Installation and extension workflows
+
+These are operator and developer journeys through the CLI and Compose stack.
+
+| Workflow | Entry and result |
+| --- | --- |
+| Run or stop a local installation | Start the Compose stack. The app applies migrations at startup and opens the web, API, and MCP listener after readiness. PostgreSQL stores the application and identity databases, Keycloak supplies the realm, and Mailpit catches local email. Stopping the services preserves the named volumes. |
+| Host or upgrade a standalone installation | Supply the reviewed application image, Compose and configuration mappings, an isolated database, and an OIDC realm. On restart, `trsd serve` validates the selected build, applies pending migrations, then serves `/readyz` and the application. An operator can also run `trsd migrate` independently. |
+| Create and select a profile | Install the TreeSeed package. Run `trsd init` to create the publication-based profile, list profiles with `trsd profile list`, and select a profile with `--profile` or `TREESEED_PROFILE` when needed. |
+| Inspect or change the selected plugins | Use `trsd plugin list`, `inspect`, or `check` to examine metadata and validate the lock. Use `add`, `update`, or `remove` to change YAML configuration and npm to manage package versions. |
+| Build and run a derivative | Register the derivative's Cordis components in its profile. Run `trsd plugin build` to resolve the lock, `trsd build` to build the web output, and `trsd serve` to launch it. A selected plugin can add CLI commands directly under `trsd`, plus catalog-bound pages and operations. |
+
+[Local startup](../README.md#run-the-publishing-application) · [Hosting guide](platfolio.md) · [SDK and CLI guide](../packages/sdk/README.md) · [CLI catalog](../apps/cli/src/catalog.ts)
+
+## Follow-up for design review
+
+- The browser and catalog inventory has no self-registration, invitation workflow, group rename or deletion, book deletion, collection rename or deletion, or a public collection history page.
+- The editing and publishing model is save an edition, review the selected release yourself, then publish. There is no separate collaborative editor, approval queue, or scheduling workflow in the standalone profile.
+- TeamSeed's cooperative XML namespace, governance record projections, founding templates and administrator binding stay in its profile. Both products use the TreeSeed XML parser, shared snapshot and artifact services, and transaction review primitives.
+- The disposable audit exercised sign-in, bad credentials, password reset by email, group access and denied actions, linked editions, comparison, review, publication, exact public reads, Markdown, HTTP and MCP, and withdrawal. The in-app account and branding workflows use the dedicated browser audit against a disposable realm.
+
+[Browser audit and assertions](../tests/publishing/standalone.test.mts) · [Responsive references](mockups/README.md)

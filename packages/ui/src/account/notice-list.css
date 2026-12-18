@@ -1,0 +1,29 @@
+.account-notices-page .notices-heading, .account-notices-page .notice-actions, .account-notices-page .notice-views { display: flex; align-items: center; flex-wrap: wrap; }
+.account-notices-page .notices-heading { justify-content: space-between; gap: 13px 20px; margin-bottom: 17px; }
+.account-notices-page .notices-heading h1 { margin: 0; }
+.account-notices-page .notice-panel { padding: 20px 22px; background: var(--surface); border: 1px solid var(--divider); border-radius: 9px; }
+.account-notices-page .notice-views { gap: 19px; border-bottom: 1px solid var(--divider); }
+.account-notices-page .notice-views a { min-height: 46px; display: inline-flex; align-items: center; padding-inline: 3px; text-decoration: none; color: var(--secondary); font-size: 14px; font-weight: 620; }
+.account-notices-page .notice-views a[aria-current] { box-shadow: inset 0 -3px var(--primary); color: var(--link); }
+.account-notices-page ul { margin: 0; padding: 0; list-style: none; }
+.account-notices-page li { display: flex; justify-content: space-between; align-items: center; gap: 10px 20px; padding: 12px 8px; min-height: 77px; border-top: 1px solid var(--divider); }
+.account-notices-page li:first-child { border-top: 0; }
+.account-notices-page li.unread { background: #f0f6ef; border-inline-start: 2px solid var(--primary); padding-inline-start: 11px; }
+.account-notices-page .notice-copy { min-width: 0; }
+.account-notices-page li p { margin: 3px 0 0; color: var(--secondary); font-size: 14px; }
+.account-notices-page .notice-title { display: inline-flex; align-items: center; min-height: 44px; margin-top: 3px; font-size: 17px; font-weight: 650; overflow-wrap: anywhere; text-underline-offset: 4px; }
+.account-notices-page .notice-actions { justify-content: end; gap: 5px 12px; }
+.account-notices-page .notice-actions span { display: inline-flex; align-items: center; min-height: 26px; color: var(--primary); border-radius: 4px; padding: 3px 8px; background: var(--positive-tint); font-size: 13px; font-weight: 660; }
+.account-notices-page .notice-actions .record-command button { border: 0; background: transparent; color: var(--link); padding: 8px 4px; min-height: 44px; font: inherit; font-size: 14px; font-weight: 680; line-height: 1.35; text-decoration: underline; text-underline-offset: 4px; }
+.account-notices-page .notice-actions .record-command .command-actions { margin: 0; }
+.account-notices-page .notice-empty { padding-block: 23px 10px; }
+.account-notices-page .notice-empty h2 { margin: 0; font-size: clamp(23px, 2.15vw, 31px); font-weight: 650; letter-spacing: -.038em; }
+.account-notices-page .notice-empty p { margin: 6px 0 10px; color: var(--secondary); }
+.account-notices-page .notice-empty a { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 650; text-underline-offset: 4px; }
+@media (max-width: 760px) {
+  .account-notices-page .notices-heading { margin-bottom: 13px; }
+  .account-notices-page .notice-panel { padding: 16px 15px; }
+  .account-notices-page li { align-items: start; flex-direction: column; gap: 5px; }
+  .account-notices-page .notice-title { font-size: 16px; }
+  .account-notices-page .notice-actions { justify-content: start; }
+}

@@ -1,8 +1,10 @@
 {
   "realm": "treeseed",
+  "loginTheme": "treeseed",
   "displayName": "TreeSeed",
   "enabled": true,
   "registrationAllowed": false,
+  "editUsernameAllowed": true,
   "resetPasswordAllowed": true,
   "verifyEmail": true,
   "clients": [

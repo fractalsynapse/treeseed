@@ -1,30 +1,36 @@
 import type { BrowserSessionStorage } from './browser-sessions.ts';
 import type { Pool } from 'pg';
-import { createBrowserIdentity, type BrowserIdentityProof } from './identity.ts';
+import { createBrowserIdentity } from './identity.ts';
 import { digestBrowserToken as digest, issueBrowserToken as token } from './session-tokens.ts';
 import { inTransaction } from '../../runtime/src/postgres.ts';
+import { authenticatedAt } from './sign-in-changes.ts';
+import type { OidcHandoffs } from './oidc-handoffs.ts';
 import { PublishingError } from '../../runtime/src/record-input.ts';
 
 export type Actor = { id: string; email: string; administrator: boolean };
 
-export async function publishingIdentity(pool: Pool, sessions: BrowserSessionStorage, origin: URL, issuer: URL, identityOrigin: URL, administratorEmail: string) {
+export async function publishingIdentity(pool: Pool, sessions: BrowserSessionStorage, handoffs: OidcHandoffs, origin: URL, issuer: URL, identityOrigin: URL, administratorEmail: string) {
   const callback = new URL('/auth/callback', origin);
   const browser = await createBrowserIdentity({ issuer, backchannel: identityOrigin, clientId: 'treeseed-web', callback });
 
-  async function begin() {
-    const key = token();
+  const continuations = handoffs<{ account?: { subject: string; session: string; editor: 'email' | 'password' } }>('publication');
+
+  async function begin(account?: { session: string; editor: 'email' | 'password' }) {
+    const existing = account && await sessions.read(pool, digest(account.session));
+    if (account && !existing) throw new PublishingError(403, 'Sign in before verifying your account.');
     const proof = browser.proof();
-    await pool.query('DELETE FROM tree_signins WHERE expires_at <= now()');
-    await pool.query("INSERT INTO tree_signins VALUES ($1, $2, $3, $4, now() + interval '10 minutes')", [digest(key), proof.state, proof.verifier, proof.nonce]);
-    const url = await browser.authorize(proof, { scope: 'openid email' });
+    const key = await continuations.issue(proof, account && existing
+      ? { account: { subject: existing.principalId, session: digest(account.session), editor: account.editor } } : {});
+    const url = await browser.authorize(proof, { scope: 'openid email', max_age: account ? '0' : '28800', ...(account ? { prompt: 'login' } : {}) });
     return { key, url };
   }
 
-  async function complete(url: string, key: string | undefined) {
-    const { rows: [proof] } = await pool.query<BrowserIdentityProof>(
-      'DELETE FROM tree_signins WHERE token = $1 AND expires_at > now() RETURNING state, verifier, nonce', [digest(key ?? '')]);
+  async function complete(url: string, key: string | undefined, existingSession?: string) {
+    const state = new URL(url).searchParams.get('state');
+    const proof = key && state ? await continuations.consume(state, key) : undefined;
     if (!proof) throw new PublishingError(400, 'Sign-in expired. Start again.');
-    const response = await browser.complete(url, proof)
+    const { account } = proof.payload;
+    const response = await browser.complete(url, proof, account ? 0 : 28800)
       .catch(() => { throw new PublishingError(400, 'Sign-in could not be verified. Start again.'); });
     const claims = response.claims();
     if (!claims || typeof claims.email !== 'string' || claims.email_verified !== true || typeof claims.sub !== 'string') {
@@ -33,6 +39,15 @@ export async function publishingIdentity(pool: Pool, sessions: BrowserSessionSto
     const email = claims.email;
     const subject = claims.sub;
     const session = token();
+    const loginTime = authenticatedAt(claims.auth_time, new Date());
+    if (account) {
+      const destination = '/work/account?edit=' + account.editor;
+      if (!existingSession || account.session !== digest(existingSession) || account.subject !== subject || !loginTime) {
+        return { session: existingSession, destination: destination + '&verification=failed' };
+      }
+      const rotated = await sessions.rotate(pool, account.session, subject, digest(session), loginTime, response.id_token!, new Date());
+      return rotated ? { session, destination } : { session: undefined, destination: '/auth/sign-in' };
+    }
     await inTransaction(pool, async db => {
       await db.query('SELECT pg_advisory_xact_lock(759031060)');
       await db.query(`INSERT INTO tree_users (id, email, administrator)
@@ -40,9 +55,9 @@ export async function publishingIdentity(pool: Pool, sessions: BrowserSessionSto
         ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email`, [subject, email, email.toLowerCase() === administratorEmail]);
       const now = new Date();
       await sessions.expire(db, now);
-      await sessions.insert(db, digest(session), { principalId: subject, expiresAt: new Date(now.getTime() + 8 * 60 * 60 * 1000) });
+      await sessions.insert(db, digest(session), { principalId: subject, identityId: subject, authenticatedAt: loginTime, expiresAt: new Date(now.getTime() + 8 * 60 * 60 * 1000) });
     });
-    return session;
+    return { session, destination: '/work' };
   }
 
   async function actor(session: string | undefined) {

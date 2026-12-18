@@ -9,7 +9,7 @@ export const sdkVersion = 3;
 
 export type RouteContribution = { id: string; pattern: string; entrypoint: string };
 export type ProductCatalogs = { sitemap: string; openapi: string; mcp: string };
-export type NativeRoute = { id: string; method: 'GET' | 'POST'; path: string; fallthrough?: boolean };
+export type NativeRoute = { id: string; method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'; path: string; fallthrough?: boolean };
 export type TransportPolicy<Actor> = {
   origin: URL;
   host: string;

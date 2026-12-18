@@ -2,8 +2,13 @@
 
 ## [Unreleased]
 
-- Make the standalone publishing application and npm SDK the active TreeSeed project. The split baseline and inherited TeamSeed application remain in Git history.
-- Prepare an HTTPS hosting profile and a digest-pinned release handoff for Platfolio.
+## [0.1.0-beta.19]
+
+- Add standalone XML import, export, backup, recovery, and test-copy workflows.
+- Add account management, scoped search, notices, workspace branding, and a matching Keycloak theme to the publishing app.
+- Ship shared workspace and identity migrations, a single-use OIDC handoff store, and reusable invitation and publication preview components.
+- Expose audit projections, signed workspace pagination, and identity restore through the Cordis data service. Keep the publishing and cooperative product catalogs in their owning projects.
+- Update the HTTPS Compose definition and retain the digest-pinned handoff for Platfolio.
 
 ## [0.1.0-beta.18]
 

@@ -1,0 +1,88 @@
+---
+interface Props {
+  heading: string;
+  items: { title: string; path: string; actionLabel?: string; caption?: string; detail?: string; supporting?: string[]; status?: { label: string; tone?: 'attention' | 'positive' } }[];
+  empty?: string;
+  action?: { label: string; href: string; arrow?: boolean; placement?: 'first-row' | 'footer' };
+  stackStatus?: boolean;
+  layout?: 'tasks' | 'teams' | 'documents' | 'search' | 'directory';
+}
+const { heading, items, empty, action, stackStatus, layout } = Astro.props;
+---
+<section class:list={['record-panel', layout]} aria-label={heading}>
+  <header><h2>{heading}</h2>{action && !action.placement && <a href={action.href}>{action.label}{action.arrow && <span aria-hidden="true"> →</span>}</a>}</header>
+  <slot name="filters" />
+  {items.length ? <ul>{items.map(({ title, path, actionLabel, caption, detail, supporting, status }, index) => <li class:list={{ 'with-status': status, 'with-supporting': supporting?.length, 'stack-status': stackStatus, 'with-action': actionLabel || (index === 0 && action?.placement === 'first-row') }}>
+    <div>{layout && layout !== 'directory' ? <h3>{index === 0 && action?.placement === 'first-row' ? title : <a href={path}>{title}{layout === 'teams' && <span aria-hidden="true">→</span>}</a>}</h3>
+      : actionLabel ? <strong>{title}</strong> : <a href={path}>{title}</a>}{caption && <p>{caption}</p>}{detail && <p class="record-detail">{detail}</p>}</div>
+    {supporting?.length ? <div class="record-supporting">{supporting.map((line) => <p>{line}</p>)}</div> : null}
+    {status && <span class:list={['record-status', status.tone]}>{status.label}</span>}
+    {actionLabel && <a class="row-action" href={path}>{actionLabel}<span aria-hidden="true">→</span></a>}
+    {index === 0 && action?.placement === 'first-row' && <a class="row-action" href={action.href}>{action.label}{action.arrow && <span aria-hidden="true"> →</span>}</a>}
+  </li>)}</ul> : <p>{empty}</p>}
+  {action?.placement === 'footer' && <a href={action.href}>{action.label}</a>}
+</section>
+
+<style>
+  .record-panel { background: var(--surface); border: 1px solid var(--divider); border-radius: 10px; padding: clamp(16px, 2.5vw, 24px); }
+  header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 12px; }
+  h2 { margin: 0; }
+  ul { list-style: none; padding: 0; margin: 16px 0 0; }
+  li { border-top: 1px solid var(--divider); padding: 12px 0; }
+  .with-supporting { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 16px; }
+  .record-supporting { max-width: 23ch; text-align: end; font-size: .875rem; }
+  .record-supporting p { margin: 0; }
+  .with-status { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 8px 16px; }
+  .with-action { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+  .row-action { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; }
+  .record-status { background: var(--subtle); color: var(--secondary); border-radius: 4px; padding: 4px 8px; font-size: .8rem; font-weight: 650; }
+  .record-status.attention { background: var(--attention-tint); color: var(--attention-text); }
+  .record-status.positive { background: var(--positive-tint); color: var(--link); }
+  li a, header a { font-weight: 650; }
+  p { color: var(--secondary); margin: 4px 0 0; }
+  .record-detail { color: var(--text); }
+  header + p { margin-top: 12px; }
+  .record-panel:is(.tasks, .teams, .documents) { padding: 20px 22px; border-radius: 9px; }
+  .record-panel.directory { padding: 21px 22px; border-radius: 9px; }
+  .directory h2 { font-size: clamp(23px, 2.2vw, 31px); font-weight: 700; letter-spacing: -.038em; line-height: 1.12; }
+  .directory ul { margin-top: 14px; border-top: 1px solid var(--divider); }
+  .directory li { padding: 11px 0; border-top: 0; border-bottom: 1px solid var(--divider); }
+  .directory .with-status { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 18px; }
+  .directory li > div { min-width: 0; }
+  .directory li p { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
+  .directory li a { text-underline-offset: 4px; }
+  .directory .record-status { padding: 3px 7px; font-size: 13px; white-space: nowrap; }
+  .directory .record-status.attention { color: var(--text); }
+  :is(.tasks, .teams, .documents) h2 { font-size: clamp(23px, 2.15vw, 31px); }
+  :is(.tasks, .teams, .documents, .search) :is(h2, h3) { font-weight: 650; letter-spacing: -.038em; }
+  :is(.tasks, .teams, .documents, .search) h3 { margin: 0; font-size: 18px; }
+  :is(.tasks, .teams, .documents) ul { margin-top: 13px; }
+  :is(.tasks, .teams, .documents, .search) a { text-underline-offset: 4px; }
+  :is(.tasks, .documents, .search) li p { margin-top: 3px; font-size: 14px; }
+  .tasks .with-action { gap: 5px 18px; }
+  .tasks .row-action { font-size: 14px; }
+  .teams li:first-child { padding-top: 0; border-top: 0; }
+  .teams li:last-child { padding-bottom: 0; }
+  .teams h3 a { display: inline-flex; align-items: center; gap: 6px; }
+  .teams li p { margin-top: 6px; }
+  .documents header { align-items: start; gap: 4px 12px; }
+  .documents header a { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; min-height: 44px; white-space: nowrap; }
+  .search { padding: 16px 20px; border-radius: 9px; }
+  .search h2 { font-size: 24px; }
+  .search ul { margin: 8px 0 0; }
+  .search li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 5px 18px; }
+  .search li:last-child { padding-bottom: 2px; }
+  .search .record-supporting { max-width: none; text-align: start; }
+  @media (max-width: 760px) {
+    .with-action { flex-direction: column; align-items: flex-start; gap: 4px; }
+    .with-status.stack-status { grid-template-columns: minmax(0, 1fr); }
+    .with-supporting { grid-template-columns: minmax(0, 1fr) minmax(0, max-content); }
+    .record-supporting { max-width: 17ch; }
+    .stack-status .record-status { justify-self: start; }
+    .record-panel:is(.tasks, .teams, .documents, .directory) { padding: 16px 15px; }
+    .tasks .with-action { flex-direction: row; align-items: center; }
+  }
+  @media (max-width: 620px) {
+    .search { padding: 13px 14px; }
+  }
+</style>

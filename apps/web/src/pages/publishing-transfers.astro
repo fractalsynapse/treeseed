@@ -1,0 +1,8 @@
+---
+import PublishingView from "./PublishingView.astro";
+import { loadPublishingView } from "./publishing-view.ts";
+const view = await loadPublishingView(Astro.locals, Astro.request.method === 'POST' ? 'submitPublishingTransfer' : 'publishingTransfers', Astro.request, Astro.params, Astro.response);
+if (view instanceof Response) return view;
+Astro.response.status = view.status;
+---
+<PublishingView title={view.title} body={view.body} signedIn={view.signedIn} />

@@ -8,6 +8,10 @@ const sharedProjections = {
   effectiveEdition: '(SELECT document_id, version_id, effective_at FROM effective_editions)',
   release: '(SELECT id, workspace_id, slug, version_id, publication_sequence, preview_id, payload, created_at, withdrawn_at FROM publications)',
   releaseAudit: '(SELECT id, publication_id, operation, actor_id, reason, recorded_at FROM publication_audit)',
+  participantDirectory: '(SELECT id, workspace_id, display_name FROM workspace_participants)',
+  authorityGrantDirectory: '(SELECT id, workspace_id, participant_id, team_id FROM authority_grants)',
+  agentGrantDirectory: '(SELECT id, workspace_id, agent_id, sponsor_id FROM agent_grants)',
+  identityConnectionDirectory: '(SELECT id, workspace_id, provider FROM identity_connections)',
   xmlSeries: '(SELECT id, workspace_id, profile, audience, scope, owner_id, owner_kind, head_id FROM knowledge_xml_series)',
   xmlSnapshot: '(SELECT id, workspace_id, series_id, snapshot_at, content_digest, sha256, bytes, counts, pins FROM knowledge_xml_snapshots)',
 } as const;

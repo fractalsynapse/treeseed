@@ -1,5 +1,5 @@
 version: 1
-digest: 2a9739a929dbbcaf7ec524d7328aeace34f7dbcdd981a4f95e41f8326c6b05a6
+digest: bf89c390db2e3563aeb97161db4c2f4c0fc741b08eb6f0dca9854c79625d6336
 name: publication
 plugins:
   - publishing-database
@@ -13,12 +13,20 @@ plugins:
   - api-gateway
   - mcp-gateway
   - identity-accounts
+  - workspace-schema
+  - identity-schema
   - publishing-data-access
   - working-groups
-  - publishing-identity
   - application-runtime
+  - publishing-accounts
+  - publishing-branding
+  - publishing-notices
+  - oidc-handoffs
   - publishing-books
+  - publishing-identity
   - publishing-collections
+  - publishing-transfers
+  - publishing-search
   - publication-site
 routes:
   - id: library
@@ -27,6 +35,18 @@ routes:
     pattern: /read/[slug]/[release]
   - id: current-release
     pattern: /read/[slug]
+  - id: transfer-preview
+    pattern: /work/transfers/[exportId]/preview
+  - id: publishing-transfers
+    pattern: /work/transfers
+  - id: notices
+    pattern: /work/account/notices
+  - id: account
+    pattern: /work/account
+  - id: branding
+    pattern: /work/branding
+  - id: search
+    pattern: /work/search
   - id: workspace
     pattern: /work
   - id: publishing-group
@@ -59,7 +79,25 @@ operations:
   - id: library
     owner: publication-site
     replace: false
+  - id: publishingSearch
+    owner: publication-site
+    replace: false
+  - id: publishingNotices
+    owner: publication-site
+    replace: false
+  - id: markPublishingNoticeRead
+    owner: publication-site
+    replace: false
   - id: downloadRelease
+    owner: publication-site
+    replace: false
+  - id: downloadReleaseXml
+    owner: publication-site
+    replace: false
+  - id: publishingTransfers
+    owner: publication-site
+    replace: false
+  - id: submitPublishingTransfer
     owner: publication-site
     replace: false
   - id: exactRelease
@@ -104,3 +142,19 @@ operations:
 migrations:
   - id: publishing-database/001_publishing_core.sql
     checksum: bfcca392537d1b5c209dc23806ef0234db4739f4a97089c871304b2cdaa4a43b
+  - id: publishing-transfers/002_publishing_transfers.sql
+    checksum: 508d75398d3bb3004b469c14a2fea5db349a84d95c00817643b9f194de266206
+  - id: publishing-accounts/003_publishing_accounts.sql
+    checksum: 95d617ac7596a2dd3e3f3a4983954eb7e78685ed7258418bdbad21f0dd7fdfdd
+  - id: publishing-branding/004_publishing_branding.sql
+    checksum: b4ed297e6edb16332178f43334a8cd8f7ad00aa4697a1453c2874c8fad77379c
+  - id: publishing-search/005_publishing_search.sql
+    checksum: 69374f2bed151afd58c032bb165527df364a93ac53232ff807b1bb1f2ca383d1
+  - id: publishing-notices/006_publishing_notices.sql
+    checksum: 005af86b4083f857ca267dfb716ab575a4a362d64f4ff0619c9698fe95ce207b
+  - id: workspace-schema/007_shared_workspace.sql
+    checksum: 3902f51a1fb2d807cb0ae9b22536e43e56816b0bfb8de66917d41c8c8efd8ae3
+  - id: identity-schema/008_shared_identity.sql
+    checksum: 28164c326ef37d553d5ef08f40f0306d980650244ab3c15087aa431085ab55f3
+  - id: oidc-handoffs/009_oidc_handoffs.sql
+    checksum: 2aa07b01b39923b7b7e4fdef34dc1718b4e34f66d54f582e47f00042f5566189

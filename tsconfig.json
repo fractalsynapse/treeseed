@@ -10,14 +10,19 @@
     "erasableSyntaxOnly": true,
     "types": [
       "node"
-    ]
+    ],
+    "jsx": "react-jsx"
   },
   "include": [
     "apps/*/src/**/*.ts",
     "packages/*/src/**/*.ts",
     "packages/*/tests/**/*.ts",
     "scripts/**/*.ts",
-    "tests/**/*.mts"
+    "tests/**/*.mts",
+    "packages/*/src/**/*.tsx"
   ],
-  "exclude": ["packages/sdk/dist", "node_modules"]
+  "exclude": [
+    "packages/sdk/dist",
+    "node_modules"
+  ]
 }

@@ -1,0 +1,46 @@
+---
+import '../workspace/record-facts.css';
+import BookReader from '../public/BookReader.astro';
+import EditionHeading from '../public/EditionHeading.astro';
+import VisitorPreview from './VisitorPreview.astro';
+
+type Fact = { label: string; value: string; href?: string; datetime?: string };
+type Link = { title: string; path: string };
+interface Props {
+  facts: Fact[]; address: string; addressLabel: string; published: boolean; intro?: string; compactReader?: boolean;
+  body: { markdown: string; title: string; summary: string; typeLabel: string; successCriterion?: string };
+  edition?: string | null; status?: { text: string; earlier: boolean }; publicationDate?: { label: string; value: string; datetime?: string };
+  relatedLabel: string; related: { title: string; links: Link[]; compactSpacing?: boolean }[];
+}
+const { facts, address, addressLabel, published, intro, compactReader, body, edition, status, publicationDate, related, relatedLabel } = Astro.props;
+---
+<dl class="record-facts preview-meta" aria-label="Publication details">
+  {facts.map(({ label, value, href, datetime }) => <div><dt>{label}</dt><dd>
+    {href ? <a {href}>{value}</a> : datetime ? <time {datetime}>{value}</time> : value}
+  </dd></div>)}
+  <div class="exact-preview-address"><dt>{addressLabel}</dt><dd>{published ? <a href={address}>{address}</a> : <span>{address}</span>}</dd></div>
+</dl>
+<VisitorPreview {intro} {compactReader}>
+  <BookReader markdown={body.markdown} successCriterion={body.successCriterion} {compactReader} preview reader {related} {relatedLabel}>
+    <EditionHeading slot="header" title={body.title} summary={body.summary} typeLabel={body.typeLabel} preview {compactReader}>
+      <div class:list={['preview-address', { 'profile-preview-address': compactReader }]}>
+        {status && <span class:list={['edition-state', { earlier: status.earlier }]}>{status.text}{compactReader && edition && ` · ${edition}`}</span>}
+        {edition && !compactReader && <span>{edition}</span>}
+        {publicationDate && <span>{publicationDate.label}{publicationDate.datetime && <> <time datetime={publicationDate.datetime}>{publicationDate.value}</time></>}</span>}
+      </div>
+    </EditionHeading>
+  </BookReader>
+</VisitorPreview>
+
+<style>
+  .preview-meta { margin: 0; }
+  .preview-meta a { display: inline-flex; align-items: center; font-size: 14px; font-weight: 650; text-underline-offset: 4px; }
+  .exact-preview-address { grid-column: 1 / -1; }
+  .exact-preview-address dd { overflow-wrap: anywhere; }
+  .exact-preview-address span { font-size: 14px; }
+  .preview-address { display: flex; flex-wrap: wrap; gap: 7px 18px; align-items: center; margin-top: 22px; color: var(--secondary); font-size: 14px; }
+  .edition-state { padding: 4px 8px; border: 1px solid #a6c7af; border-radius: 4px; font-weight: 650; color: var(--primary); background: var(--surface); }
+  .edition-state.earlier { border-color: #d4ba91; background: var(--attention-tint); color: var(--attention-text); }
+  .profile-preview-address { display: grid; gap: 2px; margin-top: 16px; font-size: 15px; }
+  .profile-preview-address .edition-state { padding: 0; background: none; border: 0; color: var(--text); font-size: 14px; }
+</style>
