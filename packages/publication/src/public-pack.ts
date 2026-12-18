@@ -1,0 +1,60 @@
+type PublicShelf = { id: string; title: string; types: readonly string[] };
+type EditionSummary = {
+  kind: string; documentType: string | null; versionId: string | null;
+  slug: string; publicPath: string; editionPath: string;
+  bodyMarkdown?: string; successCriterion?: string | null;
+};
+type Entry = { edition: EditionSummary; publishedAt: string };
+type ShelfEntries<T extends Entry> = { shelf: PublicShelf; books: T[] };
+type Reference = { path: string; title: string };
+
+export function selectPublicPack<T extends Entry>(entries: T[], shelves: readonly PublicShelf[], selected?: readonly string[]) {
+  const byType = new Map<string, T[]>();
+  for (const entry of entries) {
+    const { kind, documentType, versionId } = entry.edition;
+    if (kind !== 'document' || !documentType || !versionId) continue;
+    const books = byType.get(documentType) ?? [];
+    books.push(entry);
+    byType.set(documentType, books);
+  }
+  return shelves.filter(({ id }) => !selected || selected.includes(id))
+    .map(shelf => ({ shelf, books: shelf.types.flatMap(type => byType.get(type) ?? [])
+      .sort((left, right) => left.edition.slug.localeCompare(right.edition.slug, 'en')) }));
+}
+
+export function publicPackManifest<Summary extends EditionSummary, T extends Entry & { edition: Summary }>(asOf: string, groups: ShelfEntries<T>[]) {
+  const editions = groups.flatMap(({ books }) => books.map(({ edition, publishedAt }) => {
+    const { bodyMarkdown: _text, successCriterion: _criterion, ...summary } = edition as Summary;
+    return { ...summary, publishedAt };
+  }));
+  return { asOf, shelves: groups.map(({ shelf }) => shelf.id), documentCount: editions.length, editions };
+}
+
+const oneLine = (title: string) => title.replace(/[\r\n]+/g, ' ');
+
+export async function* publicPackMarkdown<T extends Entry>({ name, origin, asOf, entries, groups, project, read }: {
+  name: string; origin: string; asOf: string; entries: T[]; groups: ShelfEntries<T>[];
+  project(entry: T): { title: string; versionId: string | null; editionPath: string; successCriterion?: string | null; references: Reference[]; bodyMarkdown?: string };
+  read(entry: T): Promise<string>;
+}) {
+  const exactPaths = new Map(entries.map(({ edition }) => [edition.publicPath, edition.editionPath]));
+  yield `# ${oneLine(name)} public knowledge pack\n\nCurrent public editions as of ${asOf}.\n\n`;
+  for (const { shelf, books } of groups) {
+    if (!books.length) continue;
+    yield `## ${shelf.title}\n\n`;
+    for (const entry of books) {
+      const book = project(entry);
+      const related = new Map(book.references.map(({ path, title }) => [exactPaths.get(path) ?? path, title]));
+      yield `### ${oneLine(book.title)}\n\nEdition ${book.versionId} · Published ${entry.publishedAt}\n\nCitation: <${new URL(book.editionPath, origin).href}>\n\n`;
+      if (book.successCriterion) yield `**Success criterion**\n\n${book.successCriterion}\n\n`;
+      if (related.size) {
+        yield '**Related public records**\n\n';
+        for (const [path, title] of related) yield `- ${oneLine(title)} · <${new URL(path, origin).href}>\n`;
+        yield '\n';
+      }
+      yield book.bodyMarkdown ?? await read(entry);
+      yield '\n\n---\n\n';
+    }
+  }
+  if (groups.every(({ books }) => books.length === 0)) yield 'No public books in the selected shelves at this cutoff.\n';
+}

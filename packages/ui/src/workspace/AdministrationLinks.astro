@@ -1,0 +1,14 @@
+---
+interface Props {
+  label: string;
+  entries: { title: string; href: string; caption: string; action?: { href: string; label: string } }[];
+}
+const { label, entries } = Astro.props;
+---
+  <nav aria-label={label}>
+    <ul>{entries.map(({ title, href, caption, action }) => <li>
+      <h2><a href={href} aria-label={title}>{title + ' →'}</a></h2>
+      <p>{caption}</p>
+      {action && <a class="publication-management" href={action.href}>{action.label}</a>}
+    </li>)}</ul>
+  </nav>

@@ -1,0 +1,25 @@
+---
+import PublishingView from './PublishingView.astro';
+import SnapshotPreview from '../../../../packages/ui/src/exports/SnapshotPreview.astro';
+import { PublishingError } from '../../../../packages/runtime/src/record-input.js';
+import type { publishingBrowser } from '../publishing/browser.ts';
+
+const { publishingTransferPreview } = Astro.locals as { publishingTransferPreview: ReturnType<typeof publishingBrowser>['transferPreview'] };
+let exportPreview;
+try { exportPreview = await publishingTransferPreview(Astro.request, Astro.params.exportId ?? ''); }
+catch (error) {
+  if (error instanceof PublishingError) return new Response(error.message, { status: error.status });
+  throw error;
+}
+if (!exportPreview) return Astro.redirect('/auth/sign-in', 303);
+const { entry, counts } = exportPreview;
+const current = entry.profile === 'current_edition';
+const scope = current ? 'Working group editions' : 'Historical knowledge backup';
+const snapshot = { snapshotId: entry.id, asOf: entry.created_at.toISOString(), sha256: entry.sha256,
+  exactXmlUrl: new URL('/work/transfers?download=' + entry.id, Astro.url.origin).href, counts };
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+---
+<PublishingView title="Export snapshot" body="" signedIn>
+  <SnapshotPreview {snapshot} {scope} access={current ? 'Working group access required.' : 'Installation administrator access required.'}
+    historyPath={entry.group_id ? '/work/transfers?group=' + entry.group_id : '/work/transfers'} />
+</PublishingView>

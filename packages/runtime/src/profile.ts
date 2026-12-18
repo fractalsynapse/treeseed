@@ -8,7 +8,7 @@ import { parse } from 'yaml';
 import { loadContracts, type ContractFile } from '../../sdk/src/contracts.ts';
 import { isBuiltInCommand } from '../../../apps/cli/src/catalog.ts';
 import AjvDefault, { type Ajv as AjvInstance } from 'ajv';
-import { composeProfile, inside, pluginFile, profileRoot, readProfile, readYaml, type Profile } from './profile-source.ts';
+import { composeProfile, inside, installed, pluginFile, profileRoot, readProfile, readYaml, type Profile } from './profile-source.ts';
 import { sdkVersion, type Plugin, type PluginManifest, type ProductCatalogs, type RouteContribution } from '../../sdk/src/sdk.ts';
 
 export { profileFile, profileNames, readProfile } from './profile-source.ts';
@@ -185,18 +185,25 @@ export async function resolveProfile(filename: string, profile = readProfile(fil
     return { id, owner: manifest.id, requires };
   }));
   if (new Set(commands.map(command => command.id)).size !== commands.length) throw new Error('Duplicate plugin command.');
-  const migrations = ordered.flatMap(({ manifest, boundary, location }) => (manifest.migrations ?? []).map(path => {
+  // Schema history follows profile declaration order. Runtime service dependencies may reorder activation.
+  const migrations = plugins.flatMap(({ manifest, boundary, location }) => (manifest.migrations ?? []).map(path => {
     const name = path.split('/').at(-1)!;
     if (!/^\d{3}_[a-z_]+\.sql$/.test(name)) throw new Error(`Invalid migration name: ${name}.`);
     const filename = inside(boundary, location, path);
     return { id: `${manifest.id}/${name}`, filename, checksum: fileHash(filename) };
   }));
   if (new Set(migrations.map(item => item.id)).size !== migrations.length) throw new Error('Duplicate migration ID.');
-  const catalogSelections = ordered.flatMap(({ manifest, boundary, location }) => manifest.catalogs ? [{
-    sitemap: inside(boundary, location, manifest.catalogs.sitemap),
-    openapi: inside(boundary, location, manifest.catalogs.openapi),
-    mcp: inside(boundary, location, manifest.catalogs.mcp),
-  }] : []);
+  const catalogSelections = ordered.flatMap(({ manifest, boundary, location }) => {
+    if (!manifest.catalogs) return [];
+    const catalogFile = (specifier: string) => specifier.startsWith('.')
+      ? inside(boundary, location, specifier)
+      : installed(root, specifier).file;
+    return [{
+      sitemap: catalogFile(manifest.catalogs.sitemap),
+      openapi: catalogFile(manifest.catalogs.openapi),
+      mcp: catalogFile(manifest.catalogs.mcp),
+    }];
+  });
   if (catalogSelections.length > 1) throw new Error('Select one product catalog.');
   const catalogs = catalogSelections[0];
   const transportCount = ordered.filter(({ manifest }) => manifest.transport).length;

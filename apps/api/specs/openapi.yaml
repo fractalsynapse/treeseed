@@ -53,6 +53,17 @@ paths:
       responses:
         '200':
           description: Browser response
+  /read/{slug}/{release}/download.xml:
+    get:
+      operationId: downloadReleaseXml
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: read}
+      parameters:
+        - {name: slug, in: path, required: true, schema: {type: string}}
+        - {name: release, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Browser response
   /read/{slug}/{release}/download:
     get:
       operationId: downloadRelease
@@ -85,6 +96,46 @@ paths:
       responses:
         '200':
           description: Browser response
+  /work/account/notices:
+    get:
+      operationId: publishingNotices
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: read}
+      responses:
+        '200':
+          description: Browser notice feed
+    post:
+      operationId: markPublishingNoticeRead
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: write}
+      responses:
+        '200':
+          description: Browser response
+  /work/search:
+    get:
+      operationId: publishingSearch
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: read}
+      responses:
+        '200':
+          description: Browser search results
+  /work/transfers:
+    get:
+      operationId: publishingTransfers
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: read}
+      responses:
+        '200':
+          description: Transfer history, review, or download
+    post:
+      operationId: submitPublishingTransfer
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: write}
+      responses:
+        '200':
+          description: Browser response
+        '303':
+          description: Redirect to transfer review, receipt, or download
   /work:
     get:
       operationId: workspace

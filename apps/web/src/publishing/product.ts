@@ -8,6 +8,18 @@ type Browser = ReturnType<typeof publishingBrowser>;
 const browsers = new WeakMap<object, Promise<Browser>>();
 
 const nativeRoutes: NativeRoute[] = [
+    {id: 'publishing-notice-preferences', method: 'PUT', path: '/work/account/notice-preferences'},
+    {id: 'publishing-brand-settings', method: 'GET', path: '/work/branding/settings'},
+    {id: 'publishing-brand-save', method: 'PUT', path: '/work/branding/settings/{asset}'},
+    {id: 'publishing-brand-remove', method: 'DELETE', path: '/work/branding/settings/{asset}'},
+    {id: 'publishing-brand-image', method: 'GET', path: '/branding/{asset}/{digest}'},
+    {id: 'publishing-account-read', method: 'GET', path: '/work/account/settings'},
+    {id: 'publishing-account-write', method: 'PATCH', path: '/work/account/settings'},
+    {id: 'publishing-account-reauthenticate', method: 'POST', path: '/work/account/verify'},
+    {id: 'publishing-account-verify-provider', method: 'GET', path: '/work/account/verify'},
+    {id: 'publishing-account-email', method: 'POST', path: '/work/account/email'},
+    {id: 'publishing-account-confirm-email', method: 'POST', path: '/work/account/email/{changeId}'},
+    {id: 'downloadReleaseXml', method: 'GET', path: '/read/{slug}/{release}/download.xml'},
     {id: 'downloadRelease', method: 'GET', path: '/read/{slug}/{release}/download'},
     {id: 'publishing-theme', path: '/theme.css', method: 'GET'},
     {id: 'publishing-font-geist', path: '/fonts/geist.woff2', method: 'GET'},
@@ -23,6 +35,12 @@ export default definePlugin({
     {id: 'library', pattern: '/', entrypoint: './../pages/library.astro'},
     {id: 'exact-release', pattern: '/read/[slug]/[release]', entrypoint: './../pages/exact-release.astro'},
     {id: 'current-release', pattern: '/read/[slug]', entrypoint: './../pages/current-release.astro'},
+    {id: 'transfer-preview', pattern: '/work/transfers/[exportId]/preview', entrypoint: './../pages/publishing-transfer-preview.astro'},
+    {id: 'publishing-transfers', pattern: '/work/transfers', entrypoint: './../pages/publishing-transfers.astro'},
+    {id: 'notices', pattern: '/work/account/notices', entrypoint: './../pages/publishing-notices.astro'},
+    {id: 'account', pattern: '/work/account', entrypoint: './../pages/publishing-account.astro'},
+    {id: 'branding', pattern: '/work/branding', entrypoint: './../pages/publishing-branding.astro'},
+    {id: 'search', pattern: '/work/search', entrypoint: './../pages/publishing-search.astro'},
     {id: 'workspace', pattern: '/work', entrypoint: './../pages/workspace.astro'},
     {id: 'publishing-group', pattern: '/work/groups/[group]', entrypoint: './../pages/publishing-group.astro'},
     {id: 'publishing-book', pattern: '/work/books/[book]', entrypoint: './../pages/publishing-book.astro'},
@@ -36,12 +54,12 @@ export default definePlugin({
     {id: 'withdraw-publishing-collection', pattern: '/work/collections/[id]/withdraw', entrypoint: './../pages/withdraw-publishing-collection.astro'},
   ],
   native: nativeRoutes,
-  inject: ['publishingWorkingGroups','publishingBooks','publishingCollections','publishingIdentity','publishingPresentation'],
+  inject: ['publishingWorkingGroups','publishingBooks','publishingCollections','publishingIdentity','publishingPresentation','publishingTransfers','publishingAccounts','publishingBranding','publishingSearch','publishingNotices'],
   apply(ctx) {
     const origin = publishingOrigin();
     browsers.set(ctx, ctx.publishingIdentity(origin).then(identity =>
       publishingBrowser(origin, identity, {
-        groups: ctx.publishingWorkingGroups, books: ctx.publishingBooks, collections: ctx.publishingCollections,
+        groups: ctx.publishingWorkingGroups, books: ctx.publishingBooks, collections: ctx.publishingCollections, transfers: ctx.publishingTransfers, accounts: ctx.publishingAccounts, branding: ctx.publishingBranding, search: ctx.publishingSearch, notices: ctx.publishingNotices,
       }, ctx.publishingPresentation)));
   },
   transport(): TransportPolicy<never> {
@@ -67,12 +85,16 @@ export default definePlugin({
     return async () => ({
       publishingRequest: invokeMountedBrowserOperation,
       publishingAccountUrl: (await browser).accountUrl,
+      publishingAccountPage: (await browser).accountPage,
+      publishingBrandPage: (await browser).brandPage,
+      publishingBrandProfile: (await browser).brandProfile,
+      publishingTransferPreview: (await browser).transferPreview,
     });
   },
   nativeHandlers(ctx) {
     const browser = browsers.get(ctx)!;
     return Object.fromEntries(nativeRoutes.map(({ id }) => {
-      const handle: NativeHandler = id === 'downloadRelease'
+      const handle: NativeHandler = id === 'downloadRelease' || id === 'downloadReleaseXml'
         ? (request, params) => invokeMountedBrowserOperation(id, request, { ...params })
         : async (request, params) => (await browser).native[id]!(request, params);
       return [id, handle];
@@ -84,7 +106,7 @@ export default definePlugin({
       const { id, title, manifest, markdown } = await ctx.publishingCollections.publicRelease(String(path.slug), String(path.release));
       return { id, title, manifest, markdown };
     },
-    ...Object.fromEntries(['library', 'downloadRelease', 'exactRelease', 'currentRelease', 'workspace',
+    ...Object.fromEntries(['library', 'publishingSearch', 'publishingNotices', 'markPublishingNoticeRead', 'downloadRelease', 'downloadReleaseXml', 'publishingTransfers', 'submitPublishingTransfer', 'exactRelease', 'currentRelease', 'workspace',
       'createPublishingGroup', 'setPublishingGroupMember', 'publishingGroup', 'savePublishingEdition', 'publishingBook',
       'createPublishingCollection', 'publishingCollection', 'previewPublishingCollection', 'publishPublishingCollection',
       'withdrawPublishingCollection'].map(id => [id, ({ browser }: { browser: Promise<Browser> }) =>

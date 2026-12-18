@@ -1,0 +1,47 @@
+---
+import './organization-settings.css';
+import './record-command.css';
+import './workspace-heading.css';
+import { RecordCommand } from './RecordCommand.js';
+type Link = { href: string; label: string };
+type Fact = { label: string; value: string; datetime?: string };
+interface Props {
+  title: string; intro: string; back: Link; next: Link;
+  switchAccount: string; endpoint: string; csrf: string;
+  invitation?: { heading: string; facts: Fact[]; note?: string; revision?: number };
+}
+const { title, intro, back, next, switchAccount, endpoint, csrf, invitation } = Astro.props;
+---
+<a class="workspace-back" href={back.href}>← {back.label}</a>
+<header class="workspace-heading"><div><h1>{title}</h1><p>{intro}</p></div></header>
+<div class="organization-settings">
+  {invitation ? <section class="organization-panel record-review invitation-review" aria-label={invitation.heading}>
+    <h2>{invitation.heading}</h2>
+    <dl class="organization-addresses">
+      {invitation.facts.map(({ label, value, datetime }) => <div><dt>{label}</dt><dd>{datetime ? <time {datetime}>{value}</time> : value}</dd></div>)}
+    </dl>
+    {invitation.note && <p>{invitation.note}</p>}
+    <div class="invitation-review-actions">
+      {invitation.revision !== undefined ? <RecordCommand client:load editorial {endpoint} {csrf} input={{ expectedRevision: invitation.revision }}
+        next={next.href} actions={[{ label: 'Accept invitation' }]} />
+        : <a class="primary-action editorial-button" href={next.href}>{next.label}</a>}
+      <a href={back.href}>Back to {back.label.toLowerCase()}</a>
+    </div>
+  </section> : <section class="organization-panel invitation-review" aria-label="Next step">
+    <h2>Next step</h2>
+    <div class="invitation-review-actions">
+      <a class="primary-action editorial-button" href={back.href}>Back to {back.label.toLowerCase()}</a>
+      <form class="switch-account" method="post" action={switchAccount}>
+        <input type="hidden" name="csrf" value={csrf} />
+        <button type="submit">Switch account</button>
+      </form>
+    </div>
+  </section>}
+</div>
+<style>
+  .invitation-review-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 12px; }
+  .invitation-review-actions :global(form.record-command) { margin: 0; }
+  .invitation-review form.switch-account { margin: 0; }
+  .switch-account button { min-height: 44px; padding: 0; border: 0; color: var(--link); background: transparent;
+    font: inherit; font-weight: 650; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+</style>

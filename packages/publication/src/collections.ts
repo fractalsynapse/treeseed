@@ -17,7 +17,7 @@ export { PublishingError, recordId, titleText } from '../../runtime/src/record-i
 
 type Database = Pick<PoolClient, 'query'>;
 export type Collection = { id: string; title: string; slug: string; group_id: string };
-export type Release = { id: string; title: string; manifest: Edition[]; markdown: string; withdrawn_at: Date | null };
+export type Release = { id: string; title: string; manifest: Edition[]; markdown: string; created_at: Date; withdrawn_at: Date | null };
 
 export function publishingCollections(
   pool: Pool, policy: PublishingPolicy, releases: ReleaseService, groups: WorkingGroups, books: PublishingBooks,
@@ -64,7 +64,7 @@ export function publishingCollections(
   type CollectionReview = { collectionId: string; pins: string[]; digest: string; canPublish: boolean };
   type CollectionPublication = Pick<Release, 'title' | 'manifest' | 'markdown'>;
   const series = ({ id, slug }: Collection, versionId: string | null): Series => ({ kind: 'collection', id, slug, versionId });
-  const release = ({ id, payload, withdrawn_at }: ReleaseRow<CollectionPublication>) => ({ id, ...payload, withdrawn_at });
+  const release = ({ id, payload, created_at, withdrawn_at }: ReleaseRow<CollectionPublication>) => ({ id, ...payload, created_at, withdrawn_at });
 
   async function stageRelease(actor: Actor, id: string, pins: string[]) {
     return inTransaction(pool, db => releases.stageReleaseReview(db, scope(actor), randomUUID(), undefined, async ({ id: reviewId }) => {

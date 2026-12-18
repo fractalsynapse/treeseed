@@ -36,5 +36,21 @@ patches:
         name: ../../packages/runtime/src/application-plugin.js
       - id: identity-accounts
         name: ../../packages/access/src/keycloak-accounts.js
+      - id: publishing-transfers
+        name: ../../packages/publication/src/publishing-transfers.js
+      - id: publishing-accounts
+        name: ../../packages/access/src/publishing-accounts.js
+      - id: publishing-branding
+        name: ../../packages/workspace/src/publishing-branding.js
+      - id: publishing-search
+        name: ../../packages/knowledge/src/publishing-search.js
+      - id: publishing-notices
+        name: ../../packages/workspace/src/publishing-notices.js
+      - id: workspace-schema
+        name: ../../packages/workspace/src/workspace-schema.js
+      - id: identity-schema
+        name: ../../packages/access/src/identity-schema.js
+      - id: oidc-handoffs
+        name: ../../packages/access/src/oidc-handoffs.js
       - id: publication-site
         name: ../../apps/web/src/publishing/product.js

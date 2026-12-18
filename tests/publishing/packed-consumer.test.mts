@@ -157,7 +157,7 @@ import EditionHeading from '@fractalsynapse/treeseed/ui/EditionHeading.astro';
   const runnable = { ...profile, patches: [...profile.patches, ...[
     'publishing-database', 'publishing-policy', 'publishing-releases', 'publishing-document-versions', 'publishing-data-access',
     'working-groups', 'publishing-books', 'publishing-collections', 'browser-session-storage', 'publishing-identity',
-    'publishing-presentation', 'publishing-export-storage', 'identity-accounts',
+    'publishing-presentation', 'publishing-export-storage', 'identity-accounts', 'publishing-transfers', 'publishing-accounts', 'publishing-branding', 'publishing-search', 'publishing-notices', 'workspace-schema', 'identity-schema', 'oidc-handoffs',
   ].map(id => ({ id, disabled: true }))] };
   await writeProfile('derivative', runnable);
   const lockPath = 'profiles/derivative/cordis.lock.yml';
@@ -177,7 +177,7 @@ import EditionHeading from '@fractalsynapse/treeseed/ui/EditionHeading.astro';
   assert.match(run('--help'), /trsd greet formal/);
   runProfile('standalone', 'init');
   const inherited = JSON.parse(runProfile('standalone', 'plugin', 'inspect'));
-  for (const id of [...gateways, 'publication-site', 'working-groups', 'publishing-books', 'publishing-collections']) {
+  for (const id of [...gateways, 'publication-site', 'working-groups', 'publishing-books', 'publishing-collections', 'publishing-transfers']) {
     assert.ok(inherited.plugins.includes(id), id);
   }
   const names = execFileSync(bin('trsd'), ['profile', 'list'], { cwd: project, encoding: 'utf8' });

@@ -1,0 +1,52 @@
+---
+interface Props { choices: { name: string; url: string; label: string }[] }
+const { choices } = Astro.props;
+---
+<details class="export-selector">
+  <summary aria-label="Export" class="primary-action editorial-button export-action">Export <span aria-hidden="true">⌄</span></summary>
+  <nav aria-label="Export choices">
+    {choices.map(choice => <a href={choice.url}><strong>{choice.name}</strong><span>{choice.label}</span></a>)}
+  </nav>
+</details>
+
+<script>
+  for (const menu of document.querySelectorAll<HTMLDetailsElement>('.export-selector')) {
+    const trigger = menu.querySelector('summary')!;
+    trigger.setAttribute('aria-expanded', String(menu.open));
+    menu.addEventListener('toggle', () => trigger.setAttribute('aria-expanded', String(menu.open)));
+    menu.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && menu.open) {
+        event.preventDefault();
+        menu.open = false;
+        trigger.focus();
+      } else if (event.target === trigger && !menu.open && ['Enter', ' ', 'ArrowDown'].includes(event.key)) {
+        event.preventDefault();
+        menu.open = true;
+        menu.querySelector('a')?.focus();
+      }
+    });
+    document.addEventListener('pointerdown', event => {
+      if (event.target instanceof Node && !menu.contains(event.target)) menu.open = false;
+    });
+  }
+</script>
+
+<style>
+  .export-selector { position: relative; }
+  .export-selector summary { cursor: pointer; list-style: none; }
+  .export-selector summary::-webkit-details-marker { display: none; }
+  .export-selector nav {
+    position: absolute; inset-inline-end: 0; inset-block-start: calc(100% + 7px); z-index: 12;
+    width: min(330px, calc(100vw - 30px)); padding: 8px; border: 1px solid var(--divider);
+    border-radius: 10px; background: var(--surface); box-shadow: 0 8px 22px #182a2318;
+  }
+  .export-selector nav a {
+    display: grid; gap: 3px; padding: 9px 12px; border-radius: 6px; min-height: 44px;
+    color: var(--primary); text-decoration: none; line-height: 1.53;
+  }
+  :global(.knowledge-export-layout) .export-selector nav a { line-height: 1.55; }
+  :global(.knowledge-export-layout) .export-selector nav strong { font-weight: 900; }
+  .export-selector nav a:first-child { background: var(--positive-tint); }
+  .export-selector nav a:hover, .export-selector nav a:focus-visible { background: var(--positive-tint); }
+  .export-selector nav span { color: var(--secondary); font-size: 15px; }
+</style>

@@ -1,0 +1,22 @@
+---
+import PublishingView from './PublishingView.astro';
+import { AccountSignInDetails } from '../../../../packages/ui/src/account/AccountSignInDetails.js';
+import { NoticePreferences } from '../../../../packages/ui/src/account/NoticePreferences.js';
+import type { publishingBrowser } from '../publishing/browser.ts';
+const { publishingAccountPage } = Astro.locals as { publishingAccountPage: ReturnType<typeof publishingBrowser>['accountPage'] };
+const account = await publishingAccountPage(Astro.request);
+if (!account) return Astro.redirect('/auth/sign-in', 303);
+const adminBranding = await (Astro.locals as { publishingBrandPage: (request: Request) => Promise<object | null> }).publishingBrandPage(Astro.request);
+const editor = Astro.url.searchParams.get('edit');
+const initialEditor = editor === 'username' || editor === 'email' || editor === 'password' ? editor : undefined;
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+Astro.response.headers.set('Content-Security-Policy', "default-src 'none'; script-src 'self' 'unsafe-inline'; connect-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+---
+<PublishingView title="Account" body="" signedIn>
+  {adminBranding && <a href="/work/branding">Workspace branding</a>}
+  <p><a href="/work/account/notices">Notices</a></p>
+  <AccountSignInDetails client:load {...account} {initialEditor} verificationFailed={Astro.url.searchParams.get('verification') === 'failed'} />
+  <section class="panel" id="notice-preferences"><h2>Notice preferences</h2>
+    <NoticePreferences client:load endpoint="/work/account/notice-preferences" csrf="" initial={account.noticePreferences} options={account.noticeOptions} />
+  </section>
+</PublishingView>

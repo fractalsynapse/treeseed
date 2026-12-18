@@ -1,0 +1,46 @@
+---
+import CollectionPager from '../workspace/CollectionPager.astro';
+import { RecordCommand } from '../workspace/RecordCommand.js';
+import './notice-list.css';
+type VisibleNotice = {
+  id: string; title: string; path?: string; topicLabel: string; timeLabel: string;
+  createdAt: string; readAt: string | null; attribution?: string; action?: string; actionLabel?: string;
+};
+interface Props {
+  items: VisibleNotice[]; available: boolean; unread: boolean; path: string; filter: URLSearchParams;
+  cursor?: string | null; nextCursor: string | null; storageKey?: string; csrf?: string;
+  postPath?: string; emptyUnread?: string; emptyAll?: string;
+}
+const { items, available, unread, path, filter, cursor, nextCursor, storageKey, csrf = '', postPath,
+  emptyUnread = 'No unread notices', emptyAll = 'No notices yet' } = Astro.props;
+---
+  <section class="notice-panel" aria-label="Notice list">
+    <nav class="notice-views" aria-label="Notices filters">
+      <a href={path} aria-current={!unread ? 'page' : undefined}>All notices</a>
+      <a href={`${path}?view=unread`} aria-current={unread ? 'page' : undefined}>Unread</a>
+    </nav>
+    {!available ? <p role="status">Notices are temporarily unavailable.</p> : items.length ? <ul>{items.map((item) => <li class:list={{ unread: !item.readAt }}>
+      <div class="notice-copy">{item.path ? <>
+          <p>{item.topicLabel} · <time datetime={item.createdAt}>{item.timeLabel}</time></p>
+          <a class="notice-title" href={item.path}>{item.title}</a>
+        </> : <>
+          <span class="notice-title">{item.topicLabel} · {item.title}</span>
+          <p><time datetime={item.createdAt}>{item.timeLabel}</time></p>
+        </>}
+        {item.attribution && <p class="notice-attribution">{item.attribution}</p>}
+      </div>
+      {!item.readAt && <div class="notice-actions"><span>Unread</span>
+        {item.action && <RecordCommand client:load endpoint={item.action} {csrf}
+          actions={[{ label: 'Mark read', accessibleLabel: `Mark read: ${item.actionLabel ?? item.title}` }]} />}
+        {postPath && <form method="post" action={postPath} class="record-command">
+          <input type="hidden" name="notice" value={item.id} />
+          <div class="command-actions"><button type="submit">Mark read</button></div>
+        </form>}
+      </div>}
+    </li>)}</ul> : <div class="notice-empty">
+      <h2>{unread ? emptyUnread : emptyAll}</h2>
+      <p>New updates will appear here.</p>
+      {unread && <a href={path}>View all notices <span aria-hidden="true">→</span></a>}
+    </div>}
+    {available && <CollectionPager {storageKey} {path} {filter} {cursor} {nextCursor} label="Notice pages" />}
+  </section>

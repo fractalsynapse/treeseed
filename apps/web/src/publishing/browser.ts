@@ -10,8 +10,21 @@ import { PublishingError, type Actor, type PublishingCollections } from '../../.
 import type { WorkingGroups } from '../../../../packages/workspace/src/working-groups.ts';
 import type { PublishingBooks } from '../../../../packages/knowledge/src/publishing-editions.ts';
 
+import { transferBrowser, xmlResponse } from './transfers.ts';
+import type { PublishingTransfers } from '../../../../packages/publication/src/publishing-transfers.ts';
+import { KnowledgeFileError } from '../../../../packages/knowledge/src/xml/read.ts';
+import { transferXml } from '../../../../packages/knowledge/src/xml/transfer-format.ts';
+import { editionRecords } from '../../../../packages/publication/src/edition-transfer.ts';
+
+import { noticeBrowser } from './notices.ts';
+import { brandBrowser } from './branding.ts';
+import type {} from '../../../../packages/knowledge/src/publishing-search.ts';
+import { publicReaderDestination } from '../../../../packages/publication/src/public-reader.ts';
+import { accountBrowser } from './account.ts';
+import type {} from '../../../../packages/access/src/publishing-accounts.ts';
+
 type Identity = Awaited<ReturnType<typeof publishingIdentity>>;
-type Services = { groups: WorkingGroups; books: PublishingBooks; collections: PublishingCollections };
+type Services = { groups: WorkingGroups; books: PublishingBooks; collections: PublishingCollections; transfers: PublishingTransfers; accounts: import('cordis').Context['publishingAccounts']; branding: import('cordis').Context['publishingBranding']; search: import('cordis').Context['publishingSearch']; notices: import('cordis').Context['publishingNotices'] };
 type Fields = Record<string, string | File | (string | File)[]>;
 
 const fonts = [
@@ -54,7 +67,7 @@ async function readForm(request: Request): Promise<Fields> {
   return Object.fromEntries(await request.formData());
 }
 
-export function publishingBrowser(origin: URL, identity: Identity, { groups: groupService, books: bookService, collections: collectionService }: Services, presentation: PublishingPresentation) {
+export function publishingBrowser(origin: URL, identity: Identity, { groups: groupService, books: bookService, collections: collectionService, transfers, accounts, branding, search, notices }: Services, presentation: PublishingPresentation) {
   const { css, editor, page, releaseReader } = presentation;
   const cookies = { secure: origin.protocol === 'https:', httpOnly: true, sameSite: 'Lax' as const, path: '/' };
   const sessionName = 'treeseed_session';
@@ -66,12 +79,49 @@ export function publishingBrowser(origin: URL, identity: Identity, { groups: gro
       { status, headers: { 'X-Treeseed-View': 'publishing' } });
   }
 
+  const managedAccount = accountBrowser(origin, accounts, identity, request => cookie(request, sessionName),
+    (location, key) => redirect(location, 303, new Headers({ 'Set-Cookie': serialize(signInName, key, { ...cookies, maxAge: 600 }) })));
+  const manageBrand = brandBrowser(origin, branding, identity, request => cookie(request, sessionName));
+  const externalOrigin = process.env.TREESEED_PUBLIC_READER_ORIGIN;
+  const externalReader = externalOrigin ? new URL(externalOrigin) : undefined;
+  if (externalReader && (!['https:', 'http:'].includes(externalReader.protocol) || externalReader.href !== externalReader.origin + '/')) throw new Error('Set TREESEED_PUBLIC_READER_ORIGIN to a reader origin.');
+  const notice = noticeBrowser(origin, notices, identity, request => cookie(request, sessionName));
+  const transferPage = transferBrowser(groupService, bookService, transfers, view);
   const operations: Record<string, BrowserOperation> = {
-    library: async ({ request, params, actor }) => {
-      const library = await collectionService.publicLibrary();
-      return view('Published collections', html`<div class="cols">${library.map(collection =>
-        html`<article class="panel"><h2><a href="/read/${collection.slug}">${collection.title}</a></h2></article>`)}</div>
-        ${library.length ? '' : html`<p>No collections have been published yet.</p>`}`);
+    publishingTransfers: ({ request, actor }) => transferPage(request, actor!),
+    submitPublishingTransfer: ({ request, actor }) => transferPage(request, actor!),
+    downloadReleaseXml: async ({ params }) => {
+      const release = await collectionService.publicRelease(params.slug!, params.release!);
+      const artifact = transferXml('current_edition', release.id, release.created_at.toISOString(), 'TreeSeed public collection',
+        editionRecords(release.manifest, { id: release.id, title: release.title }));
+      return xmlResponse(artifact.xml, release.id, artifact.sha256, artifact.bytes);
+    },
+    publishingNotices: ({ request, actor }) => notice.page(request, actor!),
+    markPublishingNoticeRead: ({ request, actor }) => notice.page(request, actor!),
+    publishingSearch: async ({ request, actor }) => {
+      const query = new URL(request.url).searchParams;
+      const q = query.get('q')?.trim().slice(0, 160) ?? '';
+      const group = query.get('group') || undefined;
+      const result = await search.workspace(actor!, q, group, query.get('cursor') ?? undefined);
+      const next = new URLSearchParams({ q, ...(group ? { group } : {}), ...(result.nextCursor ? { cursor: result.nextCursor } : {}) });
+      return view('Search books', html`<form class="panel form" action="/work/search"><label>Search titles and text<input name="q" value="${q}" maxlength="160"></label>
+        <label>Working group<select name="group"><option value="">All working groups</option>${result.groups.map(item => html`<option value="${item.id}" ${item.id === group ? 'selected' : ''}>${item.name}</option>`)}</select></label>
+        <button>Search</button></form><section class="panel"><h2>Matching editions</h2>
+        ${result.items.length ? html`<ul class="record-list">${result.items.map(item => html`<li><a href="/work/books/${item.book_id}?edition=${item.id}">${item.title}</a> · Edition ${item.number} · ${item.group}</li>`)}</ul>` : html`<p>No matching editions.</p>`}
+        ${result.nextCursor ? html`<a href="?${next.toString()}" class="secondary-action">Next page</a>` : ''}</section>`, actor);
+    },
+    library: async ({ request }) => {
+      const query = new URL(request.url).searchParams;
+      const q = query.get('q')?.trim().slice(0, 160) ?? '';
+      const { items, nextCursor } = await search.library(q, query.get('cursor') ?? undefined);
+      return view('Published collections', html`<form class="form-strip library-search" action="/"><label>Find a collection<input name="q" value="${q}" maxlength="160"></label><button>Search</button></form>
+        ${items.length ? html`<ul class="collection-grid">${items.map(collection =>
+        html`<li class="collection-card"><a href="/read/${collection.slug}"><h2>${collection.title}</h2>
+          <span class="card-action">Read collection <span aria-hidden="true">→</span></span></a></li>`)}</ul>`
+        : html`<section class="panel empty-state"><h2>${q ? 'No collections match your search' : 'No collections have been published yet'}</h2>
+          ${q ? html`<a href="/">Clear search</a>` : html`<p class="secondary">Collections appear here after a working group publishes a release.</p>
+          <a class="primary-action" href="/work">Open workspace</a>`}</section>`}
+        ${nextCursor ? html`<a href="?${new URLSearchParams({q,cursor:nextCursor})}" class="secondary-action">Next page</a>` : ''}`);
     },
     downloadRelease: async ({ request, params, actor }) => {
       const release = await collectionService.publicRelease(params.slug!, params.release!);
@@ -82,18 +132,27 @@ export function publishingBrowser(origin: URL, identity: Identity, { groups: gro
     exactRelease: async ({ request, params, actor }) => {
       const slug = params.slug!;
       const release = await collectionService.publicRelease(slug, params.release);
+      const external = publicReaderDestination(externalReader ? { publicReaderMode: 'external', publicRecordOrigin: externalReader } : undefined,
+        new URL(request.url).pathname, new URL(request.url).searchParams);
+      if (external && externalReader?.origin !== origin.origin) return redirect(external, 302);
       const exact = `/read/${slug}/${release.id}`;
-      return view(release.title, html`<nav aria-label="Edition links">
-        <a href="${exact}">Exact release</a> · <a href="${exact}/download">Download Markdown</a></nav>${releaseReader(release)}`);
+      return view(release.title, releaseReader(release, { title: release.title, exact, download: `${exact}/download`, xml: `${exact}/download.xml` }));
     },
 
     workspace: async ({ request, params, actor }) => {
       const [groups, collections] = await Promise.all([groupService.groups(actor!), collectionService.collections(actor!)]);
-      return view('Workspace', html`<div class="cols"><section class="panel"><h2>Working groups</h2>
-        <ul>${groups.map(group => html`<li><a href="/work/groups/${group.id}">${group.name}</a> · ${group.role}</li>`)}</ul>
-        ${actor!.administrator ? html`<form method="post" action="/work/groups" class="form"><label>Group name<input name="name" required></label><button type="submit">Create group</button></form>` : ''}
-        </section><section class="panel"><h2>Collections</h2><ul>${collections.map(collection =>
-        html`<li><a href="/work/collections/${collection.id}">${collection.title}</a></li>`)}</ul></section></div>`, actor);
+      return view('Workspace', html`<div class="cols workspace-overview">
+        <section class="panel" id="working-groups"><h2>Working groups</h2>
+        ${groups.length ? html`<ul class="record-list">${groups.map(group => html`<li>
+          <a href="/work/groups/${group.id}">${group.name}</a><span class="role-label">${group.role}</span>
+        </li>`)}</ul>` : html`<p class="secondary">Your working groups will appear here.</p>`}
+        ${actor!.administrator ? html`<form method="post" action="/work/groups" class="form-strip">
+          <label>Group name<input name="name" required></label><button type="submit">Create group</button></form>` : ''}
+        </section><section class="panel" id="collections"><h2>Collections</h2>
+        ${collections.length ? html`<ul class="record-list">${collections.map(collection =>
+          html`<li><a href="/work/collections/${collection.id}">${collection.title}</a></li>`)}</ul>`
+          : html`<p class="secondary">Create a collection from a working group.</p>`}</section>
+        </div>`, actor);
     },
     createPublishingGroup: async ({ request, params, actor }) => {
       await groupService.createGroup(actor!, field(await readForm(request), 'name'));
@@ -110,16 +169,20 @@ export function publishingBrowser(origin: URL, identity: Identity, { groups: gro
       const editions = await bookService.groupEditions(actor!, groupId);
       const group = (await groupService.groups(actor!)).find(item => item.id === groupId)!;
       const books = editions.filter(edition => !editions.some(other => other.book_id === edition.book_id && other.number > edition.number));
-      return view(group.name, html`<section class="panel"><h2>Books</h2><ul>${books.map(book =>
-        html`<li><a href="/work/books/${book.book_id}">${book.title}</a></li>`)}</ul></section>
-        ${group.role !== 'reader' ? html`<h2>New book</h2>${editor(group.id, editions)}
-        <form method="post" action="/work/collections" class="panel form"><h2>New collection</h2>
-        <input type="hidden" name="group" value="${group.id}"><label>Title<input name="title" required></label>
-        <label>Public slug<input name="slug" required></label><button type="submit">Create collection</button></form>` : ''}
-        ${actor!.administrator ? html`<form method="post" action="/work/groups/${group.id}/members" class="panel form">
-        <h2>Group access</h2><label>Verified email<input name="email" type="email" required></label><label>Role<select name="role">
-        <option>reader</option><option>editor</option><option>publisher</option><option>remove</option></select></label>
-        <button type="submit">Save group access</button></form>` : ''}`, actor);
+      return view(group.name, html`<section class="panel"><h2>Books</h2><p><a href="/work/transfers?group=${groupId}">Import and export</a></p>
+        ${books.length ? html`<ul class="record-list">${books.map(book =>
+          html`<li><a href="/work/books/${book.book_id}">${book.title}</a><span class="secondary">Edition ${book.number}</span></li>`)}</ul>`
+        : html`<p class="secondary">This group has no books yet.</p>`}</section>
+        ${group.role !== 'reader' ? html`<div class="cols group-tools">${editor(group.id, editions)}
+          <div class="group-side"><form method="post" action="/work/collections" class="panel form"><h2>New collection</h2>
+          <input type="hidden" name="group" value="${group.id}"><label>Title<input name="title" required></label>
+          <label>Public slug<input name="slug" required></label><button type="submit">Create collection</button></form>
+          ${actor!.administrator ? html`<form method="post" action="/work/groups/${group.id}/members" class="panel form">
+          <h2>Group access</h2>
+          <ul class="record-list">${(await groupService.roster(actor!, group.id)).map(member => html`<li>${member.email} · ${member.role}</li>`)}</ul><label>Verified email<input name="email" type="email" required></label><label>Role<select name="role">
+          <option>reader</option><option>editor</option><option>publisher</option><option>remove</option></select></label>
+          <button type="submit">Save group access</button></form>` : ''}
+          </div></div>` : ''}`, actor);
     },
     savePublishingEdition: async ({ request, params, actor }) => {
       const form = await readForm(request);
@@ -139,17 +202,17 @@ export function publishingBrowser(origin: URL, identity: Identity, { groups: gro
       const { candidate: selected, base: baseline } = comparison;
       const editable = (await groupService.groups(actor!)).some(item => item.id === group && item.role !== 'reader');
       const changes = baseline ? compareSections(baseline.markdown, selected.markdown) : [];
-      return view(selected.title, html`<nav aria-label="Editions"><ul>${editions.map(edition =>
+      return view(selected.title, html`<nav class="panel edition-nav" aria-label="Editions"><h2>Editions</h2><ul class="record-list">${editions.map(edition =>
         html`<li><a href="?edition=${edition.id}">Edition ${edition.number}</a>
         ${selected.id !== edition.id ? html` · <a href="?edition=${selected.id}&amp;compare=${edition.id}">Compare</a>` : ''}</li>`)}</ul></nav>
-        ${baseline ? html`<section aria-label="Edition comparison"><h2>Changes from edition ${baseline.number} to ${selected.number}</h2>
+        ${baseline ? html`<section class="panel comparison" aria-label="Edition comparison"><h2>Changes from edition ${baseline.number} to ${selected.number}</h2>
         ${changes.length ? changes.map(change => html`<section class="panel"><h3>${change.label}</h3><p class="secondary">${change.kind}</p>
           ${change.kind === 'Moved' ? html`<pre>${change.after}</pre>` : html`<div class="cols">
           ${change.kind !== 'Added' ? html`<div><h4>Edition ${baseline.number}</h4><pre>${change.before}</pre></div>` : ''}
           ${change.kind !== 'Removed' ? html`<div><h4>Edition ${selected.number}</h4><pre>${change.after}</pre></div>` : ''}
           </div>`}</section>`) : html`<p>No changes to the document text.</p>`}</section>`
         : releaseReader({ manifest: [selected] })}
-        ${editable && current && selected.id === current.id ? html`<h2>Revise book</h2>${editor(group, await bookService.groupEditions(actor!, group), current)}` : ''}`, actor);
+        ${editable && current && selected.id === current.id ? editor(group, await bookService.groupEditions(actor!, group), current) : ''}`, actor);
     },
     createPublishingCollection: async ({ request, params, actor }) => {
       const form = await readForm(request);
@@ -160,16 +223,17 @@ export function publishingBrowser(origin: URL, identity: Identity, { groups: gro
       const collection = await collectionService.collection(actor!, params.id!);
       const canPublish = (await groupService.groups(actor!)).some(group => group.id === collection.group_id && group.role === 'publisher');
       const history = await collectionService.releaseHistory(actor!, collection.id);
+      const importedOrder = canPublish ? await transfers.collectionOrder(actor!, collection.group_id, collection.id) : [];
       return view(collection.title, html`${canPublish ? html`<form method="post" action="/work/collections/${collection.id}/preview" class="panel form">
-        <h2>Order editions for this release</h2><p>Set positions starting at 1. Leave unselected editions blank.</p>
+        <h2>Order editions for this release</h2><p class="secondary">Set positions starting at 1. Leave unselected editions blank.</p><div class="order-table">
         ${(await bookService.groupEditions(actor!, collection.group_id)).map(edition =>
           html`<label>${edition.title} · Edition ${edition.number}
-          <input name="position-${edition.id}" type="number" min="1" max="100" placeholder="Position"></label>`)}
-        <button type="submit">Preview release</button></form>` : ''}
-        <section class="panel"><h2>Release history</h2><ul>${history.map(release => html`<li>${release.withdrawn_at
+          <input name="position-${edition.id}" type="number" min="1" max="100" placeholder="Position" value="${importedOrder.indexOf(edition.id) + 1 || ''}"></label>`)}
+        </div><button type="submit">Preview release</button></form>` : ''}
+        <section class="panel"><h2>Release history</h2><ul class="release-list">${history.map(release => html`<li>${release.withdrawn_at
           ? html`Withdrawn · ${release.id}` : html`<a href="/read/${collection.slug}/${release.id}">Exact release ${release.id}</a>
           ${canPublish ? html`<form method="post" action="/work/collections/${collection.id}/withdraw">
-            <input type="hidden" name="release" value="${release.id}"><button>Withdraw</button></form>` : ''}`}</li>`)}</ul></section>`, actor);
+            <input type="hidden" name="release" value="${release.id}"><button class="withdraw-action">Withdraw</button></form>` : ''}`}</li>`)}</ul></section>`, actor);
     },
     previewPublishingCollection: async ({ request, params, actor }) => {
       const id = params.id!;
@@ -192,6 +256,9 @@ export function publishingBrowser(origin: URL, identity: Identity, { groups: gro
   operations.currentRelease = operations.exactRelease!;
 
   const assetsAndIdentity: Record<string, NativeHandler> = {
+    ...managedAccount.handlers,
+    ...manageBrand.handlers,
+    ...notice.handlers,
     'publishing-theme': () => new Response(css, { headers: { 'Content-Type': 'text/css; charset=utf-8' } }),
     ...Object.fromEntries(fonts.map(({ name, bytes }) => ['publishing-font-' + name,
       () => new Response(bytes, { headers: { 'Content-Type': 'font/woff2' } })])),
@@ -200,11 +267,13 @@ export function publishingBrowser(origin: URL, identity: Identity, { groups: gro
       return redirect(url.href, 303, new Headers({ 'Set-Cookie': serialize(signInName, key, { ...cookies, maxAge: 600 }) }));
     },
     async 'publishing-auth-callback'(request) {
-      const session = await identity.complete(request.url, cookie(request, signInName));
+      const { session, destination } = await identity.complete(request.url, cookie(request, signInName), cookie(request, sessionName));
+      const actor = await identity.actor(session);
+      if (actor) await transfers.claimGrants(actor);
       const headers = new Headers();
       headers.append('Set-Cookie', serialize(signInName, '', { ...cookies, maxAge: 0 }));
-      headers.append('Set-Cookie', serialize(sessionName, session, { ...cookies, maxAge: 28800 }));
-      return redirect('/work', 303, headers);
+      if (session) headers.append('Set-Cookie', serialize(sessionName, session, { ...cookies, maxAge: 28800 }));
+      return redirect(destination, 303, headers);
     },
     async 'publishing-sign-out'(request) {
       await identity.signOut(cookie(request, sessionName));
@@ -220,7 +289,7 @@ export function publishingBrowser(origin: URL, identity: Identity, { groups: gro
           ? new Response('Invalid request origin.', { status: 403 })
           : await handle(request, params);
       } catch (error) {
-        if (error instanceof PublishingError) {
+        if (error instanceof PublishingError || error instanceof KnowledgeFileError) {
           response = await view(error.message, html`<a href="/work">Back to workspace</a>`, undefined, error.status);
         } else {
           console.error('TreeSeed publishing request failed', error);
@@ -233,7 +302,19 @@ export function publishingBrowser(origin: URL, identity: Identity, { groups: gro
   }
 
   return {
-    accountUrl: identity.accountUrl,
+    accountUrl: '/work/account',
+    async accountPage(request: Request) {
+      const account = await managedAccount.page(request);
+      const actor = await identity.actor(cookie(request, sessionName));
+      if (!account || !actor) return null;
+      return { ...account, noticePreferences: await notice.preferences(actor), noticeOptions: notice.options };
+    },
+    brandPage: manageBrand.page,
+    brandProfile: branding.profile,
+    async transferPreview(request: Request, id: string) {
+      const actor = await identity.actor(cookie(request, sessionName));
+      return actor ? transfers.preview(actor, id) : null;
+    },
     operations: Object.fromEntries(Object.entries(operations).map(([id, handle]) => [id, secure(async (request, params) => {
       const path = new URL(request.url).pathname;
       const actor = path === '/work' || path.startsWith('/work/') ? await identity.actor(cookie(request, sessionName)) : undefined;

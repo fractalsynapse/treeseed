@@ -1,0 +1,18 @@
+---
+import RecordRows from './RecordRows.astro';
+interface Props {
+  team: { name: string; description?: string };
+  items: { title: string; path: string; caption: string }[];
+  homePath: string; searchPath: string; libraryPath: string;
+}
+const { team, items, homePath, searchPath, libraryPath } = Astro.props;
+---
+  <header class="team-head">
+    <a class="team-back" href={homePath}>← Home</a>
+    <div class="team-heading">
+      <div><h1>{team.name}</h1><p>{team.description}</p></div>
+      <a class="secondary-action editorial-button" href={searchPath}>Search {team.name}</a>
+    </div>
+  </header>
+  <RecordRows heading={`${team.name} documents`} empty="This working group has no documents in force." {items} layout="documents"
+    action={{ label: 'Browse in Knowledge', href: libraryPath, arrow: true }} />
