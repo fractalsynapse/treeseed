@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import type { Actor } from '../../access/src/publishing-identity.ts';
 import { PublishingError, recordId, titleText } from '../../runtime/src/record-input.ts';
+import { assignGroupRole } from './directory.ts';
 import { inTransaction } from '../../runtime/src/postgres.ts';
 
 type Database = Pick<PoolClient, 'query'>;
@@ -36,17 +37,26 @@ export function workingGroups(pool: Pool) {
 
   async function setMember(actor: Actor, group: string, email: string, role: string) {
     if (!actor.administrator) throw new PublishingError(403, 'Only the installation administrator can manage groups.');
-    if (!['reader', 'editor', 'publisher', 'remove'].includes(role)) throw new PublishingError(400, 'Choose a group role.');
+    const nextRole = assignGroupRole(['reader', 'editor', 'publisher'], role);
+    if (!nextRole) throw new PublishingError(400, 'Choose a group role.');
     await inTransaction(pool, async db => {
       await requireGroupRole(db, actor, group, 'publisher');
       const { rows } = await db.query<{ id: string }>('SELECT id FROM tree_users WHERE lower(email) = lower($1)', [email.trim()]);
       if (rows.length !== 1) throw new PublishingError(400, 'Ask the participant to sign in first and enter their verified email.');
-      if (role === 'remove') await db.query('DELETE FROM tree_members WHERE group_id = $1 AND user_id = $2', [group, rows[0]!.id]);
-      else await db.query('INSERT INTO tree_members VALUES ($1, $2, $3) ON CONFLICT (group_id, user_id) DO UPDATE SET role = EXCLUDED.role', [group, rows[0]!.id, role]);
+      if (nextRole === 'remove') await db.query('DELETE FROM tree_members WHERE group_id = $1 AND user_id = $2', [group, rows[0]!.id]);
+      else await db.query('INSERT INTO tree_members VALUES ($1, $2, $3) ON CONFLICT (group_id, user_id) DO UPDATE SET role = EXCLUDED.role', [group, rows[0]!.id, nextRole]);
     });
   }
 
-  return { groups, createGroup, setMember, requireRole: requireGroupRole };
+  async function roster(actor: Actor, group: string) {
+    await requireGroupRole(pool, actor, group, 'reader');
+    if (!actor.administrator) return [];
+    const { rows } = await pool.query<{ email: string; role: GroupRole }>(
+      'SELECT u.email,m.role FROM tree_members m JOIN tree_users u ON u.id=m.user_id WHERE m.group_id=$1 ORDER BY lower(u.email),u.id', [group]);
+    return rows;
+  }
+
+  return { groups, createGroup, setMember, roster, requireRole: requireGroupRole };
 }
 
 export type WorkingGroups = ReturnType<typeof workingGroups>;

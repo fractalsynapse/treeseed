@@ -15,7 +15,7 @@ async function fixture(t: TestContext) {
   await mkdir(dirname(filename), { recursive: true });
   await writeFile(filename, '{}');
   async function plugin(
-    metadata: Pick<PluginManifest, 'id' | 'requires' | 'provides' | 'routes' | 'configSchema'> & { sdk?: number },
+    metadata: Pick<PluginManifest, 'id' | 'requires' | 'provides' | 'routes' | 'configSchema' | 'migrations'> & { sdk?: number },
     apply: string, imports = '',
   ) {
     const { id, requires: inject, sdk = 3, ...contributions } = metadata;
@@ -113,4 +113,18 @@ test('startup failure disposes the already-mounted providers', async t => {
   const plan = await resolveProfile(filename, { patches: [{ insert: [provider, broken] }] });
   await assert.rejects(mountProfile(plan), /broken failed: startup fixture/);
   assert.equal(await readFile(marker, 'utf8'), 'done');
+});
+
+
+test('new providers cannot reorder the applied migration prefix', async t => {
+  const { directory, filename, plugin } = await fixture(t);
+  const migration = async (name: string) => { await writeFile(join(directory, name), 'SELECT 1;'); return './' + name; };
+  const database = await plugin({ id: 'database', provides: ['db'], migrations: [await migration('001_database.sql')] }, 'apply() {}');
+  const existing = await plugin({ id: 'existing', requires: ['service'], migrations: [await migration('002_existing.sql')] }, 'apply() {}');
+  const service = await plugin({ id: 'service', requires: ['db'], provides: ['service'] }, 'apply() {}');
+  const added = await plugin({ id: 'added', requires: ['db'], migrations: [await migration('003_added.sql')] }, 'apply() {}');
+  const before = await resolveProfile(filename, { patches: [{ insert: [database, existing, service] }] });
+  const after = await resolveProfile(filename, { patches: [{ insert: [database, existing, service, added] }] });
+  assert.deepEqual(after.migrations.slice(0, before.migrations.length), before.migrations);
+  assert.equal(after.migrations.at(-1)?.id, 'added/003_added.sql');
 });

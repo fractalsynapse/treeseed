@@ -39,3 +39,11 @@ export function resolvePublicEdition<Publication extends Entry>(
 
 export const livePublicEditions = <Publication extends Entry>(snapshot: ReturnType<typeof indexPublicEditions<Publication>>) =>
   [...snapshot.current.values()].filter(entry => !entry.withdrawn);
+
+export function publicReaderDestination(profile: { publicReaderMode?: string; publicRecordOrigin?: string | URL } | undefined,
+  path: string, query?: URLSearchParams) {
+  if (profile?.publicReaderMode !== 'external' || !profile.publicRecordOrigin) return;
+  const destination = new URL(path, profile.publicRecordOrigin);
+  if (query) destination.search = query.toString();
+  return destination.href;
+}

@@ -15,7 +15,10 @@ services:
       timeout: 3s
       retries: 30
   identity:
-    image: quay.io/keycloak/keycloak:26.7.2@sha256:9d1f1b2b7261ff53c66cb1092dfcdc34a5fb77e81f9e6a6e75b8b6a795de8067
+    image: ${TREESEED_IDENTITY_IMAGE:-treeseed-identity:local}
+    build:
+      context: .
+      dockerfile: config/keycloak/Dockerfile
     command: [start-dev, --import-realm]
     environment:
       KC_DB: postgres
@@ -53,6 +56,8 @@ services:
       TREESEED_ORIGIN: http://127.0.0.1:${TREESEED_PORT:-4322}
       TREESEED_ISSUER: http://127.0.0.1:${TREESEED_IDENTITY_PORT:-18181}/realms/treeseed
       TREESEED_IDENTITY_ORIGIN: http://identity:8080
+      TREESEED_LOCAL_ACCOUNT_ADMIN_PASSWORD: ${TREESEED_KEYCLOAK_ADMIN_PASSWORD:-local-keycloak-admin}
+      TREESEED_ACCOUNT_MAIL_ORIGIN: http://mail:8025
       TREESEED_ADMIN_EMAIL: ${TREESEED_ADMIN_EMAIL:-admin@treeseed.local}
       TREESEED_EXPORT_DIRECTORY: /var/lib/treeseed/exports
     volumes:

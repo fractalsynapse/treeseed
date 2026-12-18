@@ -30,15 +30,22 @@ The original founding, governance, and progress packages belong to TeamSeed. Tre
 | [`publishingBooks`](../packages/knowledge/src/publishing-editions.ts) | Book and linked-edition behavior over the document version service. |
 | [`publishingCollections`](../packages/publication/src/collections.ts) | Ordered exact editions, collection reviews, and release projections over the release service. |
 | [`browserSessionStorage`](../packages/access/src/browser-sessions.ts) | Browser session persistence, expiry, rotation, and revocation. The consuming product controls its identity verification policy. |
-| [`identityAccounts`](../packages/access/src/keycloak-accounts.ts) | Keycloak user details and account updates. The public publishing product links to the realm’s Account Console. |
+| [`identityAccounts`](../packages/access/src/keycloak-accounts.ts) | Keycloak account adapter behind TreeSeed’s in-app credential management. |
+| [`publishingTransfers`](../packages/publication/src/publishing-transfers.ts) | Standalone group XML exports, private import review and commit, installation backups, and logical restore. Registers its own migration. |
 | [`publishingExportStorage`](../packages/knowledge/src/export-storage.ts) | Markdown and XML artifacts, retained files, and streamed archive storage. |
 
 Books and collections authorize through the selected working-group provider. Collections obtain exact edition pins through the selected books provider. A derivative can use either contract from a new plugin or explicitly select a different provider for that service. Collection storage accepts the group identifier issued by the selected provider.
+
+## Shared identity and workspace migrations
+
+The publishing bundle includes the workspace records, identity records, and OIDC handoff migrations. A random browser token binds each OIDC handoff to its state and selected scope. TreeSeed consumes the handoff atomically and delegates the authenticated result to the profile’s identity policy.
+
+The publication profile selects the gateway catalogs in the TreeSeed apps. Each derivative supplies its own route, HTTP, and MCP catalogs through its profile. The profile lock records the content hash of each selected catalog.
 
 ## Assembly and delivery
 
 1. `trsd plugin build` layers installed bundles and the selected profile’s Cordis patches, checks their dependencies and catalogs, and saves the profile lock. `trsd build` uses the same lock for the Astro build.
 2. `trsd serve` validates the web build stamp, applies the [shared SQL baseline](../config/postgres/migrations/) and selected plugin migrations, and runs their preparation hooks in the same transaction. The PostgreSQL advisory lock serializes concurrent startups. `trsd migrate` is also available for running that transaction independently of the web build.
-3. After migrations commit, the launcher mounts the application and opens the listener. The runtime dispatches HTTP and MCP requests to their gateway apps and sends browser routes to the selected Astro build. The standalone and TeamSeed profiles use the same dispatcher.
+3. Migration files run in the order declared in the locked profile. Keep applied files in place and append new ones. Cordis service dependencies govern activation order. After migrations commit, the launcher mounts the application and opens the listener. The runtime dispatches HTTP and MCP requests to their gateway apps and sends browser routes to the selected Astro build. The standalone and TeamSeed profiles use the same dispatcher.
 
 The [SDK package](../packages/sdk/) owns the [extension interfaces](../packages/sdk/src/sdk.ts) and npm metadata. The runtime validates [YAML profiles and ordered patches](../packages/runtime/src/profile-source.ts). The package build emits the gateway apps and domain packages into the installed artifact with the same directory boundaries. Its named exports and both CLI aliases remain the integration interface for external consumers.

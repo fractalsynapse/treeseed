@@ -11,6 +11,30 @@ routes:
     label: Current release
     path: /read/{slug}
     operations: [currentRelease]
+  transfer-preview:
+    label: Export snapshot
+    path: /work/transfers/{exportId}/preview
+    operations: []
+  publishing-transfers:
+    label: Import and export
+    path: /work/transfers
+    operations: [publishingTransfers, submitPublishingTransfer]
+  search:
+    label: Search books
+    path: /work/search
+    operations: [publishingSearch]
+  branding:
+    label: Workspace branding
+    path: /work/branding
+    operations: []
+  notices:
+    label: Notices
+    path: /work/account/notices
+    operations: [publishingNotices, markPublishingNoticeRead]
+  account:
+    label: Account
+    path: /work/account
+    operations: []
   workspace:
     label: Workspace
     path: /work

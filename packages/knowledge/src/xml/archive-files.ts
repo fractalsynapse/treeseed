@@ -111,3 +111,22 @@ export async function historicalFiles(directory: string) {
     },
   };
 }
+
+export function decodeArchiveBlob(encoded: string, invalid: (message: string) => Error) {
+  const bytes = Buffer.from(encoded, 'base64');
+  if (bytes.toString('base64') !== encoded) throw invalid('An artifact uses invalid base64 encoding.');
+  return bytes;
+}
+
+export function verifyArchiveBlob(encoded: string, sha256: string, invalid: (message: string) => Error) {
+  const bytes = decodeArchiveBlob(encoded, invalid);
+  if (createHash('sha256').update(bytes).digest('hex') !== sha256) throw invalid('A retained artifact has an invalid checksum.');
+  return bytes;
+}
+
+export async function storeArchiveBackup(files: HistoricalFiles, id: string,
+  prefix: AsyncIterable<string | Uint8Array> | Iterable<string | Uint8Array>, retain: () => Promise<BlobRef[]>,
+) {
+  const recipe = { prefixDigest: await files.storeContent(prefix), blobs: await retain() };
+  return { recipe, ...await files.writeBackup(id, recipe) };
+}

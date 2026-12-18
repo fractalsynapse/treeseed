@@ -1,0 +1,58 @@
+---
+interface Props {
+  state?: string; regionLabel?: string; title: string; path: string; action: string; arrow?: boolean; sideAction?: boolean;
+  tone?: 'positive' | 'attention' | 'neutral'; layout?: 'ballot' | 'callout' | 'directory';
+  outline?: boolean;
+}
+const { state, regionLabel, title, path, action, arrow, sideAction, layout, outline, tone = 'positive' } = Astro.props;
+const inlineArrow = layout === 'directory' && arrow;
+---
+<section class:list={['participation-priority', tone, layout, { 'side-action': sideAction }]} aria-label={regionLabel ?? state ?? title}>
+  <div>{state && <p class="priority-state">{state}</p>}<h2><slot name="heading">{title}</slot></h2><slot /></div>
+  <a href={path} aria-label={inlineArrow ? action : undefined} class:list={[outline || tone === 'neutral' ? 'secondary-action' : 'primary-action', { 'editorial-button': layout }]}>
+    {inlineArrow ? action + ' →' : action}{arrow && !inlineArrow && <span aria-hidden="true">→</span>}
+  </a>
+</section>
+
+<style>
+  .participation-priority { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: clamp(16px, 2.5vw, 24px); border-radius: 8px; background: var(--positive-tint); }
+  .attention { background: var(--attention-tint); }
+  .neutral { background: var(--surface); border: 1px solid var(--divider); }
+  a span { margin-inline-start: 12px; }
+  .participation-priority .priority-state { margin: 0; font-size: 14px; font-weight: 700; color: var(--primary); }
+  h2 { margin: 6px 0; }
+  .participation-priority :global(p) { color: var(--secondary); margin: 4px 0 0; }
+  .ballot { align-items: end; padding: 19px 22px; border-radius: 9px; gap: 14px 20px; }
+  .ballot h2, .callout h2 { margin: 0; font-weight: 650; letter-spacing: -.038em; }
+  .ballot h2 { font-size: clamp(23px, 2.15vw, 31px); }
+  .ballot :global(p) { font-size: 14px; }
+  .ballot .priority-state { margin-bottom: 5px; }
+  .ballot a { flex-shrink: 0; }
+  .callout { flex-wrap: nowrap; border-radius: 6px; padding: 17px 21px; gap: 12px 20px; }
+  .callout h2 { font-size: clamp(22px, 2vw, 28px); }
+  .callout :global(p) { margin-top: 6px; }
+  .editorial-button span { margin-inline-start: 0; }
+  .directory { padding: 16px 19px; border-radius: 6px; gap: 14px; }
+  .directory h2 { margin: 0; font-size: 26px; font-weight: 700; line-height: 1.12; letter-spacing: -.038em; }
+  .directory :global(p) { margin-top: 3px; font-size: 15px; line-height: inherit; }
+  .directory .editorial-button { gap: 4px; min-height: 44px; padding: 8px 16px; font-weight: 680; line-height: 1.55; }
+  @media (min-width: 921px) {
+    .side-action { flex-wrap: nowrap; }
+    .side-action > div { min-width: 0; flex: 1; }
+    .side-action > a { flex-shrink: 0; max-width: 40%; }
+  }
+  @media (max-width: 760px) {
+    h2 { font-size: 1.375rem; letter-spacing: -.02em; }
+    .attention h2 { font-size: 1.3rem; }
+    .participation-priority :global(p) { font-size: .9375rem; line-height: 1.5; }
+    a { font-size: .875rem; }
+    .ballot, .callout { padding: 15px; }
+    .ballot :global(p) { font-size: 14px; line-height: inherit; }
+    .callout { flex-wrap: wrap; }
+    .callout h2 { font-size: 22px; }
+    .callout :global(p) { line-height: inherit; }
+    .directory { flex-direction: column; align-items: start; padding: 13px 15px; }
+    .directory h2 { font-size: 22px; }
+    .directory :global(p) { line-height: inherit; }
+  }
+</style>

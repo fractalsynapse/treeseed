@@ -70,9 +70,30 @@ The `application-runtime` plugin composes the selected Web, API and MCP Cordis g
 ## Package interfaces
 
 - `/sdk`, `/runtime`, and `/profile` define and compose Cordis plugins. `/profiles/publication` exports the bundled YAML profile.
-- `/identity`, `/identity/browser`, `/identity/session-tokens`, and `/identity/accounts` cover OIDC, browser sessions, and the Keycloak account adapter. The standalone app links to the realm’s Account Console.
+- `/identity`, `/identity/browser`, `/identity/session-tokens`, and `/identity/accounts` cover OIDC, browser sessions, and the Keycloak account adapter. The standalone app manages usernames, verified email changes, passwords, and notice preferences in its own workspace.
 - `/contracts` and `/operations` compile catalogs and dispatch contracted operations. `/web/gateway`, `/transport`, and `/mcp` expose the respective gateway contracts. The matching `/web/gateway-plugin`, `/api/gateway-plugin`, and `/mcp/gateway-plugin` modules expose the default Cordis providers.
 - `/publishing`, `/publishing/release-service`, `/publishing/reader`, `/publishing/export`, and `/documents` implement exact editions, reviews, releases, public reads and export.
 - `/working-groups`, `/publishing/books`, `/publishing/collections`, and `/publishing/export-storage` expose the service contracts and providers for those capabilities.
+- The `publishingDataAccess` service provides `readProjection` for joining shared records in one statement, `workspaces.pageWorkspaceRecords` for signed workspace pagination, and `identityRestore` for restoring an identity within a caller’s transaction.
 - `/postgres`, `/migrations`, `/idempotency`, `/digest`, `/artifacts`, and `/xml/snapshots` support shared transactional writes and artifact generation.
 - `/astro`, `/client`, `/reader`, `/book-sections`, `/editions`, and `/theme.css` support the shared web and book interfaces.
+
+## Select installed catalogs
+
+A product can reference its sitemap, OpenAPI catalog and MCP catalog by relative package path or by an installed npm export. TreeSeed hashes the resolved catalog files in the profile lock. Derivatives supply their own catalogs and Cordis bindings. The standalone profile uses the publishing app catalogs.
+
+The bundled `oidcHandoffs` service issues and consumes single-use browser handoffs in the selected profile scope. Pass the OIDC state, verifier and nonce and only the continuation fields the product needs. Keep admission, recovery disposition and account linking decisions in the product plugin.
+
+## Reuse account, workspace, and publishing UI
+
+Use the exported Astro components and React controls from the owning package. Pass the selected product’s route bindings, labels, and scoped operation endpoints. Mount the page through the profile’s Web contribution.
+
+- Account pages can use `/ui/account/AuthPanel.astro`, `/ui/account/SignInChoices`, `/ui/account/AccountLinks`, and `/ui/account/NoticeList.astro`. Identity adapters retain product-specific account binding and recovery decisions. TreeSeed supplies continuation proof, provider settings, grant storage, and recovery case persistence.
+- Workspace pages can use `/ui/workspace/WorkspaceShell.astro`, `/ui/workspace/RecordRows.astro`, `/ui/workspace/CollectionPager.astro`, and `/ui/workspace/RecordCommand`. Supply authorized navigation, UI actions, and data projected by the selected service. Product-scoped grants and notice topics can use the shared workspace repositories.
+- Publishing pages can use `/ui/reader/PublicEdition.astro`, `/ui/authoring/EditionText.astro`, `/ui/authoring/SectionDiff`, and `/ui/publication/PublicationControls`. Supply exact edition links, the publication policy, and any related records. `/publishing/public-pack` assembles a public Markdown pack from approved shelves and release projections.
+
+## Reuse publishing transfers
+
+The standalone profile registers `publishingTransfers` for private edition and collection import, XML export, and installation backup and restore. A derivative can reuse the service or register its own product behavior. Use `./xml/read` to validate uploads against the product's namespace and permitted XML profiles, `./xml/archive-files` to retain and verify content-addressed artifacts, `./xml/backup-worker` to run a serialized backup job, `./xml/review` to validate restore writes before confirmation, and `./xml/current-series` to manage authorized rolling and exact snapshots. Existing `./xml/format`, `./xml/snapshots`, and the injected `publishingExportStorage` service own shared encoding, snapshot, and download storage.
+
+A product that replaces the publishing site and owns a separate XML workflow can disable the `publishing-transfers` plugin along with `publication-site`. It can keep the common format, artifact, and review interfaces while supplying its own record graph, authorization rules, and schema. This leaves the publishing transfer migration confined to profiles that select that service.

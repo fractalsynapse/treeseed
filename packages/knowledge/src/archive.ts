@@ -46,7 +46,7 @@ export async function inspectArchiveSchema(db: Pick<PoolClient, 'query'>, bindin
   const names = new Map(bindings.map(binding => [physicalTable(binding), binding.name]));
   const { rows: tables } = await db.query<{ tablename: string }>("SELECT tablename FROM pg_tables WHERE schemaname='public'");
   const infrastructure = new Set(['installation_workspace', 'idempotent_writes', 'publication_previews',
-    'treeseed_schema_migrations', 'tree_users', 'browser_sessions', 'tree_signins', 'tree_groups', 'tree_members', 'tree_collections']);
+    'treeseed_schema_migrations', 'tree_users', 'browser_sessions', 'oidc_handoffs', 'tree_groups', 'tree_members', 'tree_collections']);
   if (tables.some(({ tablename }) => !names.has(tablename) && !infrastructure.has(tablename) && !exclusions.has(tablename))) {
     throw new Error('The database contains records without an archive disposition.');
   }

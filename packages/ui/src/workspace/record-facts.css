@@ -1,0 +1,14 @@
+.record-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 20px;
+  margin: 0 0 17px;
+  padding: 14px 0;
+  border-block: 1px solid var(--divider);
+}
+.record-facts dt { color: var(--secondary); font-size: 13px; font-weight: 640; }
+.record-facts dd { margin: 2px 0 0; font-weight: 620; }
+
+@media (max-width: 760px) {
+  .record-facts { gap: 10px 12px; }
+}

@@ -1,4 +1,5 @@
 ---
+import VisitorPreview from '../../../../packages/ui/src/publication/VisitorPreview.astro';
 import PublishingView from "./PublishingView.astro";
 import { loadPublishingView } from "./publishing-view.ts";
 if (Astro.request.method !== 'POST') return new Response(null, { status: 404 });
@@ -6,4 +7,8 @@ const view = await loadPublishingView(Astro.locals, 'previewPublishingCollection
 if (view instanceof Response) return view;
 Astro.response.status = view.status;
 ---
-<PublishingView title={view.title} body={view.body} signedIn={view.signedIn} />
+<PublishingView title={view.title} body="" signedIn={view.signedIn}>
+  <VisitorPreview intro="Review the ordered editions and links before publishing this collection.">
+    <Fragment set:html={view.body} />
+  </VisitorPreview>
+</PublishingView>

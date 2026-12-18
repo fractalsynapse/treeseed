@@ -1,0 +1,63 @@
+---
+import { formatArchiveTime } from '../exports/archive-time.js';
+interface Props {
+  events: {
+    id: string; title: string; occurredAt: string; actorId: string; actorLabel?: string; onBehalfOfId?: string; onBehalfOfLabel?: string;
+    target: { id: string; versionId?: string }; targetLabel?: string; reviewPath?: string;
+    resultHeading?: string; resultLabel: string; reason?: string; related?: { label: string; path: string; title: string };
+  }[];
+}
+const { events } = Astro.props;
+---
+<section class="audit-events" aria-label="Recent events">
+  <h2>Recent events</h2>
+  {events.length ? <ul>{events.map((event) => {
+    const path = event.reviewPath;
+    const actor = event.actorLabel ?? event.actorId;
+    const sponsor = event.onBehalfOfLabel ?? event.onBehalfOfId;
+    const target = event.targetLabel ?? event.target.id;
+    return <li>
+      <details>
+        <summary>
+          <span class="event-subject"><strong>{event.title}</strong><span>{target}</span></span>
+          <span class="event-date"><time datetime={event.occurredAt}>{formatArchiveTime(event.occurredAt, ' · ')}</time>
+            <span>{actor}{sponsor ? ` · On behalf of ${sponsor}` : ''}</span></span>
+        </summary>
+        <dl class="record-facts event-detail">
+          <div><dt>Event ID</dt><dd>{event.id}</dd></div>
+          <div><dt>Actor</dt><dd>{actor}{event.actorLabel && <small>{event.actorId}</small>}</dd></div>
+          <div><dt>Record</dt><dd>{path ? <a href={path}>{target}</a> : target}{event.targetLabel && <small>{event.target.id}</small>}</dd></div>
+          {event.related && <div><dt>{event.related.label}</dt><dd><a href={event.related.path}>{event.related.title}</a></dd></div>}
+          <div><dt>{event.resultHeading ?? 'Result'}</dt><dd>{event.resultLabel}</dd></div>
+          {sponsor && <div><dt>On behalf of</dt><dd>{sponsor}{event.onBehalfOfLabel && <small>{event.onBehalfOfId}</small>}</dd></div>}
+          {event.target.versionId && <div><dt>Record revision</dt><dd>{event.target.versionId}</dd></div>}
+          {event.reason && <div><dt>Reason</dt><dd>{event.reason}</dd></div>}
+        </dl>
+      </details>
+    </li>;
+  })}</ul> : <p>No events are available.</p>}
+</section>
+<style>
+  .audit-events { background: var(--surface); border: 1px solid var(--divider); border-radius: 9px; padding: 20px 22px; }
+  h2 { margin: 0; font-size: clamp(23px, 2.15vw, 31px); font-weight: 650; letter-spacing: -.038em; }
+  ul { list-style: none; padding: 0; margin: 13px 0 0; }
+  li { border-top: 1px solid var(--divider); }
+  summary { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; gap: 6px 16px; align-items: center; padding-block: 12px; cursor: pointer; }
+  summary::-webkit-details-marker { display: none; }
+  summary::after { content: '▸'; color: var(--link); font-size: 18px; }
+  details[open] summary::after { content: '▾'; }
+  .event-subject strong { display: block; color: var(--link); font-size: 17px; }
+  .event-date span, .event-subject span { display: block; margin-top: 2px; font-size: 14px; color: var(--secondary); }
+  dd { overflow-wrap: anywhere; }
+  dd a { display: inline-flex; align-items: center; font-size: 14px; font-weight: 650; text-underline-offset: 4px; }
+  small { display: block; color: var(--secondary); font-size: 13px; }
+  .event-detail { padding-inline: 13px; background: var(--subtle); border: 0; border-radius: 6px; }
+  @media (max-width: 760px) {
+    .audit-events { padding: 16px 15px; }
+  }
+  @media (max-width: 600px) {
+    summary { grid-template-columns: minmax(0, 1fr) auto; }
+    .event-date { grid-row: 2; }
+    summary::after { grid-column: 2; }
+  }
+</style>
