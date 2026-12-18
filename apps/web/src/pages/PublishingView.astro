@@ -1,22 +1,24 @@
 ---
 import ExportSelector from '../../../../packages/ui/src/exports/ExportSelector.astro';
 import PageFrame from '../../../../packages/ui/src/public/PageFrame.astro';
+import treeseedLogo from '../../../../packages/ui/src/assets/treeseed-logo.png';
 const { title, body, signedIn } = Astro.props;
 const { publishingAccountUrl } = Astro.locals as { publishingAccountUrl: string };
 const { publishingBrandProfile } = Astro.locals as { publishingBrandProfile: () => Promise<import('../../../../packages/workspace/src/branding-contract.ts').BrandProfile> };
 const { branding } = (await publishingBrandProfile()).profile;
+const logo = branding?.logoPath ?? treeseedLogo.src;
 const path = Astro.url.pathname;
 const workspace = signedIn && (path === '/work' || path.startsWith('/work/'));
 const reader = path.startsWith('/read/') && Astro.response.status < 400;
 const onLibrary = path === '/';
 ---
-<PageFrame {title} product="TreeSeed" icon={branding?.faviconPath ?? branding?.logoPath} skipLink>
+<PageFrame {title} product="TreeSeed" icon={branding?.faviconPath ?? logo} skipLink>
   <link slot="head" rel="stylesheet" href="/theme.css" />
   <div class:list={['publishing-site', { 'workspace-site': workspace }]}>
     <header class="publishing-header">
       <div class="publishing-masthead">
         <a class="publishing-brand" href="/">
-          {branding?.logoPath ? <img class="brand-logo" src={branding.logoPath} alt="" /> : <span class="seed-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>}
+          <img class="brand-logo" src={logo} alt="" />
           {branding?.wordmarkPath ? <img class="brand-wordmark" src={branding.wordmarkPath} alt="TreeSeed" /> : 'TreeSeed'}
         </a>
         {workspace ? (

@@ -72,18 +72,7 @@ body:has(.treeseed-provider) #kc-header-wrapper { visibility: hidden; }
   letter-spacing: -.045em;
   text-decoration: none;
 }
-.seed-mark {
-  display: grid;
-  width: 25px;
-  height: 25px;
-  grid-template: repeat(2, 1fr) / repeat(2, 1fr);
-  gap: 2px;
-  color: var(--primary);
-}
-.seed-mark i { background: currentColor; border-radius: 100% 100% 20% 100%; }
-.seed-mark i:nth-child(2) { transform: rotate(90deg); }
-.seed-mark i:nth-child(3) { transform: rotate(-90deg); }
-.seed-mark i:nth-child(4) { transform: rotate(180deg); }
+.treeseed-logo { flex-shrink: 0; object-fit: contain; }
 .treeseed-provider .treeseed-intro { color: var(--secondary); margin: 0 0 22px; line-height: 1.6; }
 .treeseed-provider .treeseed-error { padding: 12px 14px; margin: 0 0 18px; border-radius: 6px; background: #fbe8e9; color: var(--error-text); }
 .treeseed-provider .treeseed-help { border-top: 1px solid var(--divider); margin: 22px 0 0; padding: 14px 0 0; }

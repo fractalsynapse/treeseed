@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.1.0-beta.21]
+
+- Use the supplied TreeSeed logo and default favicon in the publishing application and bundled Keycloak theme. Keep saved workspace branding in place.
+
 ## [0.1.0-beta.20]
 
 - Export shared Astro pages that derivatives can bind to their own approved route catalogs. Resolve Cordis-contributed layouts and panels as part of the locked Web build.

@@ -11,7 +11,7 @@
       <div class="treeseed-provider">
         <div class="treeseed-masthead">
           <a class="treeseed-provider-name" href="${properties.treeseedOrigin}/">
-            <span class="seed-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+            <img class="treeseed-logo" src="${url.resourcesPath}/img/logo.png" width="25" height="25" alt="">
             ${organization}
           </a>
           <a href="${signIn}">Back to sign in</a>

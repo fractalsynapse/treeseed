@@ -15,6 +15,7 @@ for (const path of [
   'apps/web/src/shared-pages',
   'apps/web/src/host',
   'config/postgres/migrations',
+  'packages/ui/src/assets/treeseed-logo.png',
   'packages/ui/src/public/BookReader.astro',
   'packages/ui/src/public/EditionHeading.astro',
   'packages/ui/src/public/NotFound.astro',

@@ -52,20 +52,6 @@
   text-decoration: none;
 }
 
-.seed-mark {
-  display: grid;
-  width: 25px;
-  height: 25px;
-  grid-template: repeat(2, 1fr) / repeat(2, 1fr);
-  gap: 2px;
-  color: var(--primary);
-}
-
-.seed-mark i { background: currentColor; border-radius: 100% 100% 20% 100%; }
-.seed-mark i:nth-child(2) { transform: rotate(90deg); }
-.seed-mark i:nth-child(3) { transform: rotate(-90deg); }
-.seed-mark i:nth-child(4) { transform: rotate(180deg); }
-
 .masthead-actions { display: flex; align-items: center; gap: clamp(8px, 2vw, 24px); }
 .masthead-actions form { margin: 0; }
 .masthead-actions a, .publishing-footer a { font-weight: 650; }

@@ -19,6 +19,8 @@ Use warm paper for the canvas, off-white for cards and forms, a subtle surface f
 
 Use Space Grotesk for headings and Geist for text, navigation, labels, and metadata. Keep reading text near 17 px and 68 characters per line. Use a 4 px spacing rhythm, 6 px control radii, 9–12 px card radii, and 44 px touch targets. The light palette is the implemented reference for this pass.
 
+Use the supplied [TreeSeed logo](../packages/ui/src/assets/treeseed-logo.png) in the application and Keycloak mastheads and as the default favicon. The application uses a saved workspace logo in its masthead and chooses a saved favicon, then a saved logo, before the product favicon. Earlier mockups show the former four-leaf mark.
+
 ## Page anatomy
 
 | Surface | Design |
