@@ -1,10 +1,11 @@
 version: 1
-digest: 642abf4c9623f038d88e983df246ff86eefa375a1087cd83eb62bae42785d744
+digest: 3c519ecac05b1b1419065f5a14d171876ef535db8951cc106e87202f4ffd77fd
 name: publication
 plugins:
   - publishing-database
   - publishing-policy
   - publishing-releases
+  - publishing-workflows
   - publishing-document-versions
   - browser-session-storage
   - publishing-presentation
@@ -18,7 +19,6 @@ plugins:
   - publishing-data-access
   - working-groups
   - application-runtime
-  - publishing-accounts
   - publishing-branding
   - publishing-notices
   - oidc-handoffs
@@ -26,6 +26,7 @@ plugins:
   - publishing-identity
   - publishing-collections
   - publishing-transfers
+  - publishing-accounts
   - publishing-search
   - publication-site
 routes:

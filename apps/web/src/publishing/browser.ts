@@ -1,4 +1,6 @@
-import { parse, serialize } from 'hono/utils/cookie';
+import { browserAction } from '../../../../packages/access/src/browser-action.ts';
+import { browserSignInCookies, browserSignInHandlers } from '../../../../packages/access/src/browser-flow.ts';
+import { parse } from 'hono/utils/cookie';
 import type { NativeHandler } from '../../../../packages/sdk/src/sdk.ts';
 import { html } from 'hono/html';
 import { readFileSync } from 'node:fs';
@@ -69,9 +71,8 @@ async function readForm(request: Request): Promise<Fields> {
 
 export function publishingBrowser(origin: URL, identity: Identity, { groups: groupService, books: bookService, collections: collectionService, transfers, accounts, branding, search, notices }: Services, presentation: PublishingPresentation) {
   const { css, editor, page, releaseReader } = presentation;
-  const cookies = { secure: origin.protocol === 'https:', httpOnly: true, sameSite: 'Lax' as const, path: '/' };
   const sessionName = 'treeseed_session';
-  const signInName = 'treeseed_signin';
+  const signInCookies = browserSignInCookies(origin, { proof: 'treeseed_signin', session: sessionName });
   const cookie = (request: Request, name: string) => parse(request.headers.get('cookie') ?? '', name)[name];
 
   async function view(title: string, body: ReturnType<typeof html>, actor?: Actor, status = 200) {
@@ -80,7 +81,11 @@ export function publishingBrowser(origin: URL, identity: Identity, { groups: gro
   }
 
   const managedAccount = accountBrowser(origin, accounts, identity, request => cookie(request, sessionName),
-    (location, key) => redirect(location, 303, new Headers({ 'Set-Cookie': serialize(signInName, key, { ...cookies, maxAge: 600 }) })));
+    (location, key) => {
+      const action = browserAction(new Request(origin));
+      signInCookies.setProof(action, key);
+      return action.redirect(location, 303);
+    });
   const manageBrand = brandBrowser(origin, branding, identity, request => cookie(request, sessionName));
   const externalOrigin = process.env.TREESEED_PUBLIC_READER_ORIGIN;
   const externalReader = externalOrigin ? new URL(externalOrigin) : undefined;
@@ -262,23 +267,27 @@ export function publishingBrowser(origin: URL, identity: Identity, { groups: gro
     'publishing-theme': () => new Response(css, { headers: { 'Content-Type': 'text/css; charset=utf-8' } }),
     ...Object.fromEntries(fonts.map(({ name, bytes }) => ['publishing-font-' + name,
       () => new Response(bytes, { headers: { 'Content-Type': 'font/woff2' } })])),
-    async 'publishing-sign-in'() {
-      const { key, url } = await identity.begin();
-      return redirect(url.href, 303, new Headers({ 'Set-Cookie': serialize(signInName, key, { ...cookies, maxAge: 600 }) }));
-    },
-    async 'publishing-auth-callback'(request) {
-      const { session, destination } = await identity.complete(request.url, cookie(request, signInName), cookie(request, sessionName));
-      const actor = await identity.actor(session);
-      if (actor) await transfers.claimGrants(actor);
-      const headers = new Headers();
-      headers.append('Set-Cookie', serialize(signInName, '', { ...cookies, maxAge: 0 }));
-      if (session) headers.append('Set-Cookie', serialize(sessionName, session, { ...cookies, maxAge: 28800 }));
-      return redirect(destination, 303, headers);
-    },
-    async 'publishing-sign-out'(request) {
-      await identity.signOut(cookie(request, sessionName));
-      return redirect('/', 303, new Headers({ 'Set-Cookie': serialize(sessionName, '', { ...cookies, maxAge: 0 }) }));
-    },
+    ...browserSignInHandlers({ signIn: 'publishing-sign-in', callback: 'publishing-auth-callback', signOut: 'publishing-sign-out' }, {
+      origin,
+      async begin(action) {
+        const { key, url } = await identity.begin();
+        signInCookies.setProof(action, key);
+        return action.redirect(url.href, 303);
+      },
+      async complete(action) {
+        const { session, destination } = await identity.complete(action.request.url, signInCookies.proof(action), signInCookies.session(action));
+        const actor = await identity.actor(session);
+        if (actor) await transfers.claimGrants(actor);
+        signInCookies.clearProof(action);
+        if (session) signInCookies.setSession(action, session, { maxAge: 28800 });
+        return action.redirect(destination, 303);
+      },
+      async signOut(action) {
+        await identity.signOut(signInCookies.session(action));
+        signInCookies.clearSession(action);
+        return action.redirect('/', 303);
+      },
+    }),
   };
 
   function secure(handle: NativeHandler): NativeHandler {

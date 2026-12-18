@@ -30,7 +30,10 @@ The original founding, governance, and progress packages belong to TeamSeed. Tre
 | [`publishingBooks`](../packages/knowledge/src/publishing-editions.ts) | Book and linked-edition behavior over the document version service. |
 | [`publishingCollections`](../packages/publication/src/collections.ts) | Ordered exact editions, collection reviews, and release projections over the release service. |
 | [`browserSessionStorage`](../packages/access/src/browser-sessions.ts) | Browser session persistence, expiry, rotation, and revocation. The consuming product controls its identity verification policy. |
-| [`identityAccounts`](../packages/access/src/keycloak-accounts.ts) | Keycloak account adapter behind TreeSeed’s in-app credential management. |
+| [`identityAccounts`](../packages/access/src/keycloak-accounts.ts) | Keycloak account adapter behind TreeSeed’s in-app credential management. The same plugin supplies `identityRealmPresentation` for realm presentation updates. |
+| [`browserSignIn`](../packages/access/src/browser-flow.ts) | OIDC authorization, callback proof, native handler dispatch, and browser cookies. |
+| [`accountWorkflows`](../packages/access/src/account-workflow.ts) | Reauthentication, credential and verified-address changes, and workspace sign-in settings. |
+| [`publishingWorkflows`](../packages/publication/src/publishing-workflows.ts) | Record publication review, release and withdrawal, saved Markdown exports, current XML snapshot lifecycles, and Historical knowledge backup scheduling and archive assembly. |
 | [`publishingTransfers`](../packages/publication/src/publishing-transfers.ts) | Standalone group XML exports, private import review and commit, installation backups, and logical restore. Registers its own migration. |
 | [`publishingExportStorage`](../packages/knowledge/src/export-storage.ts) | Markdown and XML artifacts, retained files, and streamed archive storage. |
 
@@ -39,6 +42,8 @@ Books and collections authorize through the selected working-group provider. Col
 ## Shared identity and workspace migrations
 
 The publishing bundle includes the workspace records, identity records, and OIDC handoff migrations. A random browser token binds each OIDC handoff to its state and selected scope. TreeSeed consumes the handoff atomically and delegates the authenticated result to the profile’s identity policy.
+
+A derivative binds workflow providers to its own approved route and operation IDs in a Cordis contribution. Identity policy supplies the participant lookup and rules for the verified provider claims. Publishing policy supplies authority, the public edition projection, and any product event to record in the release transaction. The shared services own preview digests, replay, exact release and export pins, and session verification. [Workflow providers](../packages/publication/src/publishing-workflows.ts) · [Identity provider](../packages/access/src/identity-plugin.ts)
 
 The publication profile selects the gateway catalogs in the TreeSeed apps. Each derivative supplies its own route, HTTP, and MCP catalogs through its profile. The profile lock records the content hash of each selected catalog.
 

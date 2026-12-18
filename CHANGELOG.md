@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.1.0-beta.22]
+
+- Provide shared Cordis workflows for document and edition changes, publication review and withdrawal, exact reads, and Markdown and XML export.
+- Share OIDC handoffs, browser sessions, credential changes, workspace sign-in settings, and Keycloak realm presentation across profiles.
+- Share Historical knowledge backup scheduling and archive assembly while allowing derivatives to supply their own authorization, records, and XML format.
+
 ## [0.1.0-beta.21]
 
 - Use the supplied TreeSeed logo and default favicon in the publishing application and bundled Keycloak theme. Keep saved workspace branding in place.
