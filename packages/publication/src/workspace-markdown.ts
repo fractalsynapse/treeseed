@@ -1,0 +1,73 @@
+import type { Pool, PoolClient } from 'pg';
+import type { PublishingDataAccess } from '../../runtime/src/data-access.ts';
+import type { Json } from '../../runtime/src/digest.ts';
+import type { ArtifactStore } from '../../knowledge/src/artifacts.ts';
+
+type ActorScope = { workspaceId: string; id: string };
+export type MarkdownEdition = { documentId: string; versionId: string; title: string; effectiveAt: string; citationUri: string };
+type SavedReceipt = { exportId: string; asOf: string; documentCount: number; filename: string; sha256: string };
+type ExportContext<Actor, Receipt extends SavedReceipt> = {
+  authorize(actor: Actor): void;
+  unavailable(): Error;
+  idempotencyConflict(message: string): Error;
+  referenceTime(): Date | undefined;
+  visibleEditions(db: Pool | PoolClient, actor: Actor, editions: readonly MarkdownEdition[]): Promise<boolean>;
+  prepare(db: PoolClient, actor: Actor, cutoff: Date, selected?: string[]): Promise<{
+    editions: MarkdownEdition[]; body: Iterable<string> | AsyncIterable<string>;
+  }>;
+  receipt(base: SavedReceipt, selected: boolean, origin?: string): Receipt;
+};
+
+const singleLine = (value: string) => value.replace(/[\r\n]+/g, ' ');
+
+export function* workspaceMarkdown(title: string, cutoff: Date, editions: readonly {
+  entry: MarkdownEdition; number: number; body: string; details: Iterable<string>;
+}[]) {
+  yield `# ${singleLine(title)} knowledge pack\n\nApproved workspace editions in force as of ${cutoff.toISOString()}.\n\n`;
+  for (const { entry, number, body, details } of editions) {
+    yield `## ${singleLine(entry.title)}\n\nEdition ${number} · Effective ${entry.effectiveAt}\n\nCitation: ${entry.citationUri}\n\n`;
+    yield* details;
+    yield body;
+    yield '\n\n---\n\n';
+  }
+}
+
+export function workspaceMarkdownExports<Actor extends ActorScope, Receipt extends SavedReceipt>(
+  data: Pick<PublishingDataAccess, 'commitIntent' | 'exports'>, pool: Pool, artifacts: ArtifactStore, policy: ExportContext<Actor, Receipt>, prefix: string,
+) {
+  async function savedExport(db: Pool | PoolClient, actor: Actor, id: string) {
+    policy.authorize(actor);
+    return data.exports.readAuthorizedMarkdownArtifact<Receipt, MarkdownEdition>(db, actor.workspaceId, id,
+      editions => policy.visibleEditions(db, actor, editions), policy.unavailable);
+  }
+
+  return {
+    create(actor: Actor, selected: string[] | undefined, idempotencyKey: string, origin?: string) {
+      const selection = selected ? [...selected].sort() : undefined;
+      return data.commitIntent<Json>(pool, { workspaceId: actor.workspaceId, actorId: actor.id, operationId: 'createKnowledgeExport',
+        targetId: actor.workspaceId, idempotencyKey, normalizedInput: { documentIds: selection ?? null } }, {
+        async authorize(db, replay) {
+          policy.authorize(actor);
+          if (replay && typeof replay === 'object' && !Array.isArray(replay) && typeof replay.exportId === 'string') {
+            await savedExport(db, actor, replay.exportId);
+          }
+        },
+        async execute(db) {
+          const cutoff = policy.referenceTime() ?? new Date();
+          const { editions, body } = await policy.prepare(db, actor, cutoff, selection);
+          const receipt = await data.exports.saveWorkspaceMarkdown(db, artifacts, actor.workspaceId, cutoff, prefix, editions, body,
+            base => policy.receipt(base, Boolean(selection), origin));
+          return receipt as unknown as Json;
+        },
+      }, policy.idempotencyConflict) as Promise<Receipt>;
+    },
+    async read(actor: Actor, id: string) {
+      const saved = await savedExport(pool, actor, id);
+      return { ...saved, markdown: await artifacts.read(id) };
+    },
+    async download(actor: Actor, id: string) {
+      const { receipt } = await savedExport(pool, actor, id);
+      return data.exports.downloadMarkdownArtifact(artifacts, id, receipt.filename);
+    },
+  };
+}

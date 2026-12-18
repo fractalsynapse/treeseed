@@ -37,6 +37,16 @@ export function resolvePublicEdition<Publication extends Entry>(
     item.id !== entry.id && item.edition.slug === slug && item.edition.versionId) };
 }
 
+export function projectPublicEdition<Publication extends Entry, View extends object>(
+  snapshot: ReturnType<typeof indexPublicEditions<Publication>>, slug: string, versionId: string | undefined,
+  project: (entry: Publication, exact: boolean, earlier?: Publication) => View, unavailable: () => Error,
+) {
+  const resolved = resolvePublicEdition(snapshot, slug, versionId);
+  if (!resolved) throw unavailable();
+  const { entry, bodyMarkdown, earlier } = resolved;
+  return { ...project(entry, Boolean(versionId), earlier), bodyMarkdown, publishedAt: entry.publishedAt };
+}
+
 export const livePublicEditions = <Publication extends Entry>(snapshot: ReturnType<typeof indexPublicEditions<Publication>>) =>
   [...snapshot.current.values()].filter(entry => !entry.withdrawn);
 

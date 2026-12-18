@@ -1,3 +1,4 @@
+import { pollTask } from '../../runtime/src/poll-task.ts';
 import { definePlugin } from '../../sdk/src/sdk.ts';
 
 export type RealmCredentials = { clientId: string; clientSecret: string } | { username: string; password: string };
@@ -22,6 +23,26 @@ export function keycloakRealmAdmin(issuer: URL, backchannel: URL, credentials: R
       body: init.body ? JSON.stringify(init.body) : undefined, signal: AbortSignal.timeout(5_000), redirect: 'error',
     });
   };
+}
+
+export async function syncKeycloakPresentation(onDispose: (register: () => () => Promise<void>) => void,
+  admin: () => Promise<RealmRequest>, displayName: () => Promise<string>) {
+  let lastName: string | undefined;
+  async function sync() {
+    const name = await displayName();
+    if (name === lastName) return;
+    const realm = await admin();
+    const current = await realm();
+    if (!current.ok) throw new Error('The bundled identity realm is unavailable.');
+    const settings = await current.json() as { displayName?: string; editUsernameAllowed?: boolean };
+    if (settings.displayName !== name || !settings.editUsernameAllowed) {
+      const updated = await realm('', { method: 'PUT', body: { displayName: name, editUsernameAllowed: true } });
+      if (!updated.ok) throw new Error('The bundled identity realm settings could not be updated.');
+    }
+    lastName = name;
+  }
+  await sync();
+  onDispose(() => pollTask(sync, () => console.error('The bundled identity profile could not be synchronized.'), 2_000));
 }
 
 export type AccountDetails = { username: string; email?: string; emailVerified: boolean };
@@ -92,12 +113,14 @@ export function keycloakAccounts(realm: RealmRequest) {
 declare module 'cordis' {
   interface Context {
     identityAccounts: typeof keycloakAccounts;
+    identityRealmPresentation: typeof syncKeycloakPresentation;
   }
 }
 
 export default definePlugin({
-  provides: ['identityAccounts'],
+  provides: ['identityAccounts', 'identityRealmPresentation'],
   apply(ctx) {
     ctx.provide('identityAccounts', keycloakAccounts);
+    ctx.provide('identityRealmPresentation', syncKeycloakPresentation);
   },
 });
