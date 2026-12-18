@@ -1,0 +1,108 @@
+---
+import WorkspaceLayout from 'virtual:treeseed/web-components/workspaceLayout';
+import MarkdownExport from './MarkdownExport.astro';
+import DocumentCard from '../../../../packages/ui/src/workspace/DocumentCard.astro';
+import CollectionPager from '../../../../packages/ui/src/workspace/CollectionPager.astro';
+import { sharedPages } from './context.js';
+import './document-library.css';
+
+const { library, workspaceEntry, unavailable } = sharedPages(Astro.locals);
+const exportId = Astro.url.searchParams.get('export');
+const exportPage = exportId ? await library.export(Astro.request, exportId) : undefined;
+const page = exportPage ? undefined : await library.read(Astro.request);
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+const signIn = exportPage?.signIn ?? page?.signIn;
+if (signIn) return Astro.redirect(signIn);
+if (exportPage?.unavailable || page?.unavailable) return Astro.rewrite(unavailable.path);
+if (exportPage?.unavailableSnapshot) Astro.response.status = 404;
+const { account } = await workspaceEntry(Astro.request, Astro.url);
+const scopes = !exportPage && account && library.canListScopes(account) ? await library.scopes(Astro.request) : null;
+const { filters, groups = [], relationships = [], error, nextCursor } = page ?? {};
+const pagerFilters = new URLSearchParams(filters);
+const cursor = pagerFilters.get('cursor');
+pagerFilters.delete('cursor');
+const selectedType = filters?.get('types');
+const largeLibrary = groups.filter(({ page }) => page.nextCursor).length >= 3;
+const catalogGrid = largeLibrary || selectedType === library.featuredType?.id || Boolean(filters?.has('q'));
+const libraryTotal = largeLibrary && groups.every(({ page }) => page.total !== undefined)
+  ? groups.reduce((total, { page }) => total + (page.total ?? 0), 0) : undefined;
+const visibleGroups = groups.filter(({ page }) => page.items.length);
+const teamNames = new Map(scopes?.map(({ id, name }) => [id, name]));
+const { path, types, editions, defaultEdition, featuredType, storageKey } = library;
+const isFiltered = filters && [...filters.keys()].some(key => key !== 'cursor' && !(key === 'edition' && filters.get(key) === defaultEdition));
+const featuredResults = featuredType && filters?.getAll('types').join() === featuredType.id && filters.get('edition') !== 'draft' ? visibleGroups[0]?.page : undefined;
+const featuredTotal = featuredResults?.total;
+const resultRange = featuredResults && featuredTotal !== undefined && (cursor || nextCursor)
+  ? { id: featuredType!.rangeId, count: featuredResults.items.length, total: featuredTotal } : undefined;
+---
+{exportPage ? <MarkdownExport state={exportPage.presentation} library={path} /> : <WorkspaceLayout mainClass="knowledge-directory" title="Knowledge">
+  <header class="shelf-header">
+    <div><h1>Knowledge</h1><p>Find the official documents and working guides you can access.</p></div>
+    {account && library.canDraft(account) && <a class="primary-action editorial-button" href={library.createPath}>New document</a>}
+  </header>
+
+  <div class="library-content">
+    <form class="filters" role="search" aria-label="Find a document" action={path} data-library-filters>
+      {!scopes && filters?.has('teamId') && <input type="hidden" name="teamId" value={filters.get('teamId')} />}
+      <label for="knowledge-query">Find a document</label>
+      <div class="filter-query">
+        <input id="knowledge-query" name="q" type="search" value={filters?.get('q') ?? ''} placeholder="Search documents" maxlength="200" />
+        <button class="primary-action editorial-button" type="submit">Find documents</button>
+      </div>
+      <div class="filter-fields">
+        {scopes && <div><label for="document-scope">Scope</label><select id="document-scope" name="teamId">
+          <option value="">All visible scopes</option>
+          {scopes.map(({ id, name }) => <option value={id} selected={filters?.get('teamId') === id}>{name}</option>)}
+        </select></div>}
+        <div><label for="document-type">Document type</label><select id="document-type" name="types"><option value="">All document types</option>
+          {types.map(([type, label]) => <option value={type} selected={selectedType === type}>{label}</option>)}
+        </select></div>
+        <div><label for="document-edition">Document editions</label><select id="document-edition" name="edition">
+          {editions.map(([value, label]) => <option value={value} selected={(filters?.get('edition') ?? defaultEdition) === value}>{label}</option>)}
+        </select></div>
+        {relationships.map(relationship => {
+          const visible = selectedType === relationship.type || filters?.has(relationship.name);
+          return <div class="relationship" hidden={!visible}>
+            <label for={relationship.id}>{relationship.label}</label>
+            <select id={relationship.id} name={relationship.name} disabled={!visible} data-document-type={relationship.type}>
+              <option value="">{relationship.empty}</option>
+              {relationship.options.map(item => <option value={item.id} selected={filters?.get(relationship.name) === item.id}>{item.title}</option>)}
+            </select>
+          </div>;
+        })}
+        {isFiltered && <a class="clear-filters" href={path}>Clear filters</a>}
+      </div>
+    </form>
+
+    {error && <p role="status">{error} <a href={path}>Reset filters</a></p>}
+    {libraryTotal !== undefined && <p class="library-count">{libraryTotal} documents in force</p>}
+    <div class:list={['shelves', { 'shelf-catalog': catalogGrid }]}>
+      {visibleGroups.map((group) => <section aria-label={group.label}>
+        <div class="group-heading">
+          <h2>{featuredTotal !== undefined ? `${featuredTotal} ${featuredTotal === 1 ? featuredType!.singular : featuredType!.plural}` : group.label}</h2>
+          {group.link && group.page.nextCursor ? <a href={group.link}>View all {group.page.total !== undefined && `${group.page.total} `}
+            {group.moreLabel ?? 'documents'} <span aria-hidden="true">→</span></a>
+            : resultRange ? <span id={resultRange.id}>{cursor ? `${resultRange.count} shown · ${resultRange.total} documents`
+              : `Showing 1–${resultRange.count} of ${resultRange.total}`}</span>
+            : featuredTotal === undefined && isFiltered && group.page.total !== undefined && (!group.drafts || cursor || nextCursor) && <span>{group.page.items.length < group.page.total ? `${group.page.items.length} shown · ` : ''}{group.page.total} {group.page.total === 1 ? 'document' : 'documents'}</span>}
+        </div>
+        <div class="book-grid">{group.page.items.map((item) => <DocumentCard {item}
+          team={item.scopeId ? teamNames.get(item.scopeId) : undefined} />)}</div>
+      </section>)}
+    </div>
+    {!error && !groups.some((group) => group.page.items.length) && <p role="status">No documents match these filters. <a href={path}>Reset filters</a></p>}
+    {!error && <CollectionPager {storageKey} path={path} filter={pagerFilters} {cursor} nextCursor={nextCursor ?? null}
+      label="Document pages" appearance="editorial" {resultRange} />}
+  </div>
+</WorkspaceLayout>}
+
+<script>
+  const type = document.querySelector<HTMLSelectElement>('[data-library-filters] [name="types"]');
+  type?.addEventListener('change', () => {
+    for (const select of document.querySelectorAll<HTMLSelectElement>('[data-library-filters] [data-document-type]')) {
+      if (!select.parentElement) continue;
+      select.disabled = type.value !== select.dataset.documentType;
+      select.parentElement.hidden = select.disabled;
+    }
+  });
+</script>

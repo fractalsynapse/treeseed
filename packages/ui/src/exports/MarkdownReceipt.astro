@@ -1,0 +1,49 @@
+---
+import '../workspace/record-facts.css';
+
+interface Props {
+  source?: string;
+  showSelection: boolean;
+  selection: string;
+  cutoff: string;
+  fresh: string;
+  exactEditions: { path: string; title: string; number?: number }[];
+  receipt: { exportId: string; asOf: string; documentCount: number; filename: string; sha256: string; downloadPath: string };
+}
+const { source, showSelection, selection, cutoff, fresh, exactEditions, receipt }: Props = Astro.props;
+---
+      <section class="export-panel" aria-labelledby="snapshot-title">
+        <header><h2 id="snapshot-title">{source === 'mcp' ? 'Snapshot details' : showSelection ? 'Selected documents' : 'Snapshot ready'}</h2>
+          <span class="export-scope-label">{source === 'mcp' ? 'MCP export' : 'Workspace'}</span></header>
+        <dl class="record-facts">
+          {!showSelection && <div><dt>Scope</dt><dd>{selection}</dd></div>}
+          <div><dt>Included</dt><dd>{receipt.documentCount} approved {receipt.documentCount === 1 ? 'document' : 'documents'}</dd></div>
+          <div><dt>As of</dt><dd><time datetime={receipt.asOf}>{cutoff}</time></dd></div>
+          <div><dt>File</dt><dd>{receipt.filename}</dd></div>
+        </dl>
+        {showSelection && <ul class="selected-editions" aria-label="Included editions">{exactEditions.map(({ path, title, number }) =>
+          <li><a href={path}>{title}{number !== undefined && ` · Edition ${number}`}</a></li>)}</ul>}
+        <div class="export-actions"><a class="primary-action editorial-button" href={receipt.downloadPath} download data-export-download>Download Markdown</a>
+          <a href={fresh}>Change scope</a></div>
+        {!showSelection && <details class="snapshot-details"><summary>Snapshot details</summary>
+          <dl>{source && <><dt>Created through</dt><dd>{source.toUpperCase()}</dd></>}<dt>Pack</dt><dd>{receipt.exportId}</dd><dt>SHA-256</dt><dd><code>{receipt.sha256}</code></dd></dl>
+        </details>}
+      </section>
+<style>
+  .export-panel { min-width: 0; padding: 20px 22px; border: 1px solid var(--divider); border-radius: 9px; background: var(--surface); }
+  .export-panel dl { overflow-wrap: anywhere; }
+  .export-panel header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 13px 20px; margin-bottom: 13px; }
+  .export-scope-label { display: inline-flex; align-items: center; min-height: 26px; border-radius: 4px; padding: 3px 8px;
+    color: var(--primary); background: var(--positive-tint); font-size: 13px; font-weight: 660; }
+  .selected-editions { list-style: none; padding: 0; margin: 0 0 12px; font-weight: 650; }
+  .selected-editions li { border-bottom: 1px solid var(--divider); padding: 12px 0; }
+  .snapshot-details { border-top: 1px solid var(--divider); margin-top: 16px; padding-top: 12px; }
+  .snapshot-details summary { cursor: pointer; font-weight: 650; }
+  .snapshot-details dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; }
+  .snapshot-details dd { margin: 0; }
+  .export-actions > a:not(.editorial-button) { font-size: 14px; font-weight: 650; text-underline-offset: 4px; }
+  h2 { margin: 0; font-size: clamp(23px, 2.15vw, 31px); font-weight: 650; letter-spacing: -.038em; }
+  dt { color: var(--secondary); }
+  .export-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
+  @media (max-width: 760px) { .export-panel { padding: 16px 15px; } }
+</style>

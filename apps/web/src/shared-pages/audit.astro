@@ -1,0 +1,29 @@
+---
+import WorkspaceLayout from 'virtual:treeseed/web-components/workspaceLayout';
+import AuditEvents from 'virtual:treeseed/web-components/auditEvents';
+import CollectionPager from '../../../../packages/ui/src/workspace/CollectionPager.astro';
+import './book-actions.css';
+import './audit-directory.css';
+import { sharedPages } from './context.js';
+
+const { workspaceEntry, unavailable, audit } = sharedPages(Astro.locals);
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+const entry = await workspaceEntry(Astro.request, Astro.url);
+if (entry.redirect) return Astro.redirect(entry.redirect);
+if (!entry.account || !audit.allowed(entry.account)) return Astro.rewrite(unavailable.path);
+const cursor = Astro.url.searchParams.get('cursor');
+const filter = audit.filters(Astro.url.searchParams);
+const result = await audit.read(Astro.request, filter, cursor);
+if (!result) return Astro.rewrite(unavailable.path);
+const { path, administration, storageKey } = audit;
+const { caption, events, mode, nextCursor } = result;
+---
+<WorkspaceLayout mainClass="audit-directory" title="Audit" displayName={entry.account.displayName} capabilities={entry.account.capabilities}>
+  <a class="book-back" href={administration}>← Administration</a>
+  <h1 class="book-heading">Audit</h1>
+  <p class="book-context">{caption}</p>
+  <div class="audit-content">
+    <AuditEvents {events} {mode} />
+    <CollectionPager {storageKey} {path} {cursor} {filter} {nextCursor} label="Audit pages" appearance="editorial" />
+  </div>
+</WorkspaceLayout>

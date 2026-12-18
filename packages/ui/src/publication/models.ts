@@ -3,7 +3,7 @@ type EditionSummary = {
   editionPath: string;
   title: string;
   publishedAt: string;
-  versionId: string;
+  versionId: string | null;
   documentType: string | null;
 };
 export type PublishedRecord = {

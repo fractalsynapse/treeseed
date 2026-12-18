@@ -1,0 +1,25 @@
+---
+interface Props {
+  title: string; number: number; bylinePrefix?: string; date?: string; changes?: string;
+}
+const { title, number, bylinePrefix, date, changes } = Astro.props;
+---
+<section class="book-surface current-book-surface" aria-label="Document text">
+  <h2>{title}</h2>
+  <p class="byline">{bylinePrefix}Version {number}{date && ` · Effective ${date}`}</p>
+  {changes && <nav class="book-actions candidate-actions" aria-label="Edition view">
+    <a href={changes}>Changes only</a><span aria-current="page">Full document</span>
+  </nav>}
+  <slot />
+</section>
+
+<style>
+  .book-surface { padding: 20px 22px; margin-block: 15px; border: 1px solid var(--divider); border-radius: 9px; background: var(--surface); }
+  h2 { margin: 0; font-size: clamp(23px, 2.15vw, 31px); font-weight: 650; letter-spacing: -.038em; }
+  .byline { margin: 6px 0 13px; color: var(--secondary); font-size: inherit; }
+  .candidate-actions { gap: 4px; margin-bottom: 16px; padding-bottom: 14px; border-bottom: 1px solid var(--divider); }
+  .candidate-actions > * { border: 0; padding-inline: 12px; border-radius: 5px; color: var(--secondary); font-weight: 670; }
+  .candidate-actions a { text-underline-offset: 4px; }
+  .candidate-actions [aria-current] { background: var(--positive-tint); color: var(--link); }
+  @media (max-width: 760px) { .book-surface { padding: 16px 15px; } }
+</style>

@@ -17,6 +17,7 @@ export type { Profile } from './profile-source.ts';
 type ResolvedPlugin = { manifest: PluginManifest; entry: string; boundary: string; location: string; config: unknown; plugin?: Plugin; version?: string; name: string };
 export type PluginPlan = {
   name: string; plugins: ResolvedPlugin[]; routes: RouteContribution[]; digest: string; webDirectory?: URL;
+  webComponents: ReadonlyMap<string, string>;
   operations: { id: string; owner: string; replace: boolean }[];
   commands: { id: string; owner: string; requires: string[] }[];
   migrations: { id: string; filename: string; checksum: string }[];
@@ -49,7 +50,8 @@ async function resolvePlugin(selection: Parameters<typeof pluginFile>[0]): Promi
   const config = row.config === undefined ? {} : row.config;
   const manifest: PluginManifest = {
     id: row.id, sdk: sdkVersion, requires, provides: plugin?.provides ?? (typeof provided === 'string' ? [provided] : provided),
-    configSchema: plugin?.configSchema, routes: plugin?.routes, operations: plugin?.operations?.ids,
+    configSchema: plugin?.configSchema, routes: plugin?.routes, webComponents: plugin?.webComponents,
+    operations: plugin?.operations?.ids,
     commands: plugin?.commands?.ids, commandRequires: plugin?.commandRequires, migrations: plugin?.migrations,
     prepare: Boolean(plugin?.prepare), prepareRequires: plugin?.prepareRequires, inputs: plugin?.inputs,
     catalogs: plugin?.catalogs, transport: plugin?.transport ? true : undefined,
@@ -175,7 +177,19 @@ export async function resolveProfile(filename: string, profile = readProfile(fil
   }
   const routes = plugins.flatMap(({ manifest, boundary, location }) => (manifest.routes ?? [])
     .filter(route => owners.get(route.id) === manifest.id)
-    .map(route => ({ ...route, entrypoint: inside(boundary, location, route.entrypoint) })));
+    .map(route => ({ ...route, entrypoint: webEntry(root, boundary, location, route.entrypoint) })));
+  const webComponents = new Map<string, string>();
+  for (const { manifest, boundary, location } of ordered) {
+    for (const [id, entry] of Object.entries(manifest.webComponents ?? {})) {
+      if (!/^[a-z][a-zA-Z0-9]*$/.test(id) || webComponents.has(id)) throw new Error(`Invalid or duplicate Web component: ${id}.`);
+      webComponents.set(id, webEntry(root, boundary, location, entry));
+    }
+  }
+  for (const route of routes) {
+    for (const id of route.components ?? []) {
+      if (!webComponents.has(id)) throw new Error(`Route ${route.id} requires Web component ${id}.`);
+    }
+  }
   const commands = ordered.flatMap(({ manifest }) => (manifest.commands ?? []).map(id => {
     if (!/^[a-z][a-z0-9-]*(?: [a-z][a-z0-9-]*)*$/.test(id) || isBuiltInCommand(id.split(' '))) throw new Error(`Invalid TreeSeed command: ${id}.`);
     const requires = manifest.commandRequires?.[id] ?? manifest.requires ?? [];
@@ -252,7 +266,7 @@ export async function resolveProfile(filename: string, profile = readProfile(fil
     }
   }
   const productionFiles = new Set([...lockedInputs.flatMap(({ entry, files }) => [entry, ...files]),
-    ...routes.map(route => route.entrypoint)]);
+    ...routes.map(route => route.entrypoint), ...webComponents.values()]);
   const extensionFiles = new Set(lockedInputs.filter(({ boundary }) => boundary === root)
     .flatMap(({ entry, files }) => [entry, ...files]));
   const npmLock = resolve(root, 'package-lock.json');
@@ -264,10 +278,17 @@ export async function resolveProfile(filename: string, profile = readProfile(fil
     inputs: lockedInputs.map(({ boundary, files }) => files.map(file => [relative(boundary, file), fileHash(file)])),
     plugins: plugins.map(({ manifest, entry, name, version }) => ({ manifest, name, version, entryHash: fileHash(entry) })),
     routeHashes: routes.map(route => fileHash(route.entrypoint)),
+    ...(webComponents.size && { componentHashes: [...webComponents].map(([id, file]) => [id, fileHash(file)]) }),
     npmLock: existsSync(npmLock) ? readFileSync(npmLock, 'utf8') : null,
   })).digest('hex');
   const webDirectory = catalogs || routes.length ? pathToFileURL(resolve(root, 'dist/client') + sep) : undefined;
-  return { name, root, plugins: ordered, routes, operations, commands, migrations, digest, webDirectory, catalogs, productionFiles, extensionFiles };
+  return { name, root, plugins: ordered, routes, webComponents, operations, commands, migrations, digest, webDirectory, catalogs, productionFiles, extensionFiles };
+}
+
+function webEntry(root: string, boundary: string, location: string, entry: string) {
+  const file = entry.startsWith('.') ? inside(boundary, location, entry) : installed(root, entry).file;
+  if (!file.endsWith('.astro')) throw new Error(`Web contributions must point to Astro files: ${entry}.`);
+  return file;
 }
 
 export function lockPath(filename: string) {

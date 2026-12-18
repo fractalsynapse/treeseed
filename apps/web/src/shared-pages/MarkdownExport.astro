@@ -1,0 +1,128 @@
+---
+import WorkspaceLayout from 'virtual:treeseed/web-components/workspaceLayout';
+import MarkdownReceipt from '../../../../packages/ui/src/exports/MarkdownReceipt.astro';
+import MarkdownDownloadStatus from '../../../../packages/ui/src/exports/MarkdownDownloadStatus.astro';
+import { ExportForm } from '../../../../packages/ui/src/exports/ExportForm.js';
+import { renderBookMarkdown } from '../../../../packages/knowledge/src/reader.js';
+import type { MarkdownExportPresentation } from './context.js';
+import '../../../../packages/ui/src/workspace/record-facts.css';
+
+const { state, library }: { state?: MarkdownExportPresentation; library: string } = Astro.props;
+const { form, snapshot, excerpt, unavailableSnapshot, superseded } = state ?? {};
+const fresh = `${library}?export=new`;
+const cutoff = snapshot?.cutoff ?? '';
+const first = snapshot?.editions[0];
+const selection = snapshot?.selection ?? '';
+const source = snapshot?.receipt.origin;
+const firstPath = first?.path;
+const showSelection = (snapshot?.editions.length ?? 0) > 1 && Astro.url.searchParams.get('view') === 'selection';
+const exactEditions = snapshot?.editions ?? [];
+const manifestGroups = snapshot?.manifestGroups ?? [];
+const firstRecord = snapshot?.markdown.split('\n---\n', 1)[0] ?? '';
+const excerptText = excerpt?.bodyMarkdown.split(/\n\s*\n/).slice(0, 4).join('\n\n').slice(0, 520)
+  ?? firstRecord.slice(0, 520).replace(/^[\s\S]*?\n(?=## )/, '');
+const targetLines = excerpt?.showMeasureTargets ? /\n### Measure targets\n\n((?:- [^\n]+\n)+)/.exec(firstRecord)?.[1] : undefined;
+const previewHtml = renderBookMarkdown(excerptText).html;
+const previewMeasures = targetLines && renderBookMarkdown(targetLines, 'export-target-').html;
+---
+<WorkspaceLayout title="Export knowledge">
+  <header class="export-heading">
+    <a class="knowledge-back" href={library}>← Knowledge</a>
+    <h1>Export knowledge</h1>
+    {!unavailableSnapshot && !showSelection && !superseded && <p>{source === 'mcp'
+      ? 'Verify the approved edition returned by the agent.' : 'Download the approved editions in force within your export scope.'}</p>}
+  </header>
+  {unavailableSnapshot && <MarkdownDownloadStatus unavailableHref={fresh} />}
+  {form && <section class="export-panel" aria-labelledby="prepare-title">
+    <ExportForm {...form} client:load />
+  </section>}
+  {snapshot && <div class:list={['export-grid', { 'selection-review': showSelection }]}>
+    {superseded && <section class="export-notice export-superseded" aria-label="New edition available">
+      <div><h2>A new edition is now in force</h2><p>This snapshot still opens the edition approved at its original cutoff.</p></div>
+      <a class="secondary-action editorial-button" href={`${fresh}&documentId=${encodeURIComponent(first!.documentId)}`}>Create a current snapshot</a>
+    </section>}
+    <MarkdownDownloadStatus />
+    <div class="export-primary">
+      <MarkdownReceipt {source} {showSelection} {selection} {cutoff} {fresh} {exactEditions} receipt={snapshot.receipt} />
+      {!showSelection && snapshot.editions.length > 1 && <section class="export-panel" aria-labelledby="included-title">
+        <h2 id="included-title">Included editions</h2>
+        <p>{selection} · Open a group to see exact edition links.</p>
+        {manifestGroups.map(({ label, editions }) => <details class="manifest-shelf">
+          <summary><span>{label}</span><span>{editions.length}</span></summary>
+          <ul>{editions.map(({ path, title, number }) => <li><a href={path}>{title}</a>{number && <span>v{number}</span>}</li>)}</ul>
+        </details>)}
+      </section>}
+    </div>
+    {!showSelection && <section class="export-panel" aria-labelledby="preview-title">
+      <h2 id="preview-title">{snapshot.receipt.documentCount === 1 ? 'Included edition' : 'Markdown preview'}</h2>
+      <p>Excerpt from the complete Markdown document.</p>
+      <div class="preview">
+        {excerpt && <><span class="preview-edition">{excerpt.type} · Edition {excerpt.number}{excerpt.effectiveOn
+          && ` · Effective ${excerpt.effectiveOn}`}</span>
+          <h3>{excerpt.title}</h3></>}
+        <div set:html={previewHtml} />
+        {previewMeasures && <div set:html={previewMeasures} />}
+        {firstPath && <a href={firstPath}>Read exact edition</a>}
+      </div>
+    </section>}
+  </div>}
+</WorkspaceLayout>
+
+
+<style>
+  .export-heading { margin-bottom: 17px; }
+  .export-heading h1 { margin: 0; }
+  .export-heading p { margin: 8px 0 0; font-size: 16px; }
+  .knowledge-back { display: inline-flex; align-items: center; min-height: 44px; margin-bottom: 5px;
+    font-size: 14px; font-weight: 650; text-underline-offset: 4px; }
+  h2, :global(.export-form h2) { margin: 0; font-size: clamp(23px, 2.15vw, 31px); font-weight: 650; letter-spacing: -.038em; }
+  p, dt { color: var(--secondary); }
+  .export-grid { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 15px; align-items: start; }
+  .export-grid.selection-review { grid-template-columns: 1fr; }
+  .export-primary { display: grid; gap: 15px; }
+  .export-panel { min-width: 0; padding: 20px 22px; border: 1px solid var(--divider); border-radius: 9px; background: var(--surface); }
+  .export-panel dl { overflow-wrap: anywhere; }
+  .export-panel > p { margin: 6px 0 13px; }
+  .export-panel details li { margin: 10px 0; }
+  .manifest-shelf { border-top: 1px solid var(--divider); }
+  .manifest-shelf summary { display: grid; grid-template-columns: 1fr auto auto; align-items: center; min-height: 44px;
+    gap: 10px; cursor: pointer; font-weight: 650; }
+  .manifest-shelf summary::after { content: '▸'; color: var(--primary); }
+  .manifest-shelf[open] summary::after { content: '▾'; }
+  .manifest-shelf ul { list-style: none; padding: 0 3px 8px; margin: 0; }
+  .manifest-shelf li { display: flex; justify-content: space-between; gap: 12px; color: var(--secondary); }
+  .manifest-shelf a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 650; text-underline-offset: 4px; }
+  .export-notice { grid-column: 1 / -1; padding: 17px 21px; border-radius: 6px; background: var(--positive-tint); }
+  .export-superseded { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+  .export-notice h2 { margin: 0 0 6px; font-size: clamp(22px, 2vw, 28px); }
+  .export-notice p { margin: 0; }
+  .preview { background: var(--subtle); padding: 13px 16px; border-radius: 6px; overflow-wrap: anywhere; }
+  .preview :global(h2) { font-size: 1.25rem; }
+  .preview h3 { font-size: 21px; font-weight: 650; letter-spacing: -.038em; margin: 5px 0 9px; }
+  .preview-edition { font-size: .8125rem; color: var(--secondary); text-transform: capitalize; }
+  :global(.export-form) { display: grid; gap: 10px; }
+  :global(.export-form > p) { margin: 0; color: var(--secondary); }
+  :global(.export-form input[type=radio]), :global(.export-form input[type=checkbox]) { accent-color: var(--primary); }
+  :global(.export-form .visually-hidden) { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
+  :global(.export-documents) { max-height: 220px; overflow: auto; }
+  :global(.export-choice small) { display: block; color: var(--secondary); overflow-wrap: anywhere; }
+  :global(.export-back) { padding: 0; background: transparent; border: 0; color: var(--link); text-decoration: underline; }
+  :global(.export-form button), :global(.export-search input) { min-height: 44px; font: inherit; }
+  :global(.export-form button) { justify-self: start; cursor: pointer; }
+  :global(.export-form button.primary-action) { border: 0; }
+  :global(.export-form .export-actions) { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+  :global(.export-form fieldset) { min-width: 0; margin: 0; padding: 0; border: 0; }
+  :global(.export-form legend) { margin-bottom: 8px; font-weight: 650; }
+  :global(.export-choice) { display: flex; align-items: center; min-height: 36px; gap: 8px; margin: 4px 0; }
+  :global(.export-scope .export-choice) { border: 1px solid var(--divider); border-radius: 6px; padding: 4px 8px; }
+  :global(.export-scope .export-choice:has(input:checked)) { background: var(--positive-tint); border-color: var(--control-border); }
+  :global(.export-search) { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+  :global(.export-search input) { flex: 1; min-width: 0; padding-inline: 8px; color: var(--text); background: var(--surface); border: 1px solid var(--control-border); border-radius: 6px; }
+  @media (max-width: 900px) { .export-grid { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 760px) {
+    .export-heading { margin-bottom: 13px; }
+    .export-heading p { font-size: 15px; }
+    .export-panel { padding: 16px 15px; }
+    .export-notice { padding: 15px; }
+  }
+</style>

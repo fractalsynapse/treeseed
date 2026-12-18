@@ -43,24 +43,34 @@ else
   set -- --build
 fi
 stack up "$@" --wait --wait-timeout 140 || { stack logs --tail 40 app identity postgres; exit 1; }
+export TREESEED_ACCEPTANCE_PROJECT=$project
 export TREESEED_ACCEPTANCE_ORIGIN=http://127.0.0.1:$TREESEED_PORT
 export TREESEED_ACCEPTANCE_MAIL_ORIGIN=http://127.0.0.1:$TREESEED_MAIL_PORT
 node --test tests/publishing/smoke.test.mts
 if [ "$suite" = light ]; then exit 0; fi
 seed_users() {
-  stack exec -T identity bash -euc '
+  stack exec -T -e "TREESEED_SEED_PROVIDER_REVIEW=${TREESEED_MOCKUP_DIRECTORY:+1}" identity bash -euc '
   kcadm=/opt/keycloak/bin/kcadm.sh
   "$kcadm" config credentials --server http://127.0.0.1:8080 --realm master --user local-admin --password "$KC_BOOTSTRAP_ADMIN_PASSWORD"
   for name in admin reader account; do
     "$kcadm" create users -r treeseed -s username="$name" -s email="$name@treeseed.local" -s emailVerified=true -s enabled=true -s firstName=Tree -s lastName=Seed
     "$kcadm" set-password -r treeseed --username "$name" --new-password "audit-only-password"
   done
+  if [ "${TREESEED_SEED_PROVIDER_REVIEW:-0}" = 1 ]; then
+    "$kcadm" create users -r treeseed -s username=verify -s email=verify@treeseed.local -s emailVerified=false -s enabled=true -s firstName=Tree -s lastName=Seed
+    "$kcadm" set-password -r treeseed --username verify --new-password "audit-only-password"
+    "$kcadm" create users -r treeseed -s username=temporary -s email=temporary@treeseed.local -s emailVerified=true -s enabled=true -s firstName=Tree -s lastName=Seed
+    "$kcadm" set-password -r treeseed --username temporary --new-password "audit-only-password" --temporary
+  fi
 '
 }
 seed_users
 node --test tests/publishing/account.test.mts || { stack logs --no-color --tail 35 app; exit 1; }
 if [ "$suite" = accounts ]; then exit 0; fi
 node --test tests/publishing/standalone.test.mts || { stack logs --no-color --tail 50 app; exit 1; }
+if [ -n "${TREESEED_MOCKUP_DIRECTORY:-}" ]; then
+  node --test tests/publishing/page-states.test.mts || { stack logs --no-color --tail 50 app; exit 1; }
+fi
 TREESEED_TRANSFER_STAGE=source node --test tests/publishing/transfers.test.mts || { stack logs --no-color --tail 50 app; exit 1; }
 for mode in recovery test-copy; do
   stack down --volumes --remove-orphans

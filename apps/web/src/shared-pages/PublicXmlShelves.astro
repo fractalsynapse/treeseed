@@ -1,0 +1,50 @@
+---
+import type { PublicShelf } from './public-library-types.js';
+import '../../../../packages/ui/src/exports/snapshot-preview.css';
+
+interface Props {
+  root: string; shelves: PublicShelf[]; productName: string;
+  filters: string[][];
+  selectedShelves: string[];
+  unavailable?: boolean;
+}
+const { root, filters, selectedShelves, shelves, productName, unavailable = false } = Astro.props;
+const cancel = new URLSearchParams(filters);
+---
+<div class="xml-preview">
+  <div class="public-xml-stack">
+    {unavailable && <div class="public-xml-notice" role="status">
+      <strong>{productName} is temporarily unavailable</strong>
+      <p>Your shelf choices are still selected. Try again to open the public XML preview.</p>
+    </div>}
+    <section class="xml-card" aria-labelledby="xml-shelves-title">
+      <h2 id="xml-shelves-title">Export knowledge</h2>
+      {!unavailable && <p>Select which published shelves this XML link will follow.</p>}
+      <form method="get" action={root} data-xml-shelves>
+        {filters.map(([name, value]) => <input type="hidden" {name} {value} />)}
+        <input type="hidden" name="export" value="preview" />
+        <fieldset class="public-xml-shelves">
+          <legend class="visually-hidden" hidden>Published shelves</legend>
+          {shelves.map(({ id, title, chooserLabel }) => <label>
+            <input type="checkbox" name="shelves" value={id} checked={!selectedShelves.length || selectedShelves.includes(id)} />
+            <span>{chooserLabel ?? title}</span>
+          </label>)}
+        </fieldset>
+        <div class="xml-actions">
+          <button class="primary-action">{unavailable ? 'Retry preview' : 'Preview XML export'}</button>
+          {!unavailable && <a class="secondary-action" href={cancel.size ? root + '?' + cancel : root}>Cancel</a>}
+        </div>
+      </form>
+    </section>
+  </div>
+  <slot />
+</div>
+
+<script>
+  for (const form of document.querySelectorAll<HTMLFormElement>('[data-xml-shelves]')) {
+    const submit = form.querySelector('button')!;
+    const update = () => { submit.disabled = !form.querySelector('input:checked'); };
+    form.addEventListener('change', update);
+    update();
+  }
+</script>

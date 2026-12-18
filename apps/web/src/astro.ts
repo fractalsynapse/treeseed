@@ -14,11 +14,26 @@ export function profileIntegration(plan: PluginPlan, catalog?: Readonly<Record<s
       }
     }
   }
+  const componentPrefix = 'virtual:treeseed/web-components/';
   return {
     name: 'treeseed-profile',
     hooks: {
       'astro:config:setup': ({ injectRoute, updateConfig }) => {
         updateConfig({ vite: { plugins: [{
+          name: 'treeseed-web-components',
+          resolveId(id) {
+            if (!id.startsWith(componentPrefix)) return;
+            const name = id.slice(componentPrefix.length);
+            const filename = plan.webComponents.get(name);
+            if (!filename) throw new Error(`Missing Web component: ${name}.`);
+            return '\0' + id;
+          },
+          load(id) {
+            if (!id.startsWith('\0' + componentPrefix)) return;
+            const filename = plan.webComponents.get(id.slice(componentPrefix.length + 1));
+            return `export { default } from ${JSON.stringify(filename)};`;
+          },
+        }, {
           name: 'treeseed-production-inputs',
           enforce: 'pre',
           load(id) {

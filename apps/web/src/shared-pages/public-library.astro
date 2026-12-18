@@ -1,0 +1,123 @@
+---
+import PublicLayout from 'virtual:treeseed/web-components/publicLayout';
+import PublicBrand from 'virtual:treeseed/web-components/publicBrand';
+import PublicTemplates from 'virtual:treeseed/web-components/publicTemplates';
+import PublicXmlFrame from './PublicXmlFrame.astro';
+import PublicXmlShelves from './PublicXmlShelves.astro';
+import PublicXmlDocuments from './PublicXmlDocuments.astro';
+import PublicBookShelf from './PublicBookShelf.astro';
+import PublicExport from './PublicExport.astro';
+import SnapshotPreview from '../../../../packages/ui/src/exports/SnapshotPreview.astro';
+import { publicReaderDestination } from '../../../../packages/publication/src/public-reader.js';
+import { publicPreview } from './public-preview.js';
+import { sharedPages } from './context.js';
+import './public-library.css';
+
+Astro.response.headers.set('Cache-Control', 'no-store');
+const { publicLibrary: library, unavailable } = sharedPages(Astro.locals);
+const query = new URLSearchParams();
+for (const key of library.filters) {
+  const value = Astro.url.searchParams.get(key)?.trim();
+  if (value) query.set(key, value);
+}
+const root = library.path;
+const exportState = Astro.url.searchParams.get('export');
+const selectedShelves = Astro.url.searchParams.getAll('shelves');
+const templateMode = Boolean(library.templateLabel && exportState === 'templates');
+const separateShelfChooser = exportState === 'choose' && query.size === 0;
+const xmlScreen = separateShelfChooser || exportState === 'preview' || templateMode;
+const templateId = Astro.url.searchParams.get('template');
+const readerQuery = new URLSearchParams(query);
+if (templateMode) {
+  readerQuery.set('export', 'templates');
+  if (templateId && /^[A-Za-z0-9_-]{1,128}$/.test(templateId)) readerQuery.set('template', templateId);
+}
+if (exportState === 'preview' || exportState === 'choose') {
+  readerQuery.set('export', exportState);
+  for (const shelf of selectedShelves) if (library.shelves.some(({ id }) => id === shelf)) readerQuery.append('shelves', shelf);
+}
+const external = publicReaderDestination(library.profile, root, readerQuery);
+if (external) return Astro.redirect(external, 307);
+const { shelves } = library;
+const exportProps = { root, filters: [...query], selectedShelves, shelves };
+const xml = exportState === 'preview' ? await publicPreview(library, Astro.request, selectedShelves) : undefined;
+if (exportState === 'preview' && !xml) Astro.response.status = 503;
+const listing = !xmlScreen || separateShelfChooser ? await library.read(Astro.request, query) : undefined;
+if (listing?.status === 404) return Astro.rewrite(unavailable.path);
+const items = listing?.items ?? [];
+const facets = listing ? await library.facets(Astro.request, query) : [];
+const nextCursor = listing?.nextCursor;
+const hadCursor = query.has('cursor');
+const requestedCursor = query.get('cursor');
+query.delete('cursor');
+const filters = query.toString();
+const previous = filters ? `${root}?${filters}` : root;
+if (nextCursor) query.set('cursor', nextCursor);
+const count = filters && listing?.status === 200 ? library.countLabel?.(query, facets, items.length, Boolean(hadCursor || nextCursor)) : undefined;
+const published = separateShelfChooser || templateMode ? await library.read(Astro.request, new URLSearchParams()).catch(() => null) : null;
+const documents = (published?.items ?? []).slice(0, 4).map(book => ({
+  title: book.title, href: book.publicPath,
+  label: [book.label, book.editionNumber == null ? undefined : `Edition ${book.editionNumber}`].filter(Boolean).join(' · '),
+}));
+const scope = library.scopeLabel(shelves.filter(({ id }) => !selectedShelves.length || selectedShelves.includes(id)));
+const changeScope = new URLSearchParams(Astro.url.search);
+changeScope.set('export', 'choose');
+---
+{xmlScreen ? <PublicXmlFrame home={library.home} library={root} signIn={library.signIn} title={library.title} introduction={library.xmlIntroduction}>
+  <PublicBrand slot="brand" href={library.home} />
+  {templateMode ? <PublicTemplates {root} {templateId} cursor={requestedCursor}>
+      <PublicXmlDocuments items={documents} empty={library.emptyPublishedLabel} />
+    </PublicTemplates> : xml?.head ?
+    <SnapshotPreview snapshot={xml.head} xmlUrl={xml.xmlUrl} {scope} access="Public · No sign-in required."
+      changePath={root + '?' + changeScope} countLabels={{ document: 'Published documents' }} downloadPrefix={library.productName.toLowerCase()} publicCurrent />
+  : <PublicXmlShelves {...exportProps} productName={library.productName} unavailable={exportState === 'preview'}>
+      <PublicXmlDocuments items={documents} empty={library.emptyPublishedLabel} />
+    </PublicXmlShelves>}
+</PublicXmlFrame> : <PublicLayout title={library.title} mainClass="public-library-page editorial-study editorial-library">
+  <section class="public-library">
+    <PublicExport {...exportProps} initiallyOpen={exportState === 'choose'} compactReader>
+      <h1>{library.title}</h1>
+      <p>{library.introduction}</p>
+    </PublicExport>
+    {library.templateLabel && <p><a href={root + '?export=templates'}>{library.templateLabel}</a></p>}
+    <form class="public-search" action={root} role="search" aria-label={library.searchLabel}>
+      <div class="search-book"><label for="record-search">Find a book</label>
+        <input id="record-search" type="search" name="q" maxlength="200" value={query.get('q') ?? ''} placeholder="Search by title or keyword" />
+      </div>
+      {facets.map(facet => {
+        const parent = facet.parentFilter ? query.get(facet.parentFilter) : undefined;
+        return <div><label for={facet.id}>{facet.label}</label><select id={facet.id} name={facet.name} data-parent-filter={facet.parentFilter}>
+          <option value="">{facet.empty}</option>
+          {facet.options.map(option => <option value={option.value} selected={query.get(facet.name) === option.value}
+            data-parent={option.parent} hidden={Boolean(parent && option.parent !== parent)}>{option.label}</option>)}
+        </select></div>;
+      })}
+      {query.has('kind') && <input type="hidden" name="kind" value={query.get('kind') ?? ''} />}
+      <button class="primary-action editorial-button" type="submit">Search</button>
+    </form>
+    {filters && <div class="filter-summary">
+      {count && <p>{count}</p>}
+      <a class="editorial-action" href={root}>Clear filters</a>
+    </div>}
+    {items.length ? shelves.map(({ id, title }) => <PublicBookShelf {title} books={items.filter(book => book.shelfIds.includes(id))} compactReader />)
+      : <p role="status">{listing?.status === 200 ? 'No public documents match this search.' : library.unavailableLabel}</p>}
+    {(hadCursor || nextCursor) && <nav class="public-pages" aria-label={library.pageLabel}>
+      {hadCursor && <a class="editorial-action" href={previous}>First page</a>}
+      {nextCursor && <a class="editorial-action" href={`${root}?${query}`}>Next page</a>}
+    </nav>}
+  </section>
+</PublicLayout>}
+
+<script>
+  for (const select of document.querySelectorAll<HTMLSelectElement>('[data-parent-filter]')) {
+    const parent = select.form?.elements.namedItem(select.dataset.parentFilter ?? '');
+    if (!(parent instanceof HTMLSelectElement)) continue;
+    parent.addEventListener('change', () => {
+      for (const option of select.options) {
+        option.hidden = Boolean(parent.value && option.value && option.dataset.parent !== parent.value);
+        option.disabled = option.hidden;
+      }
+      if (select.selectedOptions[0]?.disabled) select.value = '';
+    });
+  }
+</script>

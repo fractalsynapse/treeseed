@@ -1,0 +1,76 @@
+---
+import ProgressLayout from 'virtual:treeseed/web-components/projectLayout';
+import ProjectRelated from 'virtual:treeseed/web-components/projectRelated';
+import ProjectReporting from 'virtual:treeseed/web-components/projectReporting';
+import { ProjectForm } from '../../../../packages/ui/src/workspace/ProjectForm.js';
+import { ProjectStateForm } from '../../../../packages/ui/src/workspace/ProjectStateForm.js';
+import { renderBookMarkdown } from '../../../../packages/knowledge/src/reader.js';
+import './projects.css';
+import './project-profile.css';
+import { sharedPages } from './context.js';
+
+const { projects, workspaceEntry, unavailable } = sharedPages(Astro.locals);
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+const entry = await workspaceEntry(Astro.request, Astro.url);
+if (entry.redirect) return Astro.redirect(entry.redirect);
+if (!entry.account) return Astro.rewrite(unavailable.path);
+const { displayName, capabilities } = entry.account;
+const id = Astro.params[projects.parameter] ?? '';
+const { status, data: project } = await projects.read(Astro.request, id);
+if (!project) Astro.response.status = status === 503 ? 503 : 404;
+const dir = projects.directory;
+const edit = project?.canManage && Astro.url.searchParams.get('edit') === '1';
+const archive = project?.canManage && project.state === 'active' && Astro.url.searchParams.get('archive') === 'review';
+const teams = edit ? await projects.scopes(Astro.request) : [];
+const saved = Astro.url.searchParams.get('saved');
+const feedback = saved === 'created' ? 'Project created.' : saved === 'updated' ? 'Project saved.'
+  : saved === 'archived' && project?.state === 'archived' ? 'Project archived. Past updates are still available.'
+  : saved === 'restored' && project?.state === 'active' ? projects.restoredMessage : undefined;
+const csrf = projects.csrf(Astro.request);
+const update = projects.updateEndpoint(id);
+const reportSetup = Astro.url.searchParams.get('reporting') === '1';
+const title = edit ? 'Edit project' : archive ? 'Archive this project?' : project?.title ?? 'Project unavailable';
+const overview = project?.overviewMarkdown ? renderBookMarkdown(project.overviewMarkdown, 'project-overview-').html : undefined;
+---
+<ProgressLayout {title} layout="project" review={archive} editorial {displayName} {capabilities}>
+  <a slot="before" class="project-back" href={(edit || archive) && project ? project.path : dir}>← {(edit || archive) && project ? project.title : 'Projects'}</a>
+  {project && <p class="subtle" slot="summary">{edit ? 'Save a profile for the work your working group tracks elsewhere.' : archive ? project.title : project.summary}</p>}
+  {project && !edit && !archive && <a slot="action" class="primary-action editorial-button" href={project.trackerUrl}>
+    <span>Open project tracker <span aria-hidden="true">↗</span></span>
+  </a>}
+  {!project ? <section class="progress-panel project-message project-unavailable"><h2>{status === 503 ? 'The project service is temporarily unavailable' : 'This project is unavailable'}</h2>
+    <p>Check the address or return to Projects to find a record you can read.</p>
+    <a class="primary-action editorial-button" href={dir}>Browse projects</a>
+  </section> : edit ? <div class="project-form-slot">
+    <ProjectForm client:only="react" initial={project} {teams} {csrf} endpoint={update} cancelPath={project.path}
+      readEndpoint={projects.readEndpoint(id)}>
+      <p slot="fallback" role="status">Loading project form…</p>
+    </ProjectForm>
+  </div> : archive ? <section class="progress-panel project-message project-archive-review"><h2>Before you archive</h2>
+    <ul>{projects.archiveConsequences.map(line => <li>{line}</li>)}</ul>
+    <ProjectStateForm client:load {project} endpoint={update} {csrf} />
+  </section> : <>
+    {feedback && <p class="project-feedback" role="status">{feedback}</p>}
+    <div class="project-columns">
+      <div>
+        {overview && <section class="progress-panel" aria-labelledby="project-overview-heading"><h2 id="project-overview-heading">Project overview</h2>
+          <article class="project-prose project-overview-read" set:html={overview} />
+        </section>}
+        <ProjectRelated {project} />
+      </div>
+      <section class="progress-panel" aria-labelledby="project-details-heading"><h2 id="project-details-heading">Project details</h2>
+        <dl class="project-facts">
+          <div><dt>Status</dt><dd><span class="project-status" data-state={project.state}>{project.state === 'active' ? 'Active' : 'Archived'}</span></dd></div>
+          {project.teamName && <div><dt>Owning working group</dt><dd>{project.teamName}</dd></div>}
+          <div><dt>Reporting</dt><dd>{project.lastReportAt
+            ? <>Last report <time datetime={project.lastReportAt}>{projects.date(project.lastReportAt)}</time></> : 'No reports yet'}</dd></div>
+        </dl>
+        {project.canManage && <div class="project-actions"><a href={project.path + '?edit=1'}>Edit project</a>
+          {project.state === 'active' ? <a href={project.path + '?archive=review'}>Archive project</a>
+            : <ProjectStateForm client:load {project} endpoint={update} {csrf} />}
+        </div>}
+        {project.canReport && <ProjectReporting {project} open={reportSetup} />}
+      </section>
+    </div>
+  </>}
+</ProgressLayout>

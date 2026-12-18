@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir } from 'node:fs/promises';
+import { appendFile, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Page } from 'playwright';
 
@@ -18,7 +18,11 @@ export async function captureMockup(page: Page, state: string) {
       await page.evaluate(() => document.fonts.ready);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
         `${state} exceeds the ${label} viewport`);
-      await page.screenshot({ path: join(directory, `${state}-${label}.png`), fullPage: true, animations: 'disabled' });
+      const filename = `${state}-${label}.png`;
+      await page.screenshot({ path: join(directory, filename), fullPage: true, animations: 'disabled' });
+      await appendFile(join(directory, 'captures.jsonl'), JSON.stringify({
+        state, filename, viewport, browser: page.context().browser()?.version(), path: new URL(page.url()).pathname,
+      }) + '\n');
     }
   } finally {
     await page.setViewportSize(original);

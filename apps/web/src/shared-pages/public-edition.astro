@@ -1,0 +1,20 @@
+---
+import PublicLayout from 'virtual:treeseed/web-components/publicLayout';
+import PublicEdition from '../../../../packages/ui/src/public/PublicEdition.astro';
+import { publicReaderDestination } from '../../../../packages/publication/src/public-reader.js';
+import { sharedPages } from './context.js';
+
+Astro.response.headers.set('Cache-Control', 'no-store');
+const { reader, unavailable } = sharedPages(Astro.locals);
+const version = Astro.params[reader.versionParameter];
+const exact = version !== undefined;
+const book = await reader.read(Astro.request, Astro.params.slug ?? '', version);
+if (!book) return Astro.rewrite(unavailable.path);
+const external = publicReaderDestination(reader.profile, exact ? book.editionPath : book.publicPath);
+if (external) return Astro.redirect(external, 307);
+const current = exact ? await reader.read(Astro.request, book.slug) : undefined;
+const presentation = await reader.present(Astro.request, book, exact);
+---
+<PublicLayout title={book.title}>
+  <PublicEdition {book} {exact} {current} {...presentation} />
+</PublicLayout>

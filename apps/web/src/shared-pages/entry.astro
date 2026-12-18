@@ -1,0 +1,8 @@
+---
+import { sharedPages } from './context.js';
+
+const { entry } = sharedPages(Astro.locals);
+Astro.response.headers.set('Cache-Control', 'no-store');
+const signedIn = Boolean(Astro.request.headers.get('cookie')) && await entry.signedIn(Astro.request);
+return Astro.redirect(signedIn ? entry.workspace : entry.signIn, 303);
+---

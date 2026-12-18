@@ -1,0 +1,27 @@
+---
+import type { DocumentCard } from '../../../../apps/web/src/shared-pages/context.js';
+
+interface Props { item: DocumentCard; team?: string }
+const { item, team } = Astro.props;
+const { title, path, label, editionLabel, related } = item;
+---
+<article class="book-card">
+  <span>{label}{team && ` · ${team}`}</span>
+  <h3><a href={path}>{title}</a></h3>
+  {editionLabel && <p class="book-edition">{editionLabel}</p>}
+  {related && <div class="parent">
+    <span>{related.label}</span>
+    <a href={related.path}>{related.title}</a>
+  </div>}
+</article>
+
+<style>
+  .book-card { display: flex; flex-direction: column; min-height: 119px; padding: 12px 14px; background: var(--surface);
+    border: 1px solid var(--divider); border-inline-start: 3px solid #a6c7af; border-radius: 7px; overflow-wrap: anywhere; }
+  .book-card span, .book-edition { color: var(--secondary); font-size: 14px; }
+  h3 { margin: 5px 0 0; font-size: 19px; font-weight: 650; letter-spacing: -.038em; }
+  .book-card a { display: inline-flex; align-items: center; font-weight: 650; text-underline-offset: 4px; }
+  .book-edition { margin: 7px 0 3px; }
+  .parent { margin-top: auto; padding-top: 7px; font-size: 14px; }
+  .parent span { display: block; border-top: 1px solid var(--divider); padding-top: 7px; font-size: 13px; }
+</style>

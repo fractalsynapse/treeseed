@@ -1,0 +1,81 @@
+---
+import WorkspaceLayout from 'virtual:treeseed/web-components/workspaceLayout';
+import PublicationPreviewBody from 'virtual:treeseed/web-components/publicationPreviewBody';
+import { PreviewRecovery, PublishConfirmation, PublishedConfirmation } from '../../../../packages/ui/src/publication/PublicationControls.js';
+import { publicEditionLabel, publicationAddress } from '../../../../packages/ui/src/publication/labels.js';
+import './book-actions.css';
+import './publication-controls.css';
+import './publication-preview.css';
+import './publication-preview-page.css';
+import { sharedPages } from './context.js';
+
+const { releases, workspaceEntry, unavailable } = sharedPages(Astro.locals);
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+const entry = await workspaceEntry(Astro.request, Astro.url);
+if (entry.redirect) return Astro.redirect(entry.redirect);
+if (!entry.account || !releases.allowed(entry.account)) return Astro.rewrite(unavailable.path);
+const previewId = Astro.params.previewId ?? '';
+const { status, preview, expired } = await releases.preview(Astro.request, previewId);
+if (status === 404) return Astro.rewrite(unavailable.path);
+if (!preview) Astro.response.status = status;
+const book = preview?.edition;
+const { path: root, externalOrigin } = releases;
+const compactReader = Boolean(externalOrigin && preview?.publication);
+const edition = publicEditionLabel(book?.editionNumber ?? expired?.editionNumber ?? null);
+const source = preview?.source ?? expired?.source;
+const fresh = source ? `${releases.start(source, book?.slug ?? expired?.slug)}&review=again` : root;
+const sourceDetails = preview?.sourceDetails ?? expired?.sourceDetails;
+const review = Astro.url.searchParams.get('review');
+const renewed = review === 'again' || review === 'projection';
+const caption = book ? releases.caption(book) : expired?.title;
+const sourceTitle = [caption, edition,
+  review === 'projection' && preview?.canPublish && 'Public links refreshed'].filter(Boolean).join(' · ');
+const effectiveAt = sourceDetails?.effectiveAt;
+const waiting = preview?.source.kind === 'document' && !preview.canPublish && effectiveAt && Date.parse(effectiveAt) > (releases.now().getTime());
+const openedSinceReview = preview?.source.kind === 'document' && !preview.canPublish && !waiting &&
+  preview.blockers.some((blocker) => blocker.startsWith('This edition takes effect at '));
+const effectiveDate = waiting ? releases.date(effectiveAt).replace(/, \d{4}$/, '') : '';
+const state = expired ? 'Review again' : preview?.publication ? preview.publicSeriesState === 'earlier' ? 'Earlier public edition' : 'Published'
+  : waiting ? 'Waiting for effective date' : preview?.canPublish ? preview.source.kind === 'document' ? 'In force' : 'Ready' : null;
+---
+<WorkspaceLayout mainClass="publication-preview-page" title="Publication preview" displayName={entry.account.displayName} capabilities={entry.account.capabilities}>
+  <div class:list={['publication-preview-view', { 'profile-publication': compactReader }]}>
+  <a class="book-back" href={root}>← Publications</a>
+  <header class="preview-heading">
+    <div><h1 class="book-heading">Publication preview</h1>{sourceTitle && <p class="source-title">{sourceTitle}</p>}</div>
+    {state && !compactReader && <span class:list={['publication-badge', { 'preview-state': !expired }]} data-state={expired || waiting ? 'waiting' : 'published'}>{state}</span>}
+    {!expired && <span class="publication-badge recovery-state" data-state="waiting">Review again</span>}
+  </header>
+  <div class="publication-preview-content">
+  {expired ? <PreviewRecovery title="This preview expired" message="Generate a fresh preview of the exact source before publishing."
+    {fresh} source={{ label: sourceTitle, path: expired.sourceDetails.path, address: publicationAddress(expired.editionPath, externalOrigin) }}
+    blocker="Preview deadline passed" />
+  : preview && book ? <>
+    {preview.publication ? <>
+      <PublishedConfirmation client:load unnumberedLabel={releases.unnumberedLabel} record={preview.publication} {externalOrigin} />
+      <PublicationPreviewBody {preview} {externalOrigin} {compactReader} />
+    </> : preview.canPublish ? <PublishConfirmation client:load csrf={releases.csrf(Astro.request)}
+      endpoint={releases.publishEndpoint(previewId)} digest={preview.digest} {fresh}
+      {renewed} readyTitle={source?.kind === 'decision' ? 'Ready to publish decision' : 'Ready to publish'} publishLabel={source?.kind === 'decision' ? 'Publish decision' : 'Publish edition'}
+      reviewMessage={renewed || source?.kind === 'decision' ? 'Review the exact text and links that visitors will see.' : `Version ${book.editionNumber} is in force. Review the exact text and links below before publishing.`} reviewedSource={{ label: sourceTitle, path: preview.sourceDetails.path, address: publicationAddress(book.editionPath, externalOrigin) }}>
+      <PublicationPreviewBody {preview} {renewed} {externalOrigin} />
+    </PublishConfirmation> : <>
+    <section class="preview-status waiting" aria-label="Publication is waiting">
+      <div>
+        <h2>{waiting ? `Publication opens ${effectiveDate}` : openedSinceReview ? 'Review a fresh preview' : 'Publication is waiting'}</h2>
+        {waiting && <p>Version {book.editionNumber} must be in force. Reopen the preview on or after {effectiveDate} to publish.</p>}
+        {openedSinceReview && <p>Create a fresh preview to review the edition before publishing.</p>}
+        {preview.blockers.some((blocker) => !blocker.startsWith('This edition takes effect at ')) &&
+          <ul>{preview.blockers.filter((blocker) => !blocker.startsWith('This edition takes effect at ')).map((blocker) => <li>{blocker}</li>)}</ul>}
+      </div>
+      {waiting ? <button class="secondary-action editorial-button" disabled>Publish edition</button> : <a href={fresh} class="primary-action editorial-button">Create fresh preview</a>}
+    </section>
+    <PublicationPreviewBody {preview} {externalOrigin} />
+    </>}
+  </> : <section class="preview-status waiting" aria-label="Preview unavailable">
+    <div><h2>This preview is unavailable</h2></div>
+    <a href={root} class="secondary-action">Back to publications</a>
+  </section>}
+  </div>
+  </div>
+</WorkspaceLayout>

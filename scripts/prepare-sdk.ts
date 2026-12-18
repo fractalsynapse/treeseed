@@ -12,6 +12,7 @@ for (const path of [
   'apps/mcp/specs',
   'apps/web/specs',
   'apps/web/src/pages',
+  'apps/web/src/shared-pages',
   'apps/web/src/host',
   'config/postgres/migrations',
   'packages/ui/src/public/BookReader.astro',
@@ -22,6 +23,8 @@ for (const path of [
   'packages/ui/src/public/public-fallback.css',
   'packages/ui/src/exports/CurrentSnapshotHistory.astro',
   'packages/ui/src/exports/ExportSelector.astro',
+  'packages/ui/src/exports/MarkdownReceipt.astro',
+  'packages/ui/src/exports/MarkdownDownloadStatus.astro',
   'packages/ui/src/exports/SnapshotPreview.astro',
   'packages/ui/src/exports/snapshot-preview.css',
   'packages/ui/src/workspace/organization-settings.css',
@@ -33,6 +36,7 @@ for (const path of [
   'packages/ui/src/workspace/RecordRows.astro',
   'packages/ui/src/workspace/ActionCallout.astro',
   'packages/ui/src/workspace/GroupDocuments.astro',
+  'packages/ui/src/workspace/DocumentCard.astro',
   'packages/ui/src/workspace/AdministrationLinks.astro',
   'packages/ui/src/workspace/AuditEventList.astro',
   'packages/ui/src/publication/PublicationRecords.astro',
@@ -51,7 +55,9 @@ for (const path of [
 ]) {
   const destination = new URL(path, output);
   mkdirSync(dirname(fileURLToPath(destination)), { recursive: true });
-  cpSync(new URL(path, root), destination, { recursive: true });
+  cpSync(new URL(path, root), destination, {
+    recursive: true, filter: source => path !== 'apps/web/src/shared-pages' || !/\.tsx?$/.test(source),
+  });
 }
 
 const { version } = JSON.parse(readFileSync(new URL('packages/sdk/package.json', root), 'utf8')) as { version: string };

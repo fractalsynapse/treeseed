@@ -1,0 +1,49 @@
+---
+import AuthLayout from 'virtual:treeseed/web-components/authLayout';
+import { sharedPages } from './context.js';
+
+const { auth, entry } = sharedPages(Astro.locals);
+const resume = Astro.url.searchParams.get('continue');
+const linked = Astro.url.searchParams.get('linked') === '1';
+const continuation = resume ? { continue: resume } : {};
+const externalOptions = auth.choices.filter(choice => choice.provider !== auth.primaryProvider);
+const generic = externalOptions.length === 0 && !auth.recoveryContact;
+const signIn = entry.signIn;
+const path = (provider: string) => `${signIn}?${new URLSearchParams({ provider, ...continuation })}`;
+const reset = resume ? path(auth.primaryProvider) : auth.resetHref ?? path(auth.primaryProvider);
+const back = { href: resume ? `${signIn}?${new URLSearchParams(continuation)}` : signIn, label: linked ? 'Back to sign in' : 'Back to sign-in options' };
+const recoveryPath = (query: URLSearchParams) => `${auth.recoveryPath}${query.size ? `?${query}` : ''}`;
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+---
+<AuthLayout title={linked && !generic ? 'Recover access to a linked account' : 'Recover sign-in'} {back} recoveryOptions={!linked && !generic}>
+  {generic ? <>
+    <h1>Recover sign-in</h1>
+    <p class="auth-intro">{auth.resetIntro}</p>
+    <div class="auth-option"><a class="primary-action editorial-button" href={reset}><span>{auth.resetLabel} <span aria-hidden="true">→</span></span></a></div>
+    <div class="auth-support"><a href={back.href}>Back to sign in</a></div>
+  </> : linked ? <>
+    <h1>Recover access to a linked account</h1>
+    <p class="auth-intro">If you have two accounts or lost access to your only sign-in method, we’ll help you verify control before changing a link.</p>
+    {auth.recoveryContact && <a href={auth.recoveryContact.href} class="primary-action editorial-button">Contact {auth.recoveryContact.name} <span aria-hidden="true">→</span></a>}
+    <div class="auth-support"><a href={recoveryPath(new URLSearchParams(continuation))}>Reset a password instead</a></div>
+  </> : <>
+  <h1>Recover sign-in</h1>
+  <p class="auth-intro">Choose the account you normally use.</p>
+  <div class="auth-options">
+    <div class="auth-option">
+      <a class="primary-action" href={reset}>{auth.primaryRecoveryLabel} <span aria-hidden="true">→</span></a>
+      <p>{auth.primaryRecoveryHelp}</p>
+    </div>
+    {externalOptions.map(({ provider, label, helpText }) => {
+      const name = auth.providerLabels?.get(provider);
+      const recoveryLabel = name ? `Go to ${name} recovery` : label;
+      const recoveryHelp = name ? `Manage your ${name} sign-in with ${name}.` : helpText;
+      return <div class="auth-option">
+        <a href={path(provider)} class="secondary-action">{recoveryLabel} <span aria-hidden="true">→</span></a>
+        {recoveryHelp && <p>{recoveryHelp}</p>}
+      </div>;
+    })}
+  </div>
+  <div class="auth-support"><a class="editorial-action" href={recoveryPath(new URLSearchParams({ ...continuation, linked: '1' }))}>Recover a linked account</a></div>
+  </>}
+</AuthLayout>

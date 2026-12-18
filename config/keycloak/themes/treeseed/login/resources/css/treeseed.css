@@ -168,4 +168,6 @@ body:has(.treeseed-provider) #kc-header-wrapper { visibility: hidden; }
   .pf-v5-c-login__main-body { padding-bottom: 24px; }
   #kc-page-title { font-size: 36px; }
   .treeseed-masthead { font-size: 13px; }
+  #reset-login .kc-tooltip-text { inset: 100% 0 auto auto; }
+  #reset-login .kc-tooltip-text::after { content: none; }
 }

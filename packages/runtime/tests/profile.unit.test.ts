@@ -15,7 +15,7 @@ async function fixture(t: TestContext) {
   await mkdir(dirname(filename), { recursive: true });
   await writeFile(filename, '{}');
   async function plugin(
-    metadata: Pick<PluginManifest, 'id' | 'requires' | 'provides' | 'routes' | 'configSchema' | 'migrations'> & { sdk?: number },
+    metadata: Pick<PluginManifest, 'id' | 'requires' | 'provides' | 'routes' | 'webComponents' | 'configSchema' | 'migrations'> & { sdk?: number },
     apply: string, imports = '',
   ) {
     const { id, requires: inject, sdk = 3, ...contributions } = metadata;
@@ -83,6 +83,31 @@ test('ordered bundles can configure native Cordis modules and disable entries by
   const ctx = await mountProfile(plan);
   assert.equal(ctx.get('count'), 3);
   await ctx.fiber.dispose();
+});
+
+test('a derivative binds an installed Astro page and supplies its declared layout', async t => {
+  const { directory, filename, plugin } = await fixture(t);
+  const installed = join(directory, 'node_modules', 'fixture-pages');
+  await mkdir(installed, { recursive: true });
+  await writeFile(join(installed, 'package.json'), JSON.stringify({
+    name: 'fixture-pages', version: '1.0.0', type: 'module', exports: { './home.astro': './home.astro' },
+  }));
+  await writeFile(join(installed, 'home.astro'), '<h1>Home</h1>');
+  const layoutPath = join(directory, 'layout.astro');
+  await writeFile(layoutPath, '<main><slot /></main>');
+  const route = await plugin({ id: 'route', routes: [{
+    id: 'home', pattern: '/', entrypoint: 'fixture-pages/home.astro', components: ['frame'],
+  }] }, 'apply() {}');
+  const layout = await plugin({ id: 'layout', webComponents: { frame: './layout.astro' } }, 'apply() {}');
+  const other = await plugin({ id: 'other', webComponents: { frame: './layout.astro' } }, 'apply() {}');
+  await assert.rejects(resolveProfile(filename, { patches: [{ insert: [route] }] }), /requires Web component frame/);
+  await assert.rejects(resolveProfile(filename, { patches: [{ insert: [route, layout, other] }] }), /duplicate Web component: frame/);
+  const profile = { patches: [{ insert: [route, layout] }] };
+  const plan = await resolveProfile(filename, profile);
+  assert.equal(plan.routes[0]?.entrypoint, join(installed, 'home.astro'));
+  assert.equal(plan.webComponents.get('frame'), layoutPath);
+  await writeFile(layoutPath, '<article><slot /></article>');
+  assert.notEqual((await resolveProfile(filename, profile)).digest, plan.digest);
 });
 
 test('invalid selections fail before Cordis activation', async t => {
