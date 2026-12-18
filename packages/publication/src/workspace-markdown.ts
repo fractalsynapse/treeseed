@@ -1,7 +1,15 @@
 import type { Pool, PoolClient } from 'pg';
 import type { PublishingDataAccess } from '../../runtime/src/data-access.ts';
+import type { OperationChannel } from '../../runtime/src/operations.ts';
 import type { Json } from '../../runtime/src/digest.ts';
 import type { ArtifactStore } from '../../knowledge/src/artifacts.ts';
+
+export type WorkspaceMarkdownOperations<Actor> = {
+  unavailable(): Error;
+  create(actor: Actor, selected: string[] | undefined, key: string, channel: OperationChannel): Promise<unknown>;
+  read(actor: Actor, id: string): Promise<unknown>;
+  download(actor: Actor, id: string): Promise<Response>;
+};
 
 type ActorScope = { workspaceId: string; id: string };
 export type MarkdownEdition = { documentId: string; versionId: string; title: string; effectiveAt: string; citationUri: string };

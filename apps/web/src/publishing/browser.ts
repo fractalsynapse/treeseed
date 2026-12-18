@@ -5,6 +5,7 @@ import type { NativeHandler } from '../../../../packages/sdk/src/sdk.ts';
 import { html } from 'hono/html';
 import { readFileSync } from 'node:fs';
 import type { publishingIdentity } from '../../../../packages/access/src/publishing-identity.ts';
+import type { Context } from 'cordis';
 import type { PublishingPresentation } from '../../../../packages/ui/src/presentation.ts';
 import { editionComparison, markdownHeaders } from '../../../../packages/knowledge/src/editions.ts';
 import { compareSections } from '../../../../packages/knowledge/src/book-sections.ts';
@@ -26,7 +27,14 @@ import { accountBrowser } from './account.ts';
 import type {} from '../../../../packages/access/src/publishing-accounts.ts';
 
 type Identity = Awaited<ReturnType<typeof publishingIdentity>>;
-type Services = { groups: WorkingGroups; books: PublishingBooks; collections: PublishingCollections; transfers: PublishingTransfers; accounts: import('cordis').Context['publishingAccounts']; branding: import('cordis').Context['publishingBranding']; search: import('cordis').Context['publishingSearch']; notices: import('cordis').Context['publishingNotices'] };
+type Services = { groups: WorkingGroups; books: PublishingBooks; collections: PublishingCollections };
+export type BrowserAdapters = {
+  transfers: PublishingTransfers;
+  accounts: Context['publishingAccounts'];
+  branding: Context['publishingBranding'];
+  search: Context['publishingSearch'];
+  notices: Context['publishingNotices'];
+};
 type Fields = Record<string, string | File | (string | File)[]>;
 
 const fonts = [
@@ -69,7 +77,8 @@ async function readForm(request: Request): Promise<Fields> {
   return Object.fromEntries(await request.formData());
 }
 
-export function publishingBrowser(origin: URL, identity: Identity, { groups: groupService, books: bookService, collections: collectionService, transfers, accounts, branding, search, notices }: Services, presentation: PublishingPresentation) {
+export function publishingBrowser(origin: URL, identity: Identity, { groups: groupService, books: bookService, collections: collectionService }: Services,
+  presentation: PublishingPresentation, { transfers, accounts, branding, search, notices }: Partial<BrowserAdapters>) {
   const { css, editor, page, releaseReader } = presentation;
   const sessionName = 'treeseed_session';
   const signInCookies = browserSignInCookies(origin, { proof: 'treeseed_signin', session: sessionName });
@@ -80,34 +89,38 @@ export function publishingBrowser(origin: URL, identity: Identity, { groups: gro
       { status, headers: { 'X-Treeseed-View': 'publishing' } });
   }
 
-  const managedAccount = accountBrowser(origin, accounts, identity, request => cookie(request, sessionName),
+  const managedAccount = accounts && accountBrowser(origin, accounts, identity, request => cookie(request, sessionName),
     (location, key) => {
       const action = browserAction(new Request(origin));
       signInCookies.setProof(action, key);
       return action.redirect(location, 303);
     });
-  const manageBrand = brandBrowser(origin, branding, identity, request => cookie(request, sessionName));
+  const manageBrand = branding && brandBrowser(origin, branding, identity, request => cookie(request, sessionName));
   const externalOrigin = process.env.TREESEED_PUBLIC_READER_ORIGIN;
   const externalReader = externalOrigin ? new URL(externalOrigin) : undefined;
   if (externalReader && (!['https:', 'http:'].includes(externalReader.protocol) || externalReader.href !== externalReader.origin + '/')) throw new Error('Set TREESEED_PUBLIC_READER_ORIGIN to a reader origin.');
-  const notice = noticeBrowser(origin, notices, identity, request => cookie(request, sessionName));
-  const transferPage = transferBrowser(groupService, bookService, transfers, view);
+  const notice = notices && noticeBrowser(origin, notices, identity, request => cookie(request, sessionName));
+  const transferPage = transfers && transferBrowser(groupService, bookService, transfers, view);
+  function requireAdapter<T>(adapter: T | undefined, name: keyof BrowserAdapters): T {
+    if (!adapter) throw new Error(`The publishing browser requires the ${name} adapter.`);
+    return adapter;
+  }
   const operations: Record<string, BrowserOperation> = {
-    publishingTransfers: ({ request, actor }) => transferPage(request, actor!),
-    submitPublishingTransfer: ({ request, actor }) => transferPage(request, actor!),
+    publishingTransfers: ({ request, actor }) => requireAdapter(transferPage, 'transfers')(request, actor!),
+    submitPublishingTransfer: ({ request, actor }) => requireAdapter(transferPage, 'transfers')(request, actor!),
     downloadReleaseXml: async ({ params }) => {
       const release = await collectionService.publicRelease(params.slug!, params.release!);
       const artifact = transferXml('current_edition', release.id, release.created_at.toISOString(), 'TreeSeed public collection',
         editionRecords(release.manifest, { id: release.id, title: release.title }));
       return xmlResponse(artifact.xml, release.id, artifact.sha256, artifact.bytes);
     },
-    publishingNotices: ({ request, actor }) => notice.page(request, actor!),
-    markPublishingNoticeRead: ({ request, actor }) => notice.page(request, actor!),
+    publishingNotices: ({ request, actor }) => requireAdapter(notice, 'notices').page(request, actor!),
+    markPublishingNoticeRead: ({ request, actor }) => requireAdapter(notice, 'notices').page(request, actor!),
     publishingSearch: async ({ request, actor }) => {
       const query = new URL(request.url).searchParams;
       const q = query.get('q')?.trim().slice(0, 160) ?? '';
       const group = query.get('group') || undefined;
-      const result = await search.workspace(actor!, q, group, query.get('cursor') ?? undefined);
+      const result = await requireAdapter(search, 'search').workspace(actor!, q, group, query.get('cursor') ?? undefined);
       const next = new URLSearchParams({ q, ...(group ? { group } : {}), ...(result.nextCursor ? { cursor: result.nextCursor } : {}) });
       return view('Search books', html`<form class="panel form" action="/work/search"><label>Search titles and text<input name="q" value="${q}" maxlength="160"></label>
         <label>Working group<select name="group"><option value="">All working groups</option>${result.groups.map(item => html`<option value="${item.id}" ${item.id === group ? 'selected' : ''}>${item.name}</option>`)}</select></label>
@@ -118,7 +131,7 @@ export function publishingBrowser(origin: URL, identity: Identity, { groups: gro
     library: async ({ request }) => {
       const query = new URL(request.url).searchParams;
       const q = query.get('q')?.trim().slice(0, 160) ?? '';
-      const { items, nextCursor } = await search.library(q, query.get('cursor') ?? undefined);
+      const { items, nextCursor } = await requireAdapter(search, 'search').library(q, query.get('cursor') ?? undefined);
       return view('Published collections', html`<form class="form-strip library-search" action="/"><label>Find a collection<input name="q" value="${q}" maxlength="160"></label><button>Search</button></form>
         ${items.length ? html`<ul class="collection-grid">${items.map(collection =>
         html`<li class="collection-card"><a href="/read/${collection.slug}"><h2>${collection.title}</h2>
@@ -228,7 +241,7 @@ export function publishingBrowser(origin: URL, identity: Identity, { groups: gro
       const collection = await collectionService.collection(actor!, params.id!);
       const canPublish = (await groupService.groups(actor!)).some(group => group.id === collection.group_id && group.role === 'publisher');
       const history = await collectionService.releaseHistory(actor!, collection.id);
-      const importedOrder = canPublish ? await transfers.collectionOrder(actor!, collection.group_id, collection.id) : [];
+      const importedOrder = canPublish ? await requireAdapter(transfers, 'transfers').collectionOrder(actor!, collection.group_id, collection.id) : [];
       return view(collection.title, html`${canPublish ? html`<form method="post" action="/work/collections/${collection.id}/preview" class="panel form">
         <h2>Order editions for this release</h2><p class="secondary">Set positions starting at 1. Leave unselected editions blank.</p><div class="order-table">
         ${(await bookService.groupEditions(actor!, collection.group_id)).map(edition =>
@@ -261,9 +274,9 @@ export function publishingBrowser(origin: URL, identity: Identity, { groups: gro
   operations.currentRelease = operations.exactRelease!;
 
   const assetsAndIdentity: Record<string, NativeHandler> = {
-    ...managedAccount.handlers,
-    ...manageBrand.handlers,
-    ...notice.handlers,
+    ...managedAccount?.handlers,
+    ...manageBrand?.handlers,
+    ...notice?.handlers,
     'publishing-theme': () => new Response(css, { headers: { 'Content-Type': 'text/css; charset=utf-8' } }),
     ...Object.fromEntries(fonts.map(({ name, bytes }) => ['publishing-font-' + name,
       () => new Response(bytes, { headers: { 'Content-Type': 'font/woff2' } })])),
@@ -277,7 +290,7 @@ export function publishingBrowser(origin: URL, identity: Identity, { groups: gro
       async complete(action) {
         const { session, destination } = await identity.complete(action.request.url, signInCookies.proof(action), signInCookies.session(action));
         const actor = await identity.actor(session);
-        if (actor) await transfers.claimGrants(actor);
+        if (actor) await requireAdapter(transfers, 'transfers').claimGrants(actor);
         signInCookies.clearProof(action);
         if (session) signInCookies.setSession(action, session, { maxAge: 28800 });
         return action.redirect(destination, 303);
@@ -311,18 +324,17 @@ export function publishingBrowser(origin: URL, identity: Identity, { groups: gro
   }
 
   return {
-    accountUrl: '/work/account',
     async accountPage(request: Request) {
-      const account = await managedAccount.page(request);
+      const account = await requireAdapter(managedAccount, 'accounts').page(request);
       const actor = await identity.actor(cookie(request, sessionName));
       if (!account || !actor) return null;
-      return { ...account, noticePreferences: await notice.preferences(actor), noticeOptions: notice.options };
+      const preferences = requireAdapter(notice, 'notices');
+      return { ...account, noticePreferences: await preferences.preferences(actor), noticeOptions: preferences.options };
     },
-    brandPage: manageBrand.page,
-    brandProfile: branding.profile,
+    brandPage: (request: Request) => requireAdapter(manageBrand, 'branding').page(request),
     async transferPreview(request: Request, id: string) {
       const actor = await identity.actor(cookie(request, sessionName));
-      return actor ? transfers.preview(actor, id) : null;
+      return actor ? requireAdapter(transfers, 'transfers').preview(actor, id) : null;
     },
     operations: Object.fromEntries(Object.entries(operations).map(([id, handle]) => [id, secure(async (request, params) => {
       const path = new URL(request.url).pathname;

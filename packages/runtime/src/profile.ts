@@ -5,23 +5,27 @@ import { basename, dirname, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Inject, type Component } from 'cordis';
 import { parse } from 'yaml';
-import { loadContracts, type ContractFile } from '../../sdk/src/contracts.ts';
+import { type ContractFile } from '../../sdk/src/contracts.ts';
+import { assembleProductContracts } from './profile-catalogs.ts';
 import { isBuiltInCommand } from '../../../apps/cli/src/catalog.ts';
 import AjvDefault, { type Ajv as AjvInstance } from 'ajv';
 import { composeProfile, inside, installed, pluginFile, profileRoot, readProfile, readYaml, type Profile } from './profile-source.ts';
-import { sdkVersion, type Plugin, type PluginManifest, type ProductCatalogs, type RouteContribution } from '../../sdk/src/sdk.ts';
+import { sdkVersion, type Plugin, type PluginManifest, type ProductCatalogs, type NativeRoute, type RouteContribution } from '../../sdk/src/sdk.ts';
 
 export { profileFile, profileNames, readProfile } from './profile-source.ts';
 export type { Profile } from './profile-source.ts';
 
 type ResolvedPlugin = { manifest: PluginManifest; entry: string; boundary: string; location: string; config: unknown; plugin?: Plugin; version?: string; name: string };
 export type PluginPlan = {
-  name: string; plugins: ResolvedPlugin[]; routes: RouteContribution[]; digest: string; webDirectory?: URL;
+  name: string; plugins: ResolvedPlugin[]; routes: (RouteContribution & { pattern: string })[]; digest: string; webDirectory?: URL;
   webComponents: ReadonlyMap<string, string>;
   operations: { id: string; owner: string; replace: boolean }[];
   commands: { id: string; owner: string; requires: string[] }[];
   migrations: { id: string; filename: string; checksum: string }[];
   catalogs?: ProductCatalogs;
+  catalogFragments?: Partial<ProductCatalogs>[];
+  transportOwner?: string;
+  native: { owner: string; route: NativeRoute }[];
   root: string;
   productionFiles: ReadonlySet<string>;
   extensionFiles: ReadonlySet<string>;
@@ -54,7 +58,7 @@ async function resolvePlugin(selection: Parameters<typeof pluginFile>[0]): Promi
     operations: plugin?.operations?.ids,
     commands: plugin?.commands?.ids, commandRequires: plugin?.commandRequires, migrations: plugin?.migrations,
     prepare: Boolean(plugin?.prepare), prepareRequires: plugin?.prepareRequires, inputs: plugin?.inputs,
-    catalogs: plugin?.catalogs, transport: plugin?.transport ? true : undefined,
+    catalogs: plugin?.catalogs, catalogFragments: plugin?.catalogFragments, catalogScoped: plugin?.catalogScoped, transport: plugin?.transport ? true : undefined,
     requestContext: plugin?.requestContext ? true : undefined, readiness: plugin?.readiness ? true : undefined,
     native: plugin?.native,
   };
@@ -67,31 +71,32 @@ async function resolvePlugin(selection: Parameters<typeof pluginFile>[0]): Promi
   return { manifest, boundary, location: dirname(entry), entry, config, plugin, version, name: row.name };
 }
 
-function select(plugins: ResolvedPlugin[], kind: 'service' | 'route' | 'operation', replace: Record<string, string>, used: Set<string>) {
-  const candidates = new Map<string, string[]>();
-  for (const { manifest } of plugins) {
-    const keys = kind === 'service' ? manifest.provides ?? [] :
-      kind === 'operation' ? manifest.operations ?? [] : (manifest.routes ?? []).map(route => route.id);
-    for (const key of keys) candidates.set(key, [...candidates.get(key) ?? [], manifest.id]);
+function selectOwner(owners: string[], slot: string, replace: Record<string, string>, used: Set<string>) {
+  const winner = Object.hasOwn(replace, slot) ? replace[slot] : undefined;
+  if (winner) used.add(slot);
+  if ((!winner && owners.length > 1) || (winner && !owners.includes(winner)) || new Set(owners).size !== owners.length) {
+    throw new Error(`Select one provider for ${slot} (${owners.join(', ')}).`);
   }
-  return new Map([...candidates].map(([key, owners]) => {
-    const slot = `${kind}:${key}`;
-    const winner = Object.hasOwn(replace, slot) ? replace[slot] : undefined;
-    if (winner) used.add(slot);
-    if ((!winner && owners.length > 1) || (winner && !owners.includes(winner)) || new Set(owners).size !== owners.length) {
-      throw new Error(`Select one provider for ${slot} (${owners.join(', ')}).`);
-    }
-    return [key, winner ?? owners[0]!];
-  }));
+  return winner ?? owners[0];
 }
 
-function orderPlugins(plugins: ResolvedPlugin[], services: Map<string, string>, required: string[]) {
-  const active = plugins.filter(({ manifest }) => {
-    const provided = manifest.provides ?? [];
-    const selected = provided.filter(service => services.get(service) === manifest.id);
-    if (selected.length && selected.length < provided.length) throw new Error(`Replace all services from ${manifest.id} together.`);
-    return !provided.length || selected.length > 0;
-  });
+function select(plugins: ResolvedPlugin[], kind: string, keys: (manifest: PluginManifest) => string[],
+  replace: Record<string, string>, used: Set<string>) {
+  const candidates = new Map<string, string[]>();
+  for (const { manifest } of plugins) {
+    for (const key of keys(manifest)) candidates.set(key, [...candidates.get(key) ?? [], manifest.id]);
+  }
+  return new Map([...candidates].map(([key, owners]) => [key, selectOwner(owners, `${kind}:${key}`, replace, used)!]));
+}
+
+function providesSelectedServices({ manifest }: ResolvedPlugin, services: Map<string, string>) {
+  const provided = manifest.provides ?? [];
+  const selected = provided.filter(service => services.get(service) === manifest.id);
+  if (selected.length && selected.length < provided.length) throw new Error(`Replace all services from ${manifest.id} together.`);
+  return !provided.length || selected.length > 0;
+}
+
+function orderPlugins(active: ResolvedPlugin[], services: Map<string, string>, required: string[]) {
   const remaining = new Map(active.map(plugin => [plugin.manifest.id, plugin]));
   for (const service of [...required, ...active.flatMap(plugin => plugin.manifest.requires ?? [])]) {
     if (!services.has(service)) throw new Error(`Missing required TreeSeed service: ${service}.`);
@@ -129,11 +134,19 @@ export function checkProductionInput(plan: PluginPlan, filename: string) {
   throw new Error(`Undeclared TreeSeed production input: ${filename}.`);
 }
 
-export function readProductContracts(catalogs: ProductCatalogs) {
+export function readProductContracts(catalogs: ProductCatalogs, fragments: Partial<ProductCatalogs>[] = []) {
   const files: Record<ContractFile, string> = {
     'sitemap.yaml': catalogs.sitemap, 'openapi.yaml': catalogs.openapi, 'mcp.yaml': catalogs.mcp,
   };
-  return loadContracts(filename => parse(readFileSync(files[filename], 'utf8')));
+  const kind = { 'sitemap.yaml': 'sitemap', 'openapi.yaml': 'openapi', 'mcp.yaml': 'mcp' } as const;
+  const read = (file: string) => parse(readFileSync(file, 'utf8')) as unknown;
+  return assembleProductContracts(
+    filename => read(files[filename]),
+    filename => fragments.flatMap(fragment => {
+      const file = fragment[kind[filename]];
+      return file ? [read(file)] : [];
+    }),
+  );
 }
 
 export async function resolveProfile(filename: string, profile = readProfile(filename)): Promise<PluginPlan> {
@@ -163,26 +176,62 @@ export async function resolveProfile(filename: string, profile = readProfile(fil
   }
   const used = new Set<string>();
   const replacements = Object.assign({}, ...layers.map(layer => layer.profile.replace ?? {}));
-  const services = select(plugins, 'service', replacements, used);
+  const services = select(plugins, 'service', manifest => manifest.provides ?? [], replacements, used);
   for (const service of runtimeServices) {
     if (services.has(service)) throw new Error(`TreeSeed owns the runtime service ${service}.`);
     services.set(service, '');
   }
-  const ordered = orderPlugins(plugins, services, layers.flatMap(layer => layer.profile.required ?? []));
-  const owners = select(plugins, 'route', replacements, used);
-  const operations = [...select(ordered, 'operation', replacements, used)]
+
+  const providers = plugins.filter(plugin => providesSelectedServices(plugin, services));
+  const catalogOwner = selectOwner(providers.filter(({ manifest }) => manifest.catalogs).map(({ manifest }) => manifest.id),
+    'catalog:product', replacements, used);
+  const catalogPlugin = providers.find(({ manifest }) => manifest.id === catalogOwner);
+  const catalogs = catalogPlugin && resolveCatalogFiles(root, catalogPlugin, catalogPlugin.manifest.catalogs!);
+  const fragments = providers.flatMap(plugin => {
+    const files = plugin.manifest.catalogFragments;
+    return files ? [resolveCatalogFiles(root, plugin, files)] : [];
+  });
+  if (fragments.length && !catalogs) throw new Error('Catalog fragments require a base product catalog.');
+  const contracts = catalogs && readProductContracts(catalogs, fragments);
+  const transportOwner = selectOwner(providers.filter(({ manifest }) => manifest.transport).map(({ manifest }) => manifest.id),
+    'transport:application', replacements, used);
+  if (catalogs && !transportOwner) throw new Error('A product catalog requires a transport policy.');
+
+  function inCatalog(manifest: PluginManifest, kind: 'route' | 'operation', id: string) {
+    if (!manifest.catalogScoped || !contracts) return true;
+    return kind === 'route' ? Object.hasOwn(contracts.routes, id) : contracts.operations.has(id);
+  }
+  const owners = select(plugins, 'route', manifest => (manifest.routes ?? [])
+    .filter(route => inCatalog(manifest, 'route', route.id)).map(route => route.id), replacements, used);
+  const operations = [...select(providers, 'operation', manifest => (manifest.operations ?? [])
+    .filter(id => inCatalog(manifest, 'operation', id)), replacements, used)]
     .map(([id, owner]) => ({ id, owner, replace: Object.hasOwn(replacements, `operation:${id}`) }));
+  const operationIds = new Set(operations.map(({ id }) => id));
+  const natives = providers.flatMap(({ manifest }) => (manifest.native ?? [])
+    .filter(route => !route.forPage || owners.get(route.forPage) === manifest.id)
+    .filter(route => !route.forOperation || operationIds.has(route.forOperation))
+    .map(route => ({ owner: manifest.id, route })));
+  const running = new Set([catalogOwner, transportOwner, ...owners.values(),
+    ...operations.map(({ owner }) => owner), ...natives.map(({ owner }) => owner)]);
+  const ordered = orderPlugins(providers.filter(({ manifest }) => !manifest.catalogScoped ||
+    running.has(manifest.id) || manifest.provides?.length || manifest.commands?.length ||
+    manifest.catalogFragments || manifest.webComponents || manifest.migrations?.length), services, layers.flatMap(layer => layer.profile.required ?? []));
+  const componentOwners = select(ordered, 'component', manifest => Object.keys(manifest.webComponents ?? {}), replacements, used);
   for (const key of Object.keys(replacements)) {
     if (!used.has(key)) throw new Error(`Unknown replacement: ${key}.`);
   }
   const routes = plugins.flatMap(({ manifest, boundary, location }) => (manifest.routes ?? [])
     .filter(route => owners.get(route.id) === manifest.id)
-    .map(route => ({ ...route, entrypoint: webEntry(root, boundary, location, route.entrypoint) })));
+    .map(route => {
+      const pattern = route.pattern ?? contracts?.routes[route.id]?.path.replace(/\{([^}]+)\}/g, '[$1]');
+      if (!pattern) throw new Error(`TreeSeed route ${route.id} needs a path in the product sitemap.`);
+      return { ...route, pattern, entrypoint: webEntry(root, boundary, location, route.entrypoint) };
+    }));
   const webComponents = new Map<string, string>();
   for (const { manifest, boundary, location } of ordered) {
     for (const [id, entry] of Object.entries(manifest.webComponents ?? {})) {
-      if (!/^[a-z][a-zA-Z0-9]*$/.test(id) || webComponents.has(id)) throw new Error(`Invalid or duplicate Web component: ${id}.`);
-      webComponents.set(id, webEntry(root, boundary, location, entry));
+      if (!/^[a-z][a-zA-Z0-9]*$/.test(id)) throw new Error(`Invalid Web component: ${id}.`);
+      if (componentOwners.get(id) === manifest.id) webComponents.set(id, webEntry(root, boundary, location, entry));
     }
   }
   for (const route of routes) {
@@ -207,26 +256,10 @@ export async function resolveProfile(filename: string, profile = readProfile(fil
     return { id: `${manifest.id}/${name}`, filename, checksum: fileHash(filename) };
   }));
   if (new Set(migrations.map(item => item.id)).size !== migrations.length) throw new Error('Duplicate migration ID.');
-  const catalogSelections = ordered.flatMap(({ manifest, boundary, location }) => {
-    if (!manifest.catalogs) return [];
-    const catalogFile = (specifier: string) => specifier.startsWith('.')
-      ? inside(boundary, location, specifier)
-      : installed(root, specifier).file;
-    return [{
-      sitemap: catalogFile(manifest.catalogs.sitemap),
-      openapi: catalogFile(manifest.catalogs.openapi),
-      mcp: catalogFile(manifest.catalogs.mcp),
-    }];
-  });
-  if (catalogSelections.length > 1) throw new Error('Select one product catalog.');
-  const catalogs = catalogSelections[0];
-  const transportCount = ordered.filter(({ manifest }) => manifest.transport).length;
-  if (catalogs && transportCount !== 1) throw new Error('A product catalog requires exactly one transport policy.');
-  if (catalogs) {
-    const contracts = readProductContracts(catalogs);
-    const natives = ordered.flatMap(({ manifest }) => manifest.native ?? []);
-    if (new Set(natives.map(item => item.id)).size !== natives.length ||
-        new Set(natives.map(item => `${item.method} ${item.path.replace(/\{[^}]+\}/g, '{}')}`)).size !== natives.length) {
+  if (contracts) {
+    const nativeRoutes = natives.map(({ route }) => route);
+    if (new Set(nativeRoutes.map(item => item.id)).size !== nativeRoutes.length ||
+        new Set(nativeRoutes.map(item => `${item.method} ${item.path.replace(/\{[^}]+\}/g, '{}')}`)).size !== nativeRoutes.length) {
       throw new Error('Duplicate native request handler.');
     }
     for (const route of routes) {
@@ -236,19 +269,18 @@ export async function resolveProfile(filename: string, profile = readProfile(fil
       }
     }
     for (const [id, route] of Object.entries(contracts.routes)) {
-      if (!routes.some(item => item.id === id) && !natives.some(item => item.id === id && item.path === route.path)) {
+      if (!routes.some(item => item.id === id) && !nativeRoutes.some(item => item.id === id && item.path === route.path)) {
         throw new Error(`Missing route contribution: ${id}.`);
       }
     }
-    for (const item of natives) {
+    for (const item of nativeRoutes) {
       if (item.fallthrough && item.method !== 'GET') throw new Error(`Only native GET handlers can fall through to an Astro page: ${item.id}.`);
       const page = item.path.replace(/\{([^}]+)\}/g, '[$1]');
       if (item.method === 'GET' && routes.some(route => route.pattern === page) && !item.fallthrough) {
         throw new Error(`Native handler ${item.id} must declare page fallthrough.`);
       }
     }
-    const declared = new Set(operations.map(operation => operation.id));
-    if (declared.size !== contracts.operations.size || [...contracts.operations.keys()].some(id => !declared.has(id))) {
+    if (operationIds.size !== contracts.operations.size || [...contracts.operations.keys()].some(id => !operationIds.has(id))) {
       throw new Error('Declared operations differ from the product catalog.');
     }
   }
@@ -275,6 +307,9 @@ export async function resolveProfile(filename: string, profile = readProfile(fil
     sdkRelease: (JSON.parse(readFileSync(new URL('packages/sdk/package.json', installedRoot), 'utf8')) as { version: string }).version,
     ...(migrations.length && { migrations: migrations.map(({ id, checksum }) => ({ id, checksum })) }),
     ...(catalogs && { catalogs: Object.values(catalogs).map(fileHash) }),
+    ...(fragments.length && { catalogFragments: fragments.map(fragment => Object.fromEntries(
+      Object.entries(fragment).map(([kind, file]) => [kind, fileHash(file)]),
+    )) }),
     inputs: lockedInputs.map(({ boundary, files }) => files.map(file => [relative(boundary, file), fileHash(file)])),
     plugins: plugins.map(({ manifest, entry, name, version }) => ({ manifest, name, version, entryHash: fileHash(entry) })),
     routeHashes: routes.map(route => fileHash(route.entrypoint)),
@@ -282,7 +317,13 @@ export async function resolveProfile(filename: string, profile = readProfile(fil
     npmLock: existsSync(npmLock) ? readFileSync(npmLock, 'utf8') : null,
   })).digest('hex');
   const webDirectory = catalogs || routes.length ? pathToFileURL(resolve(root, 'dist/client') + sep) : undefined;
-  return { name, root, plugins: ordered, routes, webComponents, operations, commands, migrations, digest, webDirectory, catalogs, productionFiles, extensionFiles };
+  return { name, root, plugins: ordered, routes, webComponents, operations, commands, migrations, digest, webDirectory, catalogs, catalogFragments: fragments, transportOwner, native: natives, productionFiles, extensionFiles };
+}
+
+function resolveCatalogFiles<T extends Partial<ProductCatalogs>>(root: string, { boundary, location }: ResolvedPlugin, catalogs: T): T {
+  return Object.fromEntries(Object.entries(catalogs).map(([kind, specifier]) => [
+    kind, specifier.startsWith('.') ? inside(boundary, location, specifier) : installed(root, specifier).file,
+  ])) as T;
 }
 
 function webEntry(root: string, boundary: string, location: string, entry: string) {

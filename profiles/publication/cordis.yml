@@ -54,5 +54,39 @@ patches:
         name: ../../packages/access/src/identity-schema.js
       - id: oidc-handoffs
         name: ../../packages/access/src/oidc-handoffs.js
-      - id: publication-site
-        name: ../../apps/web/src/publishing/product.js
+      - id: default-catalog
+        name: ../../apps/web/src/publishing/default-catalog.js
+      - id: default-transport
+        name: ../../apps/web/src/publishing/default-transport.js
+      - id: publishing-browser
+        name: ../../apps/web/src/publishing/browser-plugin.js
+      - id: publishing-reader-web
+        name: ../../apps/web/src/publishing/reader-feature.js
+      - id: publishing-workspace-web
+        name: ../../apps/web/src/publishing/workspace-feature.js
+      - id: publishing-account-web
+        name: ../../apps/web/src/publishing/account-feature.js
+      - id: publishing-branding-web
+        name: ../../apps/web/src/publishing/branding-feature.js
+      - id: publishing-search-web
+        name: ../../apps/web/src/publishing/search-feature.js
+      - id: publishing-notices-web
+        name: ../../apps/web/src/publishing/notices-feature.js
+      - id: publishing-transfer-web
+        name: ../../apps/web/src/publishing/transfer-feature.js
+      - id: published-collection-operations
+        name: ../../packages/publication/src/collection-operations.js
+      - id: shared-workspace-pages
+        name: ../../apps/web/src/shared-pages/workspace-routes.js
+      - id: shared-public-reader-pages
+        name: ../../apps/web/src/shared-pages/public-reader-routes.js
+      - id: shared-documents-pages
+        name: ../../apps/web/src/shared-pages/documents-routes.js
+      - id: shared-projects-pages
+        name: ../../apps/web/src/shared-pages/projects-routes.js
+      - id: shared-identity-pages
+        name: ../../apps/web/src/shared-pages/identity-routes.js
+      - id: account-operations
+        name: ../../packages/access/src/account-operations-plugin.js
+      - id: workspace-markdown-operations
+        name: ../../packages/publication/src/markdown-operations-plugin.js

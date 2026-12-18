@@ -143,10 +143,11 @@ import EditionHeading from '@fractalsynapse/treeseed/ui/EditionHeading.astro';
   const entry = (id: string, file = id + '.ts') => ({ id, name: '../../' + file });
   const profile = {
     bundles: [bundle],
-    patches: [{ id: 'publication-site', disabled: true }, { insert: [
+    patches: [{ insert: [
       entry('default-provider', 'default.ts'), entry('base-page'), entry('fixture-api'), entry('replacement'),
     ] }],
-    replace: { 'service:greeting': 'replacement', 'route:home': 'replacement', 'service:treeseedApiGateway': 'fixture-api' },
+    replace: { 'catalog:product': 'replacement', 'transport:application': 'replacement', 'service:greeting': 'replacement',
+      'route:home': 'replacement', 'service:treeseedApiGateway': 'fixture-api' },
   };
   const writeProfile = async (name: string, value: object) => {
     const file = join('profiles', name, 'cordis.yml');
@@ -157,7 +158,7 @@ import EditionHeading from '@fractalsynapse/treeseed/ui/EditionHeading.astro';
   const runnable = { ...profile, patches: [...profile.patches, ...[
     'publishing-database', 'publishing-policy', 'publishing-releases', 'publishing-document-versions', 'publishing-data-access',
     'working-groups', 'publishing-books', 'publishing-collections', 'browser-session-storage', 'publishing-identity',
-    'publishing-presentation', 'publishing-export-storage', 'identity-accounts', 'publishing-transfers', 'publishing-accounts', 'publishing-branding', 'publishing-search', 'publishing-notices', 'workspace-schema', 'identity-schema', 'oidc-handoffs',
+    'publishing-presentation', 'publishing-browser', 'publishing-export-storage', 'identity-accounts', 'publishing-transfers', 'publishing-accounts', 'publishing-branding', 'publishing-search', 'publishing-notices', 'workspace-schema', 'identity-schema', 'oidc-handoffs',
   ].map(id => ({ id, disabled: true }))] };
   await writeProfile('derivative', runnable);
   const lockPath = 'profiles/derivative/cordis.lock.yml';
@@ -177,7 +178,7 @@ import EditionHeading from '@fractalsynapse/treeseed/ui/EditionHeading.astro';
   assert.match(run('--help'), /trsd greet formal/);
   runProfile('standalone', 'init');
   const inherited = JSON.parse(runProfile('standalone', 'plugin', 'inspect'));
-  for (const id of [...gateways, 'publication-site', 'working-groups', 'publishing-books', 'publishing-collections', 'publishing-transfers']) {
+  for (const id of [...gateways, 'default-catalog', 'publishing-reader-web', 'published-collection-operations', 'working-groups', 'publishing-books', 'publishing-collections', 'publishing-transfers']) {
     assert.ok(inherited.plugins.includes(id), id);
   }
   const names = execFileSync(bin('trsd'), ['profile', 'list'], { cwd: project, encoding: 'utf8' });
@@ -225,7 +226,55 @@ import EditionHeading from '@fractalsynapse/treeseed/ui/EditionHeading.astro';
   const extension = JSON.parse(runProfile('product-override', 'plugin', 'inspect'));
   assert.deepEqual(extension.routes, [{ id: 'home', pattern: '/' }]);
   assert.ok(extension.plugins.includes('publishing-collections'));
-  assert.ok(!extension.plugins.includes('publication-site'));
+  assert.ok(!extension.routes.some(({ id }: { id: string }) => id === 'library'));
+
+  await write('sitemap-fragment.yaml', { routes: { greeting: { path: '/greeting', label: 'Greeting', operations: ['greet'] } } });
+  const apiFragment = JSON.parse(await readFile(join(project, 'openapi.yaml'), 'utf8'));
+  await write('api-fragment.yaml', { paths: apiFragment.paths });
+  const operation = apiFragment.paths['/api/greeting'].get;
+  await write('mcp-fragment.yaml', {
+    tools: { greeting: { operationId: 'greet', phase: 'fixture', policy: operation['x-policy'], uiRoute: 'greeting' } },
+  });
+  await write('additive.ts', `
+    import { definePlugin, defineOperations } from '@fractalsynapse/treeseed/sdk';
+    export default definePlugin({
+      catalogFragments: { sitemap: './sitemap-fragment.yaml', openapi: './api-fragment.yaml', mcp: './mcp-fragment.yaml' },
+      routes: [{ id: 'greeting', entrypoint: './default.astro' }],
+      operations: defineOperations()(() => null, { greet: () => () => 'Hello' }),
+    });
+  `);
+  await writeProfile('additive', { bundles: [bundle], patches: [{ insert: [entry('additive')] }] });
+  runProfile('additive', 'plugin', 'build');
+  const additive = JSON.parse(runProfile('additive', 'plugin', 'inspect'));
+  assert.ok(additive.routes.some(({ id }: { id: string }) => id === 'library'));
+  assert.ok(additive.routes.some(({ id, pattern }: { id: string; pattern: string }) => id === 'greeting' && pattern === '/greeting'));
+  assert.ok(additive.operations.some(({ id }: { id: string }) => id === 'listPublishedCollections'));
+  assert.ok(additive.operations.some(({ id }: { id: string }) => id === 'greet'));
+
+  await write('replace-pages.ts', `
+    import { definePlugin } from '@fractalsynapse/treeseed/sdk';
+    export default definePlugin({ routes: [
+      { id: 'library', entrypoint: './default.astro' },
+      { id: 'workspace', entrypoint: './default.astro' },
+    ] });
+  `);
+  await writeProfile('replace-pages', {
+    bundles: [bundle], patches: [{ insert: [entry('replace-pages')] }],
+    replace: { 'route:library': 'replace-pages', 'route:workspace': 'replace-pages' },
+  });
+  runProfile('replace-pages', 'plugin', 'build');
+  await write('assert-page-overrides.ts', `
+    import assert from 'node:assert/strict';
+    import { resolveLockedProfile } from '@fractalsynapse/treeseed/profile';
+    const plan = await resolveLockedProfile('profiles/replace-pages/cordis.yml');
+    assert.equal(plan.routes.filter(route => route.entrypoint.endsWith('/default.astro')).length, 2);
+    for (const path of ['/theme.css', '/auth/sign-in', '/auth/callback', '/read/{slug}/{release}/download.xml']) {
+      assert.ok(plan.native.some(({ route }) => route.path === path), path);
+    }
+    assert.ok(plan.operations.some(({ id }) => id === 'listPublishedCollections'));
+  `);
+  execFileSync(process.execPath, ['assert-page-overrides.ts'], { cwd: project });
+
   run('build');
 
   const server = spawn(bin('trsd'), ['--profile', 'derivative', 'serve'], { cwd: project, stdio: ['ignore', 'pipe', 'inherit'] });

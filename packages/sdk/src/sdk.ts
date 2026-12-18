@@ -7,9 +7,16 @@ import type { OperationHandler, OperationPolicy } from '../../runtime/src/operat
 
 export const sdkVersion = 3;
 
-export type RouteContribution = { id: string; pattern: string; entrypoint: string; components?: string[] };
+export type RouteContribution = { id: string; pattern?: string; entrypoint: string; components?: string[] };
 export type ProductCatalogs = { sitemap: string; openapi: string; mcp: string };
-export type NativeRoute = { id: string; method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'; path: string; fallthrough?: boolean };
+export type NativeRoute = {
+  id: string;
+  method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
+  path: string;
+  fallthrough?: boolean;
+  forPage?: string;
+  forOperation?: string;
+};
 export type TransportPolicy<Actor> = {
   origin: URL;
   host: string;
@@ -36,6 +43,8 @@ export type PluginManifest = {
   prepareRequires?: string[];
   inputs?: string[];
   catalogs?: ProductCatalogs;
+  catalogFragments?: Partial<ProductCatalogs>;
+  catalogScoped?: boolean;
   transport?: true;
   requestContext?: true;
   readiness?: true;
@@ -50,7 +59,7 @@ type Bindings<T> = {
 };
 
 type PluginResources = Pick<PluginManifest,
-  'provides' | 'configSchema' | 'routes' | 'webComponents' | 'migrations' | 'prepareRequires' | 'inputs' | 'catalogs' | 'native' | 'commandRequires'>;
+  'provides' | 'configSchema' | 'routes' | 'webComponents' | 'migrations' | 'prepareRequires' | 'inputs' | 'catalogs' | 'catalogFragments' | 'catalogScoped' | 'native' | 'commandRequires'>;
 
 export type Plugin = PluginResources & {
   sdk: typeof sdkVersion;

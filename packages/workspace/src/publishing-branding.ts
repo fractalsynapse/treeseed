@@ -39,4 +39,8 @@ export default definePlugin({
   inject: ['publishingDatabase'],
   migrations: ['./../../../config/postgres/migrations/004_publishing_branding.sql'],
   apply(ctx) { ctx.provide('publishingBranding', publishingBranding(ctx.publishingDatabase)); },
+  requestContext(ctx) {
+    const { profile } = ctx.publishingBranding;
+    return async () => ({ publishingBrandProfile: profile });
+  },
 });

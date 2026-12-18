@@ -1,5 +1,5 @@
 version: 1
-digest: 3c519ecac05b1b1419065f5a14d171876ef535db8951cc106e87202f4ffd77fd
+digest: c5e7178b7c44dd6b195322f01c911f7c557c377e5190e1c99f57083c50448529
 name: publication
 plugins:
   - publishing-database
@@ -16,6 +16,8 @@ plugins:
   - identity-accounts
   - workspace-schema
   - identity-schema
+  - default-catalog
+  - default-transport
   - publishing-data-access
   - working-groups
   - application-runtime
@@ -28,7 +30,15 @@ plugins:
   - publishing-transfers
   - publishing-accounts
   - publishing-search
-  - publication-site
+  - publishing-browser
+  - published-collection-operations
+  - publishing-reader-web
+  - publishing-workspace-web
+  - publishing-account-web
+  - publishing-branding-web
+  - publishing-search-web
+  - publishing-notices-web
+  - publishing-transfer-web
 routes:
   - id: library
     pattern: /
@@ -36,32 +46,20 @@ routes:
     pattern: /read/[slug]/[release]
   - id: current-release
     pattern: /read/[slug]
-  - id: transfer-preview
-    pattern: /work/transfers/[exportId]/preview
-  - id: publishing-transfers
-    pattern: /work/transfers
-  - id: notices
-    pattern: /work/account/notices
-  - id: account
-    pattern: /work/account
-  - id: branding
-    pattern: /work/branding
-  - id: search
-    pattern: /work/search
   - id: workspace
     pattern: /work
   - id: publishing-group
     pattern: /work/groups/[group]
-  - id: publishing-book
-    pattern: /work/books/[book]
-  - id: publishing-collection
-    pattern: /work/collections/[id]
   - id: create-publishing-group
     pattern: /work/groups
   - id: set-publishing-group-member
     pattern: /work/groups/[group]/members
+  - id: publishing-book
+    pattern: /work/books/[book]
   - id: save-publishing-edition
     pattern: /work/books
+  - id: publishing-collection
+    pattern: /work/collections/[id]
   - id: create-publishing-collection
     pattern: /work/collections
   - id: preview-publishing-collection
@@ -70,75 +68,87 @@ routes:
     pattern: /work/collections/[id]/publish
   - id: withdraw-publishing-collection
     pattern: /work/collections/[id]/withdraw
+  - id: account
+    pattern: /work/account
+  - id: branding
+    pattern: /work/branding
+  - id: search
+    pattern: /work/search
+  - id: notices
+    pattern: /work/account/notices
+  - id: transfer-preview
+    pattern: /work/transfers/[exportId]/preview
+  - id: publishing-transfers
+    pattern: /work/transfers
 operations:
-  - id: listPublishedCollections
-    owner: publication-site
-    replace: false
-  - id: getPublishedRelease
-    owner: publication-site
-    replace: false
   - id: library
-    owner: publication-site
-    replace: false
-  - id: publishingSearch
-    owner: publication-site
-    replace: false
-  - id: publishingNotices
-    owner: publication-site
-    replace: false
-  - id: markPublishingNoticeRead
-    owner: publication-site
-    replace: false
-  - id: downloadRelease
-    owner: publication-site
-    replace: false
-  - id: downloadReleaseXml
-    owner: publication-site
-    replace: false
-  - id: publishingTransfers
-    owner: publication-site
-    replace: false
-  - id: submitPublishingTransfer
-    owner: publication-site
+    owner: publishing-reader-web
     replace: false
   - id: exactRelease
-    owner: publication-site
+    owner: publishing-reader-web
     replace: false
   - id: currentRelease
-    owner: publication-site
+    owner: publishing-reader-web
+    replace: false
+  - id: downloadRelease
+    owner: publishing-reader-web
+    replace: false
+  - id: downloadReleaseXml
+    owner: publishing-reader-web
     replace: false
   - id: workspace
-    owner: publication-site
-    replace: false
-  - id: createPublishingGroup
-    owner: publication-site
-    replace: false
-  - id: setPublishingGroupMember
-    owner: publication-site
+    owner: publishing-workspace-web
     replace: false
   - id: publishingGroup
-    owner: publication-site
+    owner: publishing-workspace-web
     replace: false
-  - id: savePublishingEdition
-    owner: publication-site
+  - id: createPublishingGroup
+    owner: publishing-workspace-web
+    replace: false
+  - id: setPublishingGroupMember
+    owner: publishing-workspace-web
     replace: false
   - id: publishingBook
-    owner: publication-site
+    owner: publishing-workspace-web
     replace: false
-  - id: createPublishingCollection
-    owner: publication-site
+  - id: savePublishingEdition
+    owner: publishing-workspace-web
     replace: false
   - id: publishingCollection
-    owner: publication-site
+    owner: publishing-workspace-web
+    replace: false
+  - id: createPublishingCollection
+    owner: publishing-workspace-web
     replace: false
   - id: previewPublishingCollection
-    owner: publication-site
+    owner: publishing-workspace-web
     replace: false
   - id: publishPublishingCollection
-    owner: publication-site
+    owner: publishing-workspace-web
     replace: false
   - id: withdrawPublishingCollection
-    owner: publication-site
+    owner: publishing-workspace-web
+    replace: false
+  - id: publishingSearch
+    owner: publishing-search-web
+    replace: false
+  - id: publishingNotices
+    owner: publishing-notices-web
+    replace: false
+  - id: markPublishingNoticeRead
+    owner: publishing-notices-web
+    replace: false
+  - id: publishingTransfers
+    owner: publishing-transfer-web
+    replace: false
+  - id: submitPublishingTransfer
+    owner: publishing-transfer-web
+    replace: false
+  - id: listPublishedCollections
+    owner: published-collection-operations
+    replace: false
+  - id: getPublishedRelease
+    owner: published-collection-operations
     replace: false
 migrations:
   - id: publishing-database/001_publishing_core.sql
