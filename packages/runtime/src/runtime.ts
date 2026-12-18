@@ -83,7 +83,7 @@ export async function mountProfile(plan: PluginPlan, mode: 'serve' | 'command' |
           if (typeof handle !== 'function') throw new Error(`Missing operation handler: ${id}.`);
           contributions.operations.push({ id, replace, handle });
         }
-        if (plugin.transport) contributions.transport = plugin.transport(ctx, mountedConfig);
+        if (plugin.transport && plan.transportOwner === manifest.id) contributions.transport = plugin.transport(ctx, mountedConfig);
         if (plugin.requestContext) contributions.requestContexts.push(plugin.requestContext(ctx, mountedConfig));
         if (plugin.readiness) contributions.readiness.push(plugin.readiness(ctx, mountedConfig));
         const native = plugin.nativeHandlers?.(ctx, config) ?? {};
@@ -91,7 +91,9 @@ export async function mountProfile(plan: PluginPlan, mode: 'serve' | 'command' |
             manifest.native?.some(({ id }) => !Object.hasOwn(native, id) || typeof native[id] !== 'function')) {
           throw new Error('Exported native handlers differ from their declaration.');
         }
-        for (const route of manifest.native ?? []) contributions.native.push({ route, handle: native[route.id]! });
+        for (const { route } of plan.native.filter(item => item.owner === manifest.id)) {
+          contributions.native.push({ route, handle: native[route.id]! });
+        }
       } catch (cause) {
         throw new Error(`TreeSeed plugin ${manifest.id} failed: ${cause instanceof Error ? cause.message : String(cause)}`, { cause });
       }

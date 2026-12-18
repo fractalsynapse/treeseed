@@ -20,7 +20,7 @@ The shared pre-split commit `889526b` documents the original ownership in [TeamS
 | `packages/ui` | [UI](../packages/ui/src/) owns shared presentation, Astro components, and themes. |
 | `packages/workspace` | [Workspace](../packages/workspace/src/) owns shared workspace state and working-group access. |
 
-The original founding, governance, and progress packages belong to TeamSeed. TreeSeed’s [publication profile](../profiles/publication/cordis.yml) registers the core providers and publishing site. TeamSeed imports that profile as a bundle and selects its own site with an ID-targeted patch. TeamSeed adds plugins for cooperative founding, chambers, membership and representation, deliberation, ballots, decisions and adoption, OGSM, and progress.
+The original founding, governance, and progress packages belong to TeamSeed. TreeSeed’s [publication profile](../profiles/publication/cordis.yml) registers the core providers and individual Web, HTTP, and MCP feature contributions. Derivatives inherit those contributions and select a different owner for a route, operation, component, or service by ID. TeamSeed adds plugins for cooperative founding, chambers, membership and representation, deliberation, ballots, decisions and adoption, OGSM, and progress.
 
 ## Independent service providers
 
@@ -45,15 +45,15 @@ The publishing bundle includes the workspace records, identity records, and OIDC
 
 A derivative binds workflow providers to its own approved route and operation IDs in a Cordis contribution. Identity policy supplies the participant lookup and rules for the verified provider claims. Publishing policy supplies authority, the public edition projection, and any product event to record in the release transaction. The shared services own preview digests, replay, exact release and export pins, and session verification. [Workflow providers](../packages/publication/src/publishing-workflows.ts) · [Identity provider](../packages/access/src/identity-plugin.ts)
 
-The publication profile selects the gateway catalogs in the TreeSeed apps. Each derivative supplies its own route, HTTP, and MCP catalogs through its profile. The profile lock records the content hash of each selected catalog.
+The publication profile selects the gateway catalogs in the TreeSeed apps. Derivatives can inherit those catalogs and add routes, HTTP endpoints, MCP tools, and resources through plugin `catalogFragments`. A product with its own approved wire contract can select a full catalog with `catalog:product`. An independent `transport:application` selection controls request policy. The profile lock records each selected catalog or fragment’s content hash.
 
 ## Shared Web pages
 
-A profile can bind an approved address to an installed Astro page. The route contribution uses the same ID and pattern as the profile's sitemap and specifies the exported page as its `entrypoint`. Exported pages live under `@fractalsynapse/treeseed/web/pages/`. This separates ownership of the rendered workflow from ownership of its address.
+A plugin can bind an approved address to an installed Astro page. The route contribution identifies the sitemap entry by ID and specifies the exported page as its `entrypoint`. It can set a fixed pattern or use the selected sitemap’s pattern. TreeSeed’s `catalogScoped` feature contributions are available when the product catalog selects their route or operation IDs. Exported pages live under `@fractalsynapse/treeseed/web/pages/`. A native handler can follow the page owner with `forPage` or stay with a selected operation through `forOperation`. The stock sign-in, download, and asset handlers stay available when a derivative swaps the library or workspace page.
 
 A plugin can contribute a named Astro layout or panel through `webComponents`. A route declares its component requirements by ID. The resolver verifies the selected components and hashes the files into the profile digest. The Web app resolves each component for the Astro build. Components render the product's branding or domain panels. The request-context contribution maps authorized operations and profile data into the Web app's [page interfaces](../apps/web/src/shared-pages/context.ts). Navigation, filtering, exact reads, and recovery stay in the shared pages when they have the same behavior.
 
-For example, a derivative can bind its approved `/record/[slug]` route to `@fractalsynapse/treeseed/web/pages/public-edition.astro` and supply `publicLayout` through its UI plugin. Its publication adapter supplies the authorized edition and citation presentation. TreeSeed handles the read, unavailable page and external redirect through the shared entry point. [SDK route contract](../packages/sdk/src/sdk.ts) · [Shared Web pages](../apps/web/src/shared-pages/)
+A derivative using TreeSeed’s `public-edition` route can set its approved address and supply `publicLayout` through its UI plugin. Its publication adapter supplies the authorized edition and citation presentation. TreeSeed handles the read, unavailable page and external redirect through the shared entry point. [SDK route contract](../packages/sdk/src/sdk.ts) · [Shared Web pages](../apps/web/src/shared-pages/)
 
 ## Assembly and delivery
 

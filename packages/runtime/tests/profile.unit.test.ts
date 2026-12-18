@@ -101,7 +101,11 @@ test('a derivative binds an installed Astro page and supplies its declared layou
   const layout = await plugin({ id: 'layout', webComponents: { frame: './layout.astro' } }, 'apply() {}');
   const other = await plugin({ id: 'other', webComponents: { frame: './layout.astro' } }, 'apply() {}');
   await assert.rejects(resolveProfile(filename, { patches: [{ insert: [route] }] }), /requires Web component frame/);
-  await assert.rejects(resolveProfile(filename, { patches: [{ insert: [route, layout, other] }] }), /duplicate Web component: frame/);
+  await assert.rejects(resolveProfile(filename, { patches: [{ insert: [route, layout, other] }] }), /Select one provider for component:frame/);
+  const replacement = await resolveProfile(filename, {
+    patches: [{ insert: [route, layout, other] }], replace: { 'component:frame': 'other' },
+  });
+  assert.equal(replacement.webComponents.get('frame'), layoutPath);
   const profile = { patches: [{ insert: [route, layout] }] };
   const plan = await resolveProfile(filename, profile);
   assert.equal(plan.routes[0]?.entrypoint, join(installed, 'home.astro'));
