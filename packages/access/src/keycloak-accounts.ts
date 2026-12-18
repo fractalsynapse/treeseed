@@ -27,9 +27,44 @@ export function keycloakRealmAdmin(issuer: URL, backchannel: URL, credentials: R
 export type AccountDetails = { username: string; email?: string; emailVerified: boolean };
 export type AccountField = 'username' | 'email' | 'password';
 
+type User = { id: string; email: string; emailVerified?: boolean; enabled?: boolean };
+
+async function findUser(realm: RealmRequest, email: string) {
+  const users = await realm('/users?' + new URLSearchParams({ email, exact: 'true', max: '2' }));
+  if (!users.ok) throw new Error('The intended account could not be found.');
+  const matches = ((await users.json()) as User[]).filter(user => user.email?.toLowerCase() === email);
+  if (matches.length > 1) throw new Error('The intended account is ambiguous.');
+  return matches[0];
+}
+
+async function enrollAccount(realm: RealmRequest, item: { email: string; subject?: string | null; displayName?: string | null }) {
+  let user = await findUser(realm, item.email);
+  if (!user) {
+    if (item.subject) throw new Error('The previously enrolled account is unavailable.');
+    const [firstName, ...family] = item.displayName?.trim().split(/\s+/) ?? [];
+    const created = await realm('/users', { method: 'POST', body: {
+      username: item.email, email: item.email, enabled: true, emailVerified: false,
+      ...(firstName && { firstName }), ...(family.length > 0 && { lastName: family.join(' ') }),
+    } });
+    if (!created.ok && created.status !== 409) throw new Error('The account could not be created.');
+    user = await findUser(realm, item.email);
+  }
+  if (!user?.id || user.enabled === false || (item.subject && item.subject !== user.id)) {
+    throw new Error('The intended account is unavailable.');
+  }
+  return user;
+}
+
 export function keycloakAccounts(realm: RealmRequest) {
   const userPath = (subject: string) => '/users/' + encodeURIComponent(subject);
   return {
+    enroll: (input: Parameters<typeof enrollAccount>[1]) => enrollAccount(realm, input),
+    async sendSetup(subject: string, options: { clientId: string; redirect: URL; seconds: number }) {
+      const query = new URLSearchParams({ client_id: options.clientId, redirect_uri: options.redirect.href, lifespan: String(options.seconds) });
+      const response = await realm(`${userPath(subject)}/execute-actions-email?${query}`,
+        { method: 'PUT', body: ['VERIFY_EMAIL', 'UPDATE_PASSWORD'] });
+      if (!response.ok) throw new Error('The provider did not confirm sending the account setup email.');
+    },
     async read(subject: string): Promise<AccountDetails | undefined> {
       const response = await realm(userPath(subject));
       if (response.status === 404) return;

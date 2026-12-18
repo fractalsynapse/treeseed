@@ -35,6 +35,11 @@ export const identityConnections = {
     const { rows } = await db.query<ConnectionRow>('SELECT * FROM identity_connections WHERE workspace_id = $1 AND enabled', [workspace]);
     return rows;
   },
+  async lockVerifiedProviders(db: Query, workspace: string) {
+    const { rows } = await db.query<{ provider: string }>(
+      "SELECT provider FROM identity_connections WHERE workspace_id=$1 AND enabled AND state='verified' FOR SHARE", [workspace]);
+    return rows.map(({ provider }) => provider);
+  },
   async list(db: Query, workspace: string, after: string, limit: number) {
     const { rows } = await db.query<ConnectionRow>(`SELECT * FROM identity_connections WHERE workspace_id = $1 AND id COLLATE "C" > $2
       ORDER BY id COLLATE "C" LIMIT $3`, [workspace, after, limit]);
@@ -63,3 +68,12 @@ export const identityConnections = {
     return Boolean(rowCount);
   },
 };
+
+export function configuredBrokerIssuer(issuer: string) {
+  const url = new URL(issuer);
+  return url.protocol === 'https:' && !url.username && !url.password && !url.hash && !url.search ? url.href : undefined;
+}
+
+export function checkedBrokerRevision(row: ConnectionRow, broker: BrokerReference | undefined) {
+  return matchesBroker(broker, row) && row.check_revision === row.revision && row.check_succeeded === true;
+}

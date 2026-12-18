@@ -1,0 +1,73 @@
+import type { Pool, PoolClient } from 'pg';
+import { inTransaction } from '../../../runtime/src/postgres.ts';
+import { claimBackup, runBackupJob } from './backup-worker.ts';
+import type { BackupRecipe, HistoricalFiles } from './archive-files.ts';
+import { insertSnapshot, setSnapshotHead, type XmlSnapshot } from './snapshots.ts';
+
+type Query = Pick<PoolClient, 'query'>;
+type Failure = { code: string; message: string };
+type Job = { id: string; workspace_id: string; series_id: string; state: 'queued' | 'creating' | 'ready' | 'failed';
+  requested_at: Date; snapshot_id: string | null; problem: Failure | null };
+
+export async function readBackupJob(db: Query, workspace: string, id: string) {
+  const { rows: [job] } = await db.query<Job>('SELECT * FROM knowledge_xml_backup_jobs WHERE id=$1 AND workspace_id=$2', [id, workspace]);
+  return job;
+}
+
+export async function queueBackup(db: Query, workspace: string, series: string, id: string) {
+  await db.query("INSERT INTO knowledge_xml_backup_jobs(id,workspace_id,series_id,state) VALUES($1,$2,$3,'queued')", [id, workspace, series]);
+}
+
+export function lockBackupSeries(db: Query, workspace: string) {
+  return db.query("SELECT pg_advisory_xact_lock(hashtext('backup-series:' || $1))", [workspace]);
+}
+
+export function lockArchiveArtifacts(db: Query, workspace: string) {
+  return db.query("SELECT pg_advisory_xact_lock(hashtext('historical-artifacts:' || $1))", [workspace]);
+}
+
+export async function saveBackupSnapshot(db: PoolClient, snapshot: XmlSnapshot, recipe: BackupRecipe,
+  job: { id: string; restored?: { requestedAt: string; startedAt: string } }) {
+  await insertSnapshot(db, snapshot);
+  await db.query('INSERT INTO knowledge_xml_backup_recipes(snapshot_id,prefix_digest,blobs) VALUES($1,$2,$3)',
+    [snapshot.id, recipe.prefixDigest, JSON.stringify(recipe.blobs)]);
+  await setSnapshotHead(db, snapshot.series_id, snapshot.id);
+  if (job.restored) {
+    await db.query(`INSERT INTO knowledge_xml_backup_jobs(id,workspace_id,series_id,requested_at,state,started_at,snapshot_id)
+      VALUES($1,$2,$3,$4,'ready',$5,$6)`, [job.id, snapshot.workspace_id, snapshot.series_id, job.restored.requestedAt, job.restored.startedAt, snapshot.id]);
+  } else {
+    await db.query("UPDATE knowledge_xml_backup_jobs SET state='ready',snapshot_id=$1 WHERE id=$2", [snapshot.id, job.id]);
+  }
+}
+
+export function expiredArchiveCleanup(pool: Pool, workspace: string, files: HistoricalFiles) {
+  let lastCollection = 0;
+  return async () => {
+    if (Date.now() - lastCollection < 60 * 60 * 1000) return;
+    await inTransaction(pool, async db => {
+      await lockArchiveArtifacts(db, workspace);
+      await db.query('DELETE FROM knowledge_xml_imports WHERE workspace_id=$1 AND receipt IS NULL AND expires_at<clock_timestamp()', [workspace]);
+      const { rows } = await db.query<BackupRecipe>(`SELECT r.prefix_digest AS "prefixDigest",r.blobs FROM knowledge_xml_backup_recipes r
+        JOIN knowledge_xml_snapshots s ON s.id=r.snapshot_id WHERE s.workspace_id=$1
+        UNION ALL SELECT payload->'archive'->'recipe'->>'prefixDigest',payload->'archive'->'recipe'->'blobs'
+        FROM knowledge_xml_imports WHERE workspace_id=$1 AND payload->>'profile'='historical_knowledge'`, [workspace]);
+      const retained = new Set(rows.flatMap(recipe => [recipe.prefixDigest, ...recipe.blobs.map(blob => blob.sha256)]));
+      await files.collect(retained, new Date(Date.now() - 24 * 60 * 60 * 1000));
+    });
+    lastCollection = Date.now();
+  };
+}
+
+export function runWorkspaceBackup(pool: Pool, workspace: string, operations: {
+  generate(job: Job): Promise<unknown>; idle(): Promise<void>; report(error: unknown): void; failure: Failure;
+}) {
+  return runBackupJob(pool, `historical-worker:${workspace}`, {
+    claim: worker => claimBackup<Job>(worker, { kind: 'workspace', id: workspace }),
+    execute: operations.generate,
+    idle: operations.idle,
+    async fail(worker, job, error) {
+      operations.report(error);
+      await worker.query("UPDATE knowledge_xml_backup_jobs SET state='failed',problem=$2 WHERE id=$1", [job.id, operations.failure]);
+    },
+  });
+}

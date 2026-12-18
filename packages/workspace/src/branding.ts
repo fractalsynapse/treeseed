@@ -31,6 +31,12 @@ export function workspaceBrandAssets(table: AssetTable) {
         headers: { 'Content-Type': 'image/png', 'X-Content-Type-Options': 'nosniff' },
       });
     },
+    async treatment(db: Query, workspace: string, asset: BrandSlot, digest: string) {
+      const { rows: [saved] } = await db.query<{ brightness: number; contrast: number }>(
+        `SELECT brightness, contrast FROM ${table} WHERE workspace_id=$1 AND asset=$2 AND digest=$3
+          AND brightness IS NOT NULL AND contrast IS NOT NULL`, [workspace, asset, digest]);
+      return saved;
+    },
     async write(db: Query, workspace: string, asset: BrandSlot, bytes: Buffer | undefined, invalid: () => Error) {
       if (!bytes) {
         const result = await db.query(`UPDATE ${table} SET digest=NULL,image=NULL,brightness=NULL,contrast=NULL

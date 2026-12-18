@@ -1,0 +1,119 @@
+---
+import WorkspaceLayout from 'virtual:treeseed/web-components/workspaceLayout';
+import SignInSettingsPanel from 'virtual:treeseed/web-components/signInSettings';
+import '../../../../packages/ui/src/workspace/organization-settings.css';
+import { RecordCommand } from '../../../../packages/ui/src/workspace/RecordCommand.js';
+import { IdentityConnectionSettings } from '../../../../packages/ui/src/account/IdentityConnectionSettings.js';
+import '../../../../packages/ui/src/workspace/record-command.css';
+import '../../../../packages/ui/src/workspace/record-facts.css';
+import './book-actions.css';
+import './recovery-panel.css';
+import './identity-connections.css';
+import { sharedPages } from './context.js';
+
+const { workspaceEntry, unavailable, identity } = sharedPages(Astro.locals);
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+const entry = await workspaceEntry(Astro.request, Astro.url);
+if (entry.redirect) return Astro.redirect(entry.redirect);
+if (!entry.account || !identity.allowed(entry.account)) return Astro.rewrite(unavailable.path);
+const { account } = entry;
+const cursor = Astro.url.searchParams.get('cursor');
+const view = Astro.url.searchParams.get('view');
+const editSettings = view === 'edit';
+const [connections, recoveries] = await Promise.all([
+  identity.connections(Astro.request),
+  editSettings ? null : identity.recoveries(Astro.request, cursor),
+]);
+if (!connections || recoveries === undefined) return Astro.rewrite(unavailable.path);
+const path = identity.path;
+const csrf = identity.csrf(Astro.request);
+const test = Astro.url.searchParams.get('test');
+const testMessage = test === 'passed' ? 'Broker test passed. Review the evidence and verify this configuration.'
+  : test === 'unavailable' ? 'This configuration could not be tested. Check the Keycloak broker settings.' : '';
+const broker = connections.items.find(item => item.id === Astro.url.searchParams.get('connection')) ?? connections.items[0];
+const options = broker && editSettings ? await identity.options(Astro.request, broker.id) : undefined;
+const brokerName = identity.providerName;
+const selectedName = broker ? brokerName(broker.provider) : '';
+const disabling = view === 'disable' && broker && broker.state !== 'disabled';
+const warning = editSettings || disabling ? '' : broker?.state === 'disabled' ? `${selectedName} sign-in disabled`
+  : test === 'failed' || broker?.state === 'failed' ? 'Broker test sign-in failed' : '';
+---
+<WorkspaceLayout mainClass="identity-connections" title="Identity connections" displayName={account.displayName} capabilities={account.capabilities}>
+  {!warning && <a class="book-back" href={identity.administration}>← Administration</a>}
+  <h1 class="book-heading">Identity connections</h1>
+  <a href={`${path}?view=sign-in`}>Sign-in options</a>
+  {view === 'sign-in' && <SignInSettingsPanel path={`${path}?view=sign-in`} />}
+  {!warning && <p class="identity-description">Manage the providers people use to sign in to {identity.workspaceName}.</p>}
+  {view !== 'sign-in' && <div class:list={['identity-content', { 'identity-focused': warning }]}>
+  {editSettings && broker ? <section class="provider-panel" id="broker-settings">
+    <h2>Edit {selectedName} connection</h2>
+    <p>Select the issuer and credential provisioned for this deployment.</p>
+    {options ? <IdentityConnectionSettings client:load options={options.items} current={{ issuer: broker.issuer, clientId: broker.clientId }}
+      expectedRevision={broker.revision} endpoint={identity.saveEndpoint(broker.id)}
+      {csrf} cancel={path} /> : <p role="status">Connection settings are unavailable. <a href={path}>Back to identity connections</a></p>}
+  </section> : <>
+    {disabling && <section class="provider-panel disable-connection" aria-label="Disable connection">
+      <h2>Disable {selectedName} sign-in?</h2>
+      <p>This removes {selectedName} from the available sign-in options.</p>
+      <RecordCommand client:load editorial endpoint={identity.disableEndpoint(broker.id)}
+        csrf={csrf} next={path} input={{ expectedRevision: broker.revision }} cancel={{ path, label: 'Cancel' }}
+        fields={[{ name: 'reason', label: 'Reason', kind: 'textarea', rows: 2 }]} actions={[{ label: `Disable ${selectedName} sign-in` }]} />
+    </section>}
+    {warning ? <section class="identity-warning" aria-label={warning}>
+      <div><h2>{warning}</h2><p>{testMessage || (broker?.state === 'disabled'
+        ? `People with a verified local account can still sign in. People who only use ${selectedName} need the provider restored or an account recovery path.`
+        : 'The test did not verify this configuration. Check the approved issuer and client, then run a new test sign-in.')}</p></div>
+      {broker && <a class="primary-action editorial-button" href={`${path}?view=edit&connection=${broker.id}#broker-settings`}>Review connection settings <span aria-hidden="true">→</span></a>}
+    </section> : testMessage && <p role="status">{testMessage}</p>}
+    {Astro.url.searchParams.has('saved') && <p role="status">Identity connection updated.</p>}
+    {connections.items.map((connection) => {
+      const verified = connection.state === 'verified';
+      const awaiting = connection.state === 'configured';
+      const name = brokerName(connection.provider);
+      const stateLabel = { unconfigured: 'Setup required', configured: 'Awaiting test', failed: 'Test failed', disabled: 'Disabled', verified: 'Verified' }[connection.state];
+      const testPath = `${identity.signIn}?${new URLSearchParams({ provider: connection.provider, 'test-connection': connection.id })}`;
+      const canVerify = connection.checkedAt && (test === 'passed' || awaiting);
+      const help = identity.providerHelp(connection.provider);
+      return <section class="provider-panel" aria-label={`${name} connection`}>
+        <div class="provider-heading"><div><h2>{warning ? `${name} connection` : name}</h2>
+          {!warning && help && <p>{help}</p>}</div>
+          <span class="provider-state" data-state={connection.state}>{stateLabel}</span></div>
+        <dl class="record-facts">
+          <div class="issuer"><dt>{warning ? 'Approved issuer' : 'Issuer'}</dt><dd>{connection.issuer}</dd></div>
+          <div><dt>Client ID</dt><dd>{connection.clientId}</dd></div>
+          <div><dt>{verified || awaiting ? 'Verification' : 'Last checked'}</dt><dd>{connection.checkedAt
+            ? <time datetime={connection.checkedAt}>{identity.checkedAt(connection.checkedAt)}</time> : 'Test sign-in required'}</dd></div>
+          <div><dt>{warning ? 'Sign-in availability' : 'Sign-in option'}</dt><dd>{verified ? 'Available at sign-in' : awaiting ? 'Awaiting verification'
+            : 'Local sign-in remains available'}</dd></div>
+        </dl>
+        {!disabling && !warning && <div class="provider-actions">
+          {awaiting && <a class="primary-action editorial-button" href={testPath}>Run test sign-in</a>}
+          <a class="secondary-action editorial-button" href={`${path}?view=edit&connection=${connection.id}#broker-settings`}>Edit settings</a>
+          {verified && <a href={`${path}?view=disable&connection=${connection.id}`}>Disable connection</a>}
+          {verified && <a href={testPath}>Test sign-in</a>}
+          {awaiting && <a href={`${path}?view=disable&connection=${connection.id}`}>Disable connection</a>}
+        </div>}
+        {!disabling && warning && <div class="provider-actions">
+          <a href={testPath}>Test sign-in</a>
+          {connection.state === 'failed' && <a href={`${path}?view=disable&connection=${connection.id}`}>Disable connection</a>}
+        </div>}
+        {canVerify && <RecordCommand client:load endpoint={identity.verifyEndpoint(connection.id)}
+          csrf={csrf} next={`${path}?saved=1`} input={{ expectedRevision: connection.revision }} actions={[{ label: 'Verify connection' }]} />}
+      </section>;
+    })}
+  </>}
+  <section class="provider-panel" aria-labelledby="managed-keycloak">
+    <div class="provider-heading"><div><h2 id="managed-keycloak">Bundled Keycloak</h2>
+      {!warning && <p>{identity.workspaceName} account</p>}</div><span class="provider-state" data-state="verified">Available</span></div>
+    <p>The bundled realm provides an independent sign-in path.</p>
+  </section>
+  {recoveries?.items.length ? <section class="recovery-panel" aria-label="Identity recovery cases">
+    <h2>Identity recovery cases</h2>
+    <ul>{recoveries.items.map((entry) => <li>
+      <a href={entry.path}>{entry.title}</a>
+      <p>{entry.label}</p>
+    </li>)}</ul>
+    {recoveries.nextCursor && <a href={`${path}?${new URLSearchParams({ cursor: recoveries.nextCursor })}`}>Next page</a>}
+  </section> : null}
+  </div>}
+</WorkspaceLayout>

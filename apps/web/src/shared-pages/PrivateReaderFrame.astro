@@ -1,0 +1,50 @@
+---
+import WorkspaceLayout from 'virtual:treeseed/web-components/workspaceLayout';
+import { CopyCitation } from '../../../../packages/ui/src/public/CopyCitation.js';
+import './book-actions.css';
+
+interface Props {
+  title: string; context: string; displayName?: string; capabilities?: string[];
+  back: { path: string; label: string }; citation?: string;
+  actions?: { path: string; label: string; primary?: boolean; arrow?: boolean }[];
+  badge?: string;
+  navigation?: { path?: string; label: string; primary?: boolean }[];
+}
+const { title, context, displayName, capabilities, back, citation, actions = [], badge, navigation } = Astro.props;
+---
+<WorkspaceLayout {title} {displayName} {capabilities}>
+  <a class="book-back" href={back.path}>← {back.label}</a>
+  <header class="book-header">
+    <div><h1 class="book-heading">{title}</h1><p>{context}</p></div>
+    {citation && <div class="edition-heading-actions">
+      {actions.filter(action => action.arrow).map(action =>
+        <a class="secondary-action" href={action.path}>{action.label} <span aria-hidden="true">→</span></a>)}
+      {badge && <span class="candidate-label">{badge}</span>}
+      {actions.filter(action => !action.arrow).map(action =>
+        <a class:list={['secondary-action', { 'editorial-button': action.primary }]} href={action.path}>{action.label}</a>)}
+      <CopyCitation {citation} client:load />
+      <slot name="help" />
+    </div>}
+  </header>
+  {navigation && <nav class="book-actions book-actions-editorial" aria-label="Edition view">
+    {navigation.map(link => link.path
+      ? <a href={link.path} class={link.primary ? 'primary-action editorial-button' : undefined}>{link.label}</a>
+      : <span aria-current="page">{link.label}</span>)}
+  </nav>}
+  <slot />
+</WorkspaceLayout>
+
+<style>
+  .book-header { display: flex; align-items: center; justify-content: space-between; gap: 13px 20px; margin-bottom: 17px; }
+  .book-header p { margin: 8px 0 0; font-size: 16px; color: var(--secondary); }
+  .book-header:has(.candidate-label) + :global(.current-book-surface) { margin-top: 0; }
+  .book-header :global([role='status']) { display: block; font-size: .875rem; overflow-wrap: anywhere; }
+  .edition-heading-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+  .edition-heading-actions a { font-size: .875rem; }
+  .candidate-label { display: inline-flex; align-items: center; min-height: 26px; background: var(--subtle); color: var(--secondary);
+    padding: 3px 8px; border-radius: 4px; font-size: 13px; font-weight: 660; }
+  @media (max-width: 760px) {
+    .book-header { flex-wrap: wrap; margin-bottom: 13px; }
+    .book-header p { font-size: 15px; }
+  }
+</style>

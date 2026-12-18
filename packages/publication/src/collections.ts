@@ -79,13 +79,13 @@ export function publishingCollections(
       recordId(reviewId);
       const entry = await collection(actor, id, 'publisher', db);
       await releases.lockReleases(db, workspaceId);
-      const review = await releases.findReview<CollectionReview>(db, scope(actor), reviewId);
+      const review = await releases.readReviewState<CollectionReview>(db, scope(actor), reviewId);
       if (review?.preview.collectionId !== id) throw new PublishingError(404, 'Release review unavailable.');
       const result = { slug: entry.slug, id: reviewId };
-      const now = await releases.publicationTime(db);
+      const { now } = review;
       return releases.confirmRelease({
         saved: review.preview, expiresAt: review.expires_at, now, digest: review.preview.digest, replayExpired: true,
-        async existing() { return await releases.findReleaseFromReview(db, workspaceId, reviewId) ? result : undefined; },
+        async existing() { return (await releases.reviewRelease(db, workspaceId, reviewId)).state === 'unpublished' ? undefined : result; },
         async project() { return releases.projectedReview(await projectRelease(actor, id, review.preview.pins, db), []); },
         async commit({ entry: reviewed, manifest }) {
           const markdown = [`# ${reviewed.title}`, ...manifest.map(item => `## ${item.title} · Edition ${item.number}\n\n${item.markdown}`)].join('\n\n') + '\n';

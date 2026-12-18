@@ -42,6 +42,14 @@ The publishing bundle includes the workspace records, identity records, and OIDC
 
 The publication profile selects the gateway catalogs in the TreeSeed apps. Each derivative supplies its own route, HTTP, and MCP catalogs through its profile. The profile lock records the content hash of each selected catalog.
 
+## Shared Web pages
+
+A profile can bind an approved address to an installed Astro page. The route contribution uses the same ID and pattern as the profile's sitemap and specifies the exported page as its `entrypoint`. Exported pages live under `@fractalsynapse/treeseed/web/pages/`. This separates ownership of the rendered workflow from ownership of its address.
+
+A plugin can contribute a named Astro layout or panel through `webComponents`. A route declares its component requirements by ID. The resolver verifies the selected components and hashes the files into the profile digest. The Web app resolves each component for the Astro build. Components render the product's branding or domain panels. The request-context contribution maps authorized operations and profile data into the Web app's [page interfaces](../apps/web/src/shared-pages/context.ts). Navigation, filtering, exact reads, and recovery stay in the shared pages when they have the same behavior.
+
+For example, a derivative can bind its approved `/record/[slug]` route to `@fractalsynapse/treeseed/web/pages/public-edition.astro` and supply `publicLayout` through its UI plugin. Its publication adapter supplies the authorized edition and citation presentation. TreeSeed handles the read, unavailable page and external redirect through the shared entry point. [SDK route contract](../packages/sdk/src/sdk.ts) · [Shared Web pages](../apps/web/src/shared-pages/)
+
 ## Assembly and delivery
 
 1. `trsd plugin build` layers installed bundles and the selected profile’s Cordis patches, checks their dependencies and catalogs, and saves the profile lock. `trsd build` uses the same lock for the Astro build.

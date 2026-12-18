@@ -5,11 +5,12 @@ import { chromium, type Page } from 'playwright';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { publishingClient } from '../../apps/api/src/client.ts';
 import { captureMockup } from './mockup-capture.mts';
+import { realmFixture } from './state-fixture.mts';
 
 const origin = process.env.TREESEED_ACCEPTANCE_ORIGIN;
 const mailOrigin = process.env.TREESEED_ACCEPTANCE_MAIL_ORIGIN;
 
-async function passwordResetLink(recipient: string, identityOrigin: string) {
+async function identityEmailLink(recipient: string, identityOrigin: string) {
   for (let attempt = 0; attempt < 25; attempt++) {
     const inbox = await fetch(new URL('/api/v1/messages', mailOrigin));
     assert.equal(inbox.status, 200);
@@ -20,14 +21,14 @@ async function passwordResetLink(recipient: string, identityOrigin: string) {
       assert.equal(response.status, 200);
       const { Text, HTML } = await response.json() as { Text: string; HTML: string };
       const link = `${HTML}\n${Text}`.match(/https?:\/\/[^\s"<>]+\/login-actions\/action-token\?[^\s"<>]+/)?.[0];
-      assert.ok(link, 'The reset email links to the Keycloak action');
+      assert.ok(link, 'The email links to the Keycloak action');
       const url = new URL(link.replaceAll('&amp;', '&'));
       assert.equal(url.origin, identityOrigin);
       return url.href;
     }
     await delay(200);
   }
-  assert.fail('The reset email did not reach the audit inbox');
+  assert.fail('The provider email did not reach the audit inbox');
 }
 
 test('a group publishes exact linked editions and withdraws their public release', { skip: !origin }, async () => {
@@ -49,6 +50,58 @@ test('a group publishes exact linked editions and withdraws their public release
       return response.headers().location;
     }
 
+    if (process.env.TREESEED_MOCKUP_DIRECTORY && mailOrigin) {
+      const verify = await browser.newPage({ baseURL: origin });
+      verify.setDefaultTimeout(8_000);
+      await verify.goto('/work');
+      await verify.locator('#username').fill('verify');
+      await verify.locator('#password').fill('audit-only-password');
+      await verify.locator('#kc-login').click();
+      await verify.getByRole('heading', { level: 1, name: /verify.*email|email.*verif/i }).waitFor();
+      await captureMockup(verify, 'provider-email-verification');
+      const link = await identityEmailLink('verify@treeseed.local', new URL(verify.url()).origin);
+      await verify.goto(link);
+      await verify.waitForURL(origin + '/work');
+      await verify.close();
+
+      const setup = await browser.newPage({ baseURL: origin });
+      setup.setDefaultTimeout(8_000);
+      await setup.goto('/auth/sign-in');
+      await setup.locator('#username').fill('temporary');
+      await setup.locator('#password').fill('audit-only-password');
+      await setup.locator('#kc-login').click();
+      await setup.locator('#password-new').waitFor();
+      await captureMockup(setup, 'provider-first-password');
+      await setup.locator('#password-new').fill('different-setup-audit-password');
+      await setup.locator('#password-confirm').fill('different-setup-audit-password');
+      await setup.locator('#kc-submit').click();
+      await setup.waitForURL(origin + '/work');
+      await setup.close();
+
+      const config = JSON.parse(realmFixture('get', 'realms/treeseed', '--fields', 'actionTokenGeneratedByUserLifespan'));
+      realmFixture('update', 'realms/treeseed', '-s', 'actionTokenGeneratedByUserLifespan=1');
+      try {
+        const staleReset = await browser.newPage({ baseURL: origin });
+        staleReset.setDefaultTimeout(8_000);
+        await staleReset.goto('/auth/sign-in');
+        await staleReset.getByRole('link', { name: 'Forgot Password?' }).click();
+        await staleReset.locator('#username').fill('temporary@treeseed.local');
+        await staleReset.getByRole('button', { name: 'Send reset link' }).click();
+        await staleReset.getByRole('heading', { name: 'Check your email' }).waitFor();
+        const expiredLink = await identityEmailLink('temporary@treeseed.local', new URL(staleReset.url()).origin);
+        await delay(2_100);
+        const expired = await browser.newPage({ baseURL: origin });
+        expired.setDefaultTimeout(8_000);
+        await expired.goto(expiredLink);
+        await expired.locator('.treeseed-masthead').waitFor();
+        await expired.getByRole('heading', { level: 1, name: /expired|error|sorry/i }).waitFor();
+        await captureMockup(expired, 'provider-reset-link-expired');
+        await expired.close();
+        await staleReset.close();
+      } finally {
+        realmFixture('update', 'realms/treeseed', '-s', 'actionTokenGeneratedByUserLifespan=' + config.actionTokenGeneratedByUserLifespan);
+      }
+    }
     const auth = await browser.newPage({ baseURL: origin });
     await auth.goto('/');
     await captureMockup(auth, 'library-empty');
@@ -69,7 +122,7 @@ test('a group publishes exact linked editions and withdraws their public release
     await captureMockup(auth, 'password-reset-sent');
     const readerPassword = mailOrigin ? 'audit-only-replacement-password' : 'audit-only-password';
     if (mailOrigin) {
-      const link = await passwordResetLink('reader@treeseed.local', new URL(auth.url()).origin);
+      const link = await identityEmailLink('reader@treeseed.local', new URL(auth.url()).origin);
       await auth.goto(link);
       await auth.locator('.treeseed-masthead').waitFor();
       await auth.locator('#password-new').waitFor();
@@ -78,36 +131,71 @@ test('a group publishes exact linked editions and withdraws their public release
       await auth.locator('#password-confirm').fill(readerPassword);
       await auth.locator('#kc-submit').click();
       await auth.locator('#password-new').waitFor({ state: 'hidden' });
+      if (process.env.TREESEED_MOCKUP_DIRECTORY) {
+        const used = await browser.newPage({ baseURL: origin });
+        used.setDefaultTimeout(8_000);
+        await used.goto(link);
+        await used.locator('.treeseed-masthead').waitFor();
+        await used.getByRole('heading', { level: 1, name: /expired|error|sorry|invalid/i }).waitFor();
+        await captureMockup(used, 'provider-reset-link-used');
+        await used.close();
+      }
     }
     await auth.close();
 
     const admin = await signIn('admin');
     const reader = await signIn('reader', readerPassword);
+    await captureMockup(admin, 'workspace-admin-empty');
+    await captureMockup(reader, 'workspace-reader-empty');
     await submit(admin, '/work/groups', { name: 'Editors' });
     await admin.goto('/work');
     assert.match(await admin.getByRole('link', { name: 'Account', exact: true }).getAttribute('href') ?? '', /\/work\/account$/);
     const groupUrl = await admin.getByRole('link', { name: 'Editors' }).getAttribute('href');
     assert.ok(groupUrl);
     const group = groupUrl.split('/').at(-1)!;
+    if (process.env.TREESEED_MOCKUP_DIRECTORY) {
+      assert.equal((await reader.goto(groupUrl))?.status(), 404);
+      await captureMockup(reader, 'working-group-denied');
+    }
     assert.equal((await reader.request.get(groupUrl)).status(), 404);
     assert.equal((await reader.request.get('/work/search?group=' + group)).status(), 404);
     await submit(admin, groupUrl + '/members', { email: 'reader@treeseed.local', role: 'reader' });
     assert.equal((await reader.request.get(groupUrl)).status(), 200);
     await admin.goto(groupUrl);
     await admin.getByText('reader@treeseed.local · reader', { exact: true }).waitFor();
+    await captureMockup(admin, 'working-group-empty');
     await submit(reader, '/work/books', { group, title: 'Denied', markdown: '# Denied' }, 403);
 
     const book = await submit(admin, '/work/books', { group, title: 'Handbook', markdown: '# Welcome\n\nOriginal wording' });
     await admin.goto(book!);
     const original = await admin.locator('input[name=base]').inputValue();
     await captureMockup(admin, 'book-editor');
+    if (process.env.TREESEED_MOCKUP_DIRECTORY) {
+      await reader.goto(groupUrl);
+      await reader.getByRole('link', { name: 'Handbook', exact: true }).waitFor();
+      await captureMockup(reader, 'working-group-reader');
+      await reader.goto(book! + '?edition=' + original);
+      await reader.getByRole('heading', { name: 'Welcome' }).waitFor();
+      await captureMockup(reader, 'book-exact-reader');
+      await admin.goto('/work/search?q=nonexistent-wording&group=' + group);
+      await captureMockup(admin, 'workspace-search-empty');
+    }
     await admin.goto('/work/search?q=Original+wording&group=' + group);
     const searchResult = admin.getByRole('link', { name: 'Handbook', exact: true });
     assert.equal(await searchResult.getAttribute('href'), book + '?edition=' + original);
+    await captureMockup(admin, 'workspace-search');
     const secondBook = await submit(admin, '/work/books', { group, title: 'Checklist', markdown: '# Checklist\n\nReview the handbook.', related: original });
     await admin.goto(secondBook!);
     const checklist = await admin.locator('input[name=base]').inputValue();
     const collection = await submit(admin, '/work/collections', { group, title: 'Operations handbook', slug: 'operations' });
+    if (process.env.TREESEED_MOCKUP_DIRECTORY) {
+      await admin.goto(collection!);
+      await admin.getByRole('heading', { name: 'Order editions for this release' }).waitFor();
+      await captureMockup(admin, 'collection-order');
+      await reader.goto(collection!);
+      await reader.getByRole('heading', { name: 'Release history' }).waitFor();
+      await captureMockup(reader, 'collection-reader-private');
+    }
     await admin.goto('/work');
     await captureMockup(admin, 'workspace');
     await admin.goto(groupUrl);
@@ -118,7 +206,16 @@ test('a group publishes exact linked editions and withdraws their public release
     assert.equal(preview.status(), 200);
     const review = /name="review" value="([^"]+)"/.exec(await preview.text())?.[1];
     assert.ok(review);
+    if (process.env.TREESEED_MOCKUP_DIRECTORY) {
+      await submit(admin, groupUrl + '/members', { email: 'reader@treeseed.local', role: 'editor' });
+      await reader.goto(groupUrl);
+      await captureMockup(reader, 'working-group-editor');
+    }
     await submit(admin, groupUrl + '/members', { email: 'reader@treeseed.local', role: 'publisher' });
+    if (process.env.TREESEED_MOCKUP_DIRECTORY) {
+      await reader.goto(collection!);
+      await reader.getByRole('heading', { name: 'Order editions for this release' }).waitFor();
+    }
     await submit(reader, collection + '/publish', { review }, 404);
     await submit(admin, '/work/books', { group, title: 'Handbook', markdown: '# Welcome\n\nUpdated wording', book: book!.split('/').at(-1)!, base: original });
     await admin.goto(book!);
@@ -165,13 +262,16 @@ test('a group publishes exact linked editions and withdraws their public release
     await visitor.getByRole('link', { name: /Operations handbook/ }).waitFor();
     await visitor.goto('/?q=missing-title');
     await visitor.getByRole('heading', { name: 'No collections match your search' }).waitFor();
+    await captureMockup(visitor, 'library-no-results');
     await visitor.goto('/');
     await captureMockup(visitor, 'library');
     await admin.goto('/work/account/notices?view=unread');
     await admin.getByText('Published · Operations handbook').waitFor();
+    await captureMockup(admin, 'notices-unread');
     await admin.getByRole('button', { name: 'Mark read', exact: true }).click();
     await admin.goto('/work/account/notices?view=unread');
     await admin.getByText('No unread notices.').waitFor();
+    await captureMockup(admin, 'notices-caught-up');
     await visitor.goto(exact);
     await captureMockup(visitor, 'collection-reader');
     await visitor.getByRole('link', { name: 'Related book' }).click();
@@ -179,12 +279,25 @@ test('a group publishes exact linked editions and withdraws their public release
     await visitor.locator('article').filter({ hasText: 'Original wording' }).waitFor();
     assert.match(await (await visitor.request.get(exact + '/download')).text(), /Original wording/);
     assert.doesNotMatch(await (await visitor.request.get(exact + '/download')).text(), /Updated wording/);
+    if (process.env.TREESEED_MOCKUP_DIRECTORY) {
+      await admin.goto(collection!);
+      await admin.getByRole('heading', { name: 'Release history' }).waitFor();
+      await captureMockup(admin, 'collection-history');
+    }
     await submit(admin, collection + '/withdraw', { release: exact.split('/').at(-1)! });
     assert.equal((await visitor.request.get(exact)).status(), 404);
     assert.equal((await visitor.request.get('/read/operations')).status(), 404);
     assert.equal((await visitor.request.get(exact + '/download')).status(), 404);
     assert.equal(await submit(admin, collection + '/publish', { review }), exact);
     assert.equal((await visitor.request.get(exact)).status(), 404);
+    if (process.env.TREESEED_MOCKUP_DIRECTORY) {
+      const unavailable = await visitor.goto(exact);
+      assert.equal(unavailable?.status(), 404);
+      await captureMockup(visitor, 'collection-unavailable');
+      await admin.goto(collection!);
+      await admin.getByText(`Withdrawn · ${releaseId}`, { exact: true }).waitFor();
+      await captureMockup(admin, 'collection-withdrawn');
+    }
   } finally {
     await browser.close();
   }

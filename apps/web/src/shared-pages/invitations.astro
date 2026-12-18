@@ -1,0 +1,30 @@
+---
+import WorkspaceLayout from 'virtual:treeseed/web-components/workspaceLayout';
+import InvitationNavigation from 'virtual:treeseed/web-components/invitationNavigation';
+import CollectionPager from '../../../../packages/ui/src/workspace/CollectionPager.astro';
+import RecordRows from '../../../../packages/ui/src/workspace/RecordRows.astro';
+import '../../../../packages/ui/src/workspace/workspace-heading.css';
+import './invitations.css';
+import { sharedPages } from './context.js';
+
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+const { workspaceEntry, unavailable, invitations } = sharedPages(Astro.locals);
+const entry = await workspaceEntry(Astro.request, Astro.url);
+if (entry.redirect) return Astro.redirect(entry.redirect);
+if (!entry.account) return Astro.rewrite(unavailable.path);
+const { account } = entry;
+const cursor = Astro.url.searchParams.get('cursor');
+const page = await invitations.read(Astro.request, cursor);
+if (!page) return Astro.rewrite(unavailable.path);
+const { back, limited, compact, heading, introduction, empty, section } = invitations.present(account);
+---
+<WorkspaceLayout mainClass="account-invitations" title={heading} displayName={account.displayName} capabilities={account.capabilities} {limited}
+  admission={limited && !compact} accountNotices={compact}>
+  <a class={compact ? 'workspace-back' : 'back-to-membership'} href={back.href}>← {back.label}</a>
+  {compact ? <header class="workspace-heading"><div><h1>{heading}</h1><p>{introduction}</p></div></header>
+    : <><h1>{heading}</h1><p class="invitation-intro">{introduction}</p>
+      <InvitationNavigation {account} {limited} /></>}
+  <div class:list={{ 'invitation-directory': compact }}><RecordRows heading={section}
+    {empty} items={page.items} layout={compact ? 'directory' : undefined} /></div>
+  <CollectionPager storageKey={invitations.storageKey} path={invitations.path} filter={new URLSearchParams()} {cursor} nextCursor={page.nextCursor} label="Invitation pages" />
+</WorkspaceLayout>

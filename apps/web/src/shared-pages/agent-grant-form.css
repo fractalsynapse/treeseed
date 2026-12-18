@@ -1,0 +1,41 @@
+.record-command.agent-grant-form { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 15px; max-width: none; align-items: start; }
+.record-command.grant-quick-form { grid-template-columns: minmax(0, 1fr); max-width: 730px; }
+.grant-fields, .grant-identity { display: grid; gap: 13px; min-width: 0; }
+.grant-fields, .grant-review { border: 1px solid var(--divider); background: var(--surface); padding: 20px 22px; border-radius: 9px; }
+.grant-fields h2, .grant-review h2 { margin: 0; font-size: clamp(23px, 2.15vw, 31px); font-weight: 650; letter-spacing: -.038em; }
+.grant-fields > header .grant-intro { margin-top: 6px; font-size: inherit; }
+.grant-identity { align-items: start; gap: 14px; }
+.record-command.agent-grant-form label { gap: 5px; font-size: 14px; font-weight: 670; }
+.record-command.agent-grant-form :is(input:not([type='radio'], [type='checkbox']), select) { padding: 9px 10px; font-size: 15px; }
+.grant-time-zone { color: var(--secondary); font-size: 13px; font-weight: 400; }
+.grant-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; }
+.record-command.agent-grant-form .grant-actions > button { border: 1px solid var(--primary); font-size: 14px; font-weight: 700; line-height: 1.45; }
+.agent-grant-form .named-picker-trigger::after { box-sizing: content-box; }
+.grant-cancel { display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; font-weight: 650; text-underline-offset: 4px; }
+.agent-grant-form .grant-records { list-style: none; margin: 12px 0 0; padding: 0; }
+.grant-records li { display: flex; align-items: center; justify-content: space-between; gap: 8px; overflow-wrap: anywhere; }
+.grant-records a { text-underline-offset: 4px; }
+.grant-records button { min-height: 44px; background: none; border: 0; color: var(--link); font: inherit; text-decoration: underline; cursor: pointer; }
+.grant-review { overflow-wrap: anywhere; }
+.grant-review .record-facts { margin-top: 13px; }
+.grant-review .record-facts a { display: inline-flex; font-size: 14px; font-weight: 650; text-underline-offset: 4px; }
+.grant-handoff, .grant-fields > .grant-intro { margin: 8px 0; color: var(--secondary); font-size: 14px; }
+.grant-intro { margin: 0; color: var(--secondary); font-size: .875rem; }
+.grant-summary { padding: 11px 13px; border-radius: 6px; background: var(--positive-tint); color: var(--primary); }
+.grant-summary p { margin: 0; }
+.record-command.agent-grant-form fieldset { border: 0; padding: 0; margin: 0; }
+.agent-grant-form legend, .agent-grant-form summary { font-weight: 670; font-size: 14px; }
+.grant-handoff-form .grant-scope-permissions legend { margin-bottom: 6px; font-weight: 680; }
+.grant-option-row { display: flex; flex-wrap: wrap; gap: 0 24px; }
+.agent-grant-form input[type='checkbox'], .agent-grant-form input[type='radio'] { accent-color: var(--primary); }
+.record-command.agent-grant-form .check-option { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: inherit; font-weight: 400; }
+.record-command.agent-grant-form .check-option input { width: 17px; height: 17px; flex-shrink: 0; margin: 0; }
+.agent-grant-form .grant-scope-permissions details { margin-top: 4px; }
+@media (min-width: 761px) {
+  .grant-identity { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  .record-command.agent-grant-form { grid-template-columns: minmax(0, 1fr); }
+  .grant-fields, .grant-review { padding: 16px 15px; }
+  .grant-option-row { column-gap: 16px; }
+}

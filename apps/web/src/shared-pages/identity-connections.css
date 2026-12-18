@@ -1,0 +1,37 @@
+.identity-connections .identity-description { color: var(--secondary); margin: 8px 0 17px; font-size: 16px; }
+.identity-connections .identity-content { display: grid; gap: 15px; }
+.identity-connections .identity-focused { margin-top: 17px; }
+.identity-connections .provider-panel { background: var(--surface); border: 1px solid var(--divider); border-radius: 9px; padding: 20px 22px; }
+.identity-connections .provider-panel h2, .identity-connections .identity-warning h2 { margin: 0; font-weight: 650; letter-spacing: -.038em; }
+.identity-connections .provider-panel h2 { font-size: clamp(23px, 2.15vw, 31px); }
+.identity-connections .provider-heading, .identity-connections .identity-warning, .identity-connections .provider-actions { display: flex; align-items: center; justify-content: space-between; gap: 13px 20px; }
+.identity-connections .provider-heading { align-items: start; margin-bottom: 13px; }
+.identity-connections .provider-heading > div, .identity-connections .identity-warning > div { min-width: 0; }
+.identity-connections .provider-heading p, .identity-connections .identity-warning p, .identity-connections .provider-panel > p { color: var(--secondary); margin: 6px 0 0; }
+.identity-connections .provider-state { display: inline-flex; align-self: center; align-items: center; flex: none; min-height: 26px;
+  border-radius: 4px; background: var(--attention-tint); color: var(--attention-text); padding: 3px 8px; font-size: 13px; font-weight: 660; }
+.identity-connections .provider-state[data-state='verified'] { background: var(--positive-tint); color: var(--primary); }
+.identity-connections .identity-warning { padding: 17px 21px; border-radius: 6px; background: var(--attention-tint); gap: 12px 20px; }
+.identity-connections .identity-warning h2 { font-size: clamp(22px, 2vw, 28px); }
+.identity-connections .provider-panel .record-command { margin-top: 13px; gap: 13px; }
+.identity-connections .provider-panel .record-command label { gap: 5px; font-size: 14px; font-weight: 670; }
+.identity-connections .provider-panel .record-command :is(select, textarea, input) { min-width: 0; padding: 9px 10px; font-size: 15px; }
+.identity-connections .provider-panel .command-actions { gap: 6px 14px; }
+.identity-connections .provider-panel .command-actions button.editorial-button { font-family: inherit; font-size: 14px; font-weight: 700; line-height: 1.45; border: 1px solid var(--button-fill, var(--primary)); }
+.identity-connections .provider-panel .command-cancel, .identity-connections .provider-actions a:not(.editorial-button) {
+  display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; font-weight: 650; text-underline-offset: 4px;
+}
+.identity-connections .disable-connection button.primary-action { --button-fill: var(--error-text); --button-hover: var(--error-text); }
+.identity-connections .disable-connection .command-actions button.editorial-button { padding-inline: 16px; font-weight: 680; line-height: 1.35; }
+.identity-connections .provider-actions { justify-content: start; gap: 6px 14px; flex-wrap: wrap; }
+.identity-connections .record-facts dd { overflow-wrap: anywhere; }
+@media (min-width: 761px) {
+  .identity-connections #broker-settings select[name='issuer'] { padding-block: 8px 10px; }
+}
+@media (max-width: 760px) {
+  .identity-connections .identity-description { margin-bottom: 13px; font-size: 15px; }
+  .identity-connections .identity-focused { margin-top: 13px; }
+  .identity-connections .provider-panel { padding: 16px 15px; }
+  .identity-connections .identity-warning { padding: 15px; flex-wrap: wrap; }
+  .identity-connections .issuer { grid-column: 1 / -1; }
+}

@@ -1,0 +1,10 @@
+---
+interface Props { empty: string; items: { title: string; label: string; href: string }[]; }
+const { items, empty } = Astro.props;
+---
+<section class="xml-card">
+  <h2>Published documents</h2>
+  {items.length ? <ul class="public-xml-records">{items.map(({ title, label, href }) => <li>
+    <a href={href}>{title}</a><small>{label}</small>
+  </li>)}</ul> : <p>{empty}</p>}
+</section>

@@ -1,0 +1,21 @@
+---
+import PageFrame from 'virtual:treeseed/web-components/publicPageFrame';
+import './public-xml.css';
+
+interface Props { home: string; library: string; signIn: string; title: string; introduction: string; }
+const { home, library, signIn, title, introduction } = Astro.props;
+---
+<PageFrame {title}>
+  <div class="public-xml-frame">
+    <header class="public-xml-masthead">
+      <slot name="brand" />
+      <nav aria-label="Primary"><a href={home}>Home</a><a href={library}>{title}</a></nav>
+      <a class="secondary-action" href={signIn}>Sign in</a>
+    </header>
+    <main id="main" class="public-xml-main">
+      <h1>{title}</h1>
+      <p class="public-xml-lead">{introduction}</p>
+      <slot />
+    </main>
+  </div>
+</PageFrame>

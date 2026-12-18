@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import type { PoolClient } from 'pg';
+import type { Pool, PoolClient } from 'pg';
+import { inTransaction } from '../../runtime/src/postgres.ts';
+import { pageWorkspaceRecords, type PageErrors } from '../../workspace/src/paging.ts';
 import { reviewDigest } from '../../knowledge/src/editions.ts';
 import type { Json } from '../../runtime/src/digest.ts';
 
@@ -58,6 +60,19 @@ export async function findReleaseFromReview<Payload>(db: Database, workspace: st
   return row;
 }
 
+export async function readReviewState<Review>(db: Database, scope: PublicationScope, id: string, reference?: Date | null) {
+  const row = await findReview<Review>(db, scope, id);
+  if (!row) return;
+  const now = await publicationTime(db, reference);
+  return { ...row, now, expired: row.expires_at <= now };
+}
+
+export async function reviewRelease<Payload>(db: Database, workspace: string, review: string) {
+  const row = await findReleaseFromReview<Payload>(db, workspace, review);
+  if (!row) return { state: 'unpublished' as const };
+  return row.withdrawn_at ? { state: 'withdrawn' as const, row } : { state: 'published' as const, row };
+}
+
 export async function findRelease<Payload>(db: Database, workspace: string, id: string) {
   const { rows: [row] } = await db.query<ReleaseRow<Payload>>(
     'SELECT * FROM publications WHERE workspace_id = $1 AND id = $2', [workspace, id],
@@ -112,6 +127,17 @@ export async function listReleases<Payload>(db: Database, workspace: string, opt
       AND ($4::text IS NULL OR p.slug = $4)
     ORDER BY p.publication_sequence DESC LIMIT $3`, [workspace, options.after ?? null, options.limit ?? null, options.slug ?? null]);
   return rows;
+}
+
+export function pageReleaseHistory<Payload, Item extends { id: string }>(
+  pool: Pool, actor: PublicationScope, page: { cursor?: string; limit?: number }, errors: PageErrors,
+  project: (db: PoolClient, rows: ReleaseRow<Payload>[]) => Promise<Item[]>,
+) {
+  return inTransaction(pool, async db => {
+    await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+    return pageWorkspaceRecords(db, { workspaceId: actor.workspaceId, id: actor.actorId }, page, ['publications'], errors,
+      async (after, limit) => project(db, await listReleases<Payload>(db, actor.workspaceId, { after, limit })));
+  });
 }
 
 export async function findPublicRelease<Payload>(db: Database, workspace: string, slug: string, id?: string) {

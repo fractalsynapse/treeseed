@@ -1,0 +1,48 @@
+.authority-directory .authority-description { color: var(--secondary); margin: 8px 0 17px; font-size: 16px; }
+.authority-directory .authority-content { display: grid; gap: 15px; }
+.authority-directory .authority-result { margin: 0; padding: 14px; border-radius: 6px; background: var(--positive-tint); }
+.authority-directory .authority-panel { background: var(--surface); border: 1px solid var(--divider); border-radius: 9px; padding: 20px 22px; }
+.authority-directory .authority-panel h2 { margin: 0; font-size: clamp(23px, 2.15vw, 31px); font-weight: 650; letter-spacing: -.038em; }
+.authority-directory .authority-panel header { display: flex; justify-content: space-between; align-items: start; gap: 13px 20px; margin-bottom: 13px; }
+.authority-directory .authority-panel header > div { min-width: 0; }
+.authority-directory .authority-panel header p, .authority-directory .authority-revoke p { margin: 6px 0 0; color: var(--secondary); }
+.authority-directory .authority-revoke > p { margin-top: 19px; }
+.authority-directory .authority-panel a:not(.editorial-button), .authority-directory .authority-panel .command-cancel { font-size: 14px; font-weight: 650; text-underline-offset: 4px; }
+.authority-directory .authority-panel .record-command { gap: 13px; margin-top: 13px; }
+.authority-directory .authority-panel .record-command > label { gap: 5px; font-size: 14px; font-weight: 670; }
+.authority-directory .authority-panel .record-command :is(select, textarea) { padding: 9px 10px; font-size: 15px; }
+.authority-directory .authority-panel .command-actions { gap: 6px 14px; }
+.authority-directory .authority-panel .command-cancel { display: inline-flex; align-items: center; min-height: 44px; }
+.authority-directory .authority-panel .record-command button.editorial-button { font-family: inherit; font-size: 14px; font-weight: 700; line-height: 1.45; border: 1px solid var(--button-fill, var(--primary)); }
+.authority-directory .authority-editor .record-command { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; column-gap: 14px; }
+.authority-directory .authority-editor .record-command > :is(fieldset, .command-actions, [role="alert"]), .authority-directory .authority-editor .record-command > label:has(textarea) { grid-column: 1 / -1; }
+.authority-directory .authority-editor fieldset { display: flex; flex-wrap: wrap; gap: 5px 13px; border: 0; padding: 5px 0 0; margin: 0; min-width: 0; }
+.authority-directory .authority-editor legend { font-size: 14px; font-weight: 670; }
+.authority-directory .authority-editor .check-option { min-height: 44px; font: inherit; }
+.authority-directory .authority-editor .check-option input { width: 17px; height: 17px; margin: 0; padding: 0; flex-shrink: 0; accent-color: var(--primary); }
+.authority-directory .authority-panel ul { list-style: none; padding: 0; margin: 0; }
+.authority-directory .authority-panel li { border-top: 1px solid var(--divider); padding: 12px 0; }
+.authority-directory .authority-panel li p { margin: 0; color: var(--secondary); font-size: 14px; }
+.authority-directory .authority-person h3 { margin: 0; font-size: 18px; font-weight: 650; letter-spacing: -.038em; overflow-wrap: anywhere; }
+.authority-directory .authority-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .66fr) auto; align-items: center; gap: 8px 17px; }
+.authority-directory .authority-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 13px; }
+.authority-directory .authority-actions a { display: inline-flex; align-items: center; min-height: 44px; }
+.authority-directory .authority-status { display: inline-flex; align-items: center; min-height: 26px; padding: 3px 8px; border-radius: 4px;
+  background: var(--subtle); color: var(--secondary); font-size: 13px; font-weight: 660; }
+.authority-directory .authority-status[data-state="active"] { background: var(--positive-tint); color: var(--primary); }
+.authority-directory .authority-revoke button.primary-action { --button-fill: var(--error-text); --button-hover: var(--error-text); }
+.authority-directory .authority-revoke .record-command button.editorial-button { padding-inline: 16px; font-weight: 680; line-height: 1.35; }
+@media (min-width: 761px) {
+  .authority-directory .authority-editor .record-command select { padding-block: 8px 10px; }
+}
+@media (max-width: 760px) {
+  .authority-directory .authority-description { margin-bottom: 13px; font-size: 15px; }
+  .authority-directory .authority-panel { padding: 16px 15px; }
+  .authority-directory .authority-editor .record-command { grid-template-columns: 1fr; }
+  .authority-directory .authority-editor .record-command > .named-picker { margin-bottom: 1px; }
+}
+@media (max-width: 600px) {
+  .authority-directory .authority-panel header { flex-wrap: wrap; gap: 7px 12px; }
+  .authority-directory .authority-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .authority-directory .authority-capabilities { grid-row: 2; grid-column: 1 / -1; }
+}

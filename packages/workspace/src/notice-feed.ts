@@ -47,3 +47,18 @@ export async function recordNoticeRead(db: Query, table: 'notice_reads' | 'publi
     ON CONFLICT (event_id, participant_id) DO UPDATE SET read_at = ${table}.read_at RETURNING read_at`, [event, participant]);
   return read.read_at;
 }
+
+type QueuedNoticeSource = { table: string; topic: string; requestedAt: string };
+
+export function queuedNoticeDelivery({ table, topic, requestedAt }: QueuedNoticeSource) {
+  for (const identifier of [table, topic, requestedAt]) {
+    if (!/^[a-z][a-z0-9_]*$/.test(identifier)) throw new Error('Invalid queued notice source.');
+  }
+  return async (db: Query, workspace: string) => {
+    const { rowCount } = await db.query(`WITH pending AS (
+        SELECT id FROM ${table} WHERE workspace_id=$1 AND ${topic} IS NOT NULL AND delivered_at IS NULL
+        ORDER BY ${requestedAt}, id COLLATE "C" LIMIT 50 FOR UPDATE SKIP LOCKED
+      ) UPDATE ${table} SET delivered_at=clock_timestamp() FROM pending WHERE ${table}.id=pending.id`, [workspace]);
+    return rowCount ?? 0;
+  };
+}

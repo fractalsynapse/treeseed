@@ -1,4 +1,5 @@
 import type { PoolClient } from 'pg';
+import { readWorkspace } from '../../workspace/src/workspaces.ts';
 
 type Query = Pick<PoolClient, 'query'>;
 export type SignInChoice = { provider: string; label: string; helpText?: string };
@@ -43,4 +44,14 @@ export function orderSignInChoices(saved: SignInChoice[], defaults: SignInChoice
   for (const { provider } of configured) available.delete(provider);
   return [...configured, ...[...available.values()].sort((a, b) => a.provider === primary ? -1
      : b.provider === primary ? 1 : a.provider.localeCompare(b.provider))];
+}
+
+export async function saveSignInPresentation(db: Query, workspace: string, actor: string,
+  input: Omit<SignInSettings, 'revision'> & { expectedRevision: number },
+  providers: ReadonlySet<string>, errors: { invalid(message: string): Error; conflict(revision: number): Error }) {
+  const settings = normalizeSignInSettings(input, providers, errors.invalid);
+  await readWorkspace(db, workspace, true);
+  const current = await readSignInSettings(db, workspace);
+  if (current.revision !== input.expectedRevision) throw errors.conflict(current.revision);
+  return writeSignInSettings(db, workspace, actor, { ...settings, revision: current.revision + 1 });
 }
