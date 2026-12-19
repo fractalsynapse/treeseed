@@ -2,14 +2,15 @@ import { definePlugin } from '../../sdk/src/sdk.ts';
 import { browserSignInCookies, browserSignInHandlers, oidcBrowserFlow } from './browser-flow.ts';
 import { workspaceSignInSettings } from './sign-in-presentation.ts';
 import { accountSignInChanges } from './sign-in-changes.ts';
+import { completeIdentityLink, identityLinkWorkflow } from './identity-link-workflow.ts';
 import { createBrowserIdentity } from './identity.ts';
 import { publishingIdentity } from './publishing-identity.ts';
 import { publishingIdentityConfig } from '../../runtime/src/config.ts';
 import type {} from '../../runtime/src/database.ts';
 import type {} from './oidc-handoffs.ts';
 
-const browserSignIn = { cookies: browserSignInCookies, handlers: browserSignInHandlers, flow: oidcBrowserFlow };
-const accountWorkflows = { accountSignInChanges, workspaceSignInSettings };
+const browserSignIn = { cookies: browserSignInCookies, handlers: browserSignInHandlers, flow: oidcBrowserFlow, completeIdentityLink };
+const accountWorkflows = { accountSignInChanges, workspaceSignInSettings, identityLinkWorkflow };
 
 declare module 'cordis' {
   interface Context {

@@ -239,6 +239,7 @@ export type PublishingTransfers = ReturnType<typeof publishingTransfers>;
 declare module 'cordis' { interface Context { publishingTransfers: PublishingTransfers; } }
 
 export default definePlugin({
+  catalogScoped: true,
   provides: ['publishingTransfers'],
   inject: ['publishingDatabase','publishingExportStorage','publishingWorkingGroups','publishingBooks'],
   migrations: ['./../../../config/postgres/migrations/002_publishing_transfers.sql'],

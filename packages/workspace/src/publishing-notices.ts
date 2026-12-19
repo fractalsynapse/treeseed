@@ -44,6 +44,7 @@ function publishingNotices(ctx: import('cordis').Context) {
 
 declare module 'cordis' { interface Context { publishingNotices: ReturnType<typeof publishingNotices>; } }
 export default definePlugin({
+  catalogScoped: true,
   provides: ['publishingNotices'], inject: ['publishingDatabase'],
   migrations: ['./../../../config/postgres/migrations/006_publishing_notices.sql'],
   apply(ctx) { ctx.provide('publishingNotices', publishingNotices(ctx)); },

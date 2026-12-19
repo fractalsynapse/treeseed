@@ -35,6 +35,7 @@ function publishingSearch(secret: string, groups: WorkingGroups, books: Publishi
 
 declare module 'cordis' { interface Context { publishingSearch: ReturnType<typeof publishingSearch>; } }
 export default definePlugin({
+  catalogScoped: true,
   provides: ['publishingSearch'],
   inject: ['publishingDatabase','publishingWorkingGroups','publishingBooks','publishingCollections'],
   migrations: ['./../../../config/postgres/migrations/005_publishing_search.sql'],
