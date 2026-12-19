@@ -2,9 +2,12 @@ import { definePlugin } from '../../../../packages/sdk/src/sdk.ts';
 import type { TransportPolicy } from '../../../../packages/sdk/src/sdk.ts';
 import { publishingOrigin } from '../../../../packages/runtime/src/config.ts';
 import { PublishingError } from '../../../../packages/runtime/src/record-input.ts';
+import { createWorkspaceTransport } from '../../../api/src/workspace-transport.ts';
 
 export default definePlugin({
-  transport(): TransportPolicy<never> {
+  transport(ctx): TransportPolicy<never> {
+    const workspace = ctx.get('workspaceTransport');
+    if (workspace) return createWorkspaceTransport(workspace);
     const origin = publishingOrigin();
     return {
       origin,

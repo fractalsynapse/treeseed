@@ -1,3 +1,4 @@
+-- Shared workspace and XML ownership baseline.
 CREATE TABLE workspaces (
   id text PRIMARY KEY,
   name text NOT NULL CHECK (char_length(name) BETWEEN 1 AND 240),
@@ -35,7 +36,13 @@ CREATE TABLE tree_signins (
 );
 CREATE TABLE tree_groups (
   id uuid PRIMARY KEY,
-  name text NOT NULL UNIQUE
+  name text NOT NULL,
+  workspace_id text NOT NULL DEFAULT 'standalone' REFERENCES workspaces(id),
+  stable_id text,
+  description text NOT NULL DEFAULT '',
+  position integer NOT NULL DEFAULT 0,
+  UNIQUE (workspace_id, name),
+  UNIQUE (workspace_id, stable_id)
 );
 CREATE TABLE tree_members (
   group_id uuid NOT NULL REFERENCES tree_groups(id),

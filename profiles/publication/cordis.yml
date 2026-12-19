@@ -24,6 +24,8 @@ patches:
         name: ../../packages/access/src/browser-sessions.js
       - id: publishing-identity
         name: ../../packages/access/src/identity-plugin.js
+      - id: workspace-sign-in
+        name: ../../packages/access/src/workspace-sign-in.js
       - id: publishing-presentation
         name: ../../packages/ui/src/presentation.js
       - id: publishing-export-storage
@@ -54,6 +56,8 @@ patches:
         name: ../../packages/workspace/src/workspace-schema.js
       - id: identity-schema
         name: ../../packages/access/src/identity-schema.js
+      - id: xml-schema
+        name: ../../packages/knowledge/src/xml/schema.js
       - id: oidc-handoffs
         name: ../../packages/access/src/oidc-handoffs.js
       - id: default-catalog
@@ -98,6 +102,8 @@ patches:
         name: ../../packages/workspace/src/administration-plugin.js
       - id: workspace-directory
         name: ../../packages/workspace/src/directory-plugin.js
+      - id: workspace-dashboard-operations
+        name: ../../packages/workspace/src/dashboard-operations.js
       - id: workspace-search-operations
         name: ../../packages/knowledge/src/workspace-search-plugin.js
       - id: workspace-notice-operations

@@ -32,12 +32,3 @@ CREATE TABLE tree_imported_collection_pins (
   collection_id uuid PRIMARY KEY REFERENCES tree_collections(id),
   editions jsonb NOT NULL CHECK (jsonb_typeof(editions)='array' AND jsonb_array_length(editions)>0)
 );
-
-CREATE TABLE tree_transfer_backups (
-  id uuid PRIMARY KEY,
-  owner_id text NOT NULL,
-  state text NOT NULL CHECK (state IN ('queued', 'creating', 'ready', 'failed')),
-  requested_at timestamptz NOT NULL DEFAULT clock_timestamp(),
-  export_id uuid REFERENCES tree_transfer_exports(id),
-  CHECK ((state='ready') = (export_id IS NOT NULL))
-);

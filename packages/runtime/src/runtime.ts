@@ -61,6 +61,7 @@ export async function mountProfile(plan: PluginPlan, mode: 'serve' | 'command' |
   const commands = new Map<string, PluginCommand>();
   root.provide('treeseedCommands', commands);
   const contributions: ApplicationContributions = { operations: [], requestContexts: [], readiness: [], native: [] };
+  let transport: (() => ApplicationContributions['transport']) | undefined;
   try {
     await root.use(Fs, { baseUrl: pathToFileURL(plan.root + '/').href });
     await root.use(Loader);
@@ -83,7 +84,10 @@ export async function mountProfile(plan: PluginPlan, mode: 'serve' | 'command' |
           if (typeof handle !== 'function') throw new Error(`Missing operation handler: ${id}.`);
           contributions.operations.push({ id, replace, handle });
         }
-        if (plugin.transport && plan.transportOwner === manifest.id) contributions.transport = plugin.transport(ctx, mountedConfig);
+        if (plugin.transport && plan.transportOwner === manifest.id) {
+          const configureTransport = plugin.transport;
+          transport = () => configureTransport(ctx, mountedConfig);
+        }
         if (plugin.requestContext) contributions.requestContexts.push(plugin.requestContext(ctx, mountedConfig));
         if (plugin.readiness) contributions.readiness.push(plugin.readiness(ctx, mountedConfig));
         const native = plugin.nativeHandlers?.(ctx, config) ?? {};
@@ -99,6 +103,7 @@ export async function mountProfile(plan: PluginPlan, mode: 'serve' | 'command' |
       }
     }
     if (mode === 'serve') {
+      contributions.transport = transport?.();
       const application = root.get('treeseedApplication');
       if (application) await application.configure(contributions);
       else if (contributions.operations.length || plan.catalogs) throw new Error('The profile does not provide treeseedApplication.');

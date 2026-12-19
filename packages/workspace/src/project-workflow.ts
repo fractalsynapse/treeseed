@@ -6,10 +6,10 @@ import { normalizeProjectFields, projectRecords, type ProjectFields, type Projec
 type ProjectActor = { id: string; workspaceId: string };
 export type ProjectPolicy<Actor, View extends Json> = {
   authorizeManager(actor: Actor): void;
-  authorizeTeam(actor: Actor, team: string): void;
-  project(actor: Actor, row: ProjectRow): View;
+  authorizeTeam(db: PoolClient, actor: Actor, team: string): Promise<unknown>;
+  project(db: PoolClient, actor: Actor, row: ProjectRow): Promise<View>;
   updatedView(db: PoolClient, actor: Actor, row: ProjectRow): Promise<View>;
-  replay(actor: Actor, result: View): View;
+  replay(db: PoolClient, actor: Actor, result: View): Promise<View>;
   changed(db: PoolClient, actor: Actor, result: View, previous?: ProjectRow): Promise<unknown>;
   invalid(message: string): Error;
   conflict(message: string): Error;
@@ -27,17 +27,17 @@ export function workspaceProjects<Actor extends ProjectActor, View extends Json>
         workspaceId: actor.workspaceId, actorId: actor.id, operationId: 'createProject',
         targetId: actor.workspaceId, idempotencyKey: key, normalizedInput: fields,
       }, {
-        async authorize() {
+        async authorize(db) {
           policy.authorizeManager(actor);
-          if (fields.teamId) policy.authorizeTeam(actor, fields.teamId);
+          if (fields.teamId) await policy.authorizeTeam(db, actor, fields.teamId);
         },
         async execute(db) {
           const row = await projectRecords.create(db, actor.workspaceId, fields);
-          const result = policy.project(actor, row);
+          const result = await policy.project(db, actor, row);
           await policy.changed(db, actor, result);
           return result;
         },
-        replay: async (_db, result) => policy.replay(actor, result),
+        replay: (db, result) => policy.replay(db, actor, result),
       }, policy.idempotencyConflict);
     },
     update(actor: Actor, id: string, input: ProjectPatch, key: string) {
@@ -52,7 +52,7 @@ export function workspaceProjects<Actor extends ProjectActor, View extends Json>
           policy.authorizeManager(actor);
           const row = await projectRecords.lock(db, actor.workspaceId, id);
           if (!row) throw policy.unavailable();
-          if (fields.teamId) policy.authorizeTeam(actor, fields.teamId);
+          if (fields.teamId) await policy.authorizeTeam(db, actor, fields.teamId);
           current = row;
         },
         async execute(db) {
@@ -62,7 +62,7 @@ export function workspaceProjects<Actor extends ProjectActor, View extends Json>
           await policy.changed(db, actor, result, current);
           return result;
         },
-        replay: async (_db, result) => policy.replay(actor, result),
+        replay: (db, result) => policy.replay(db, actor, result),
       }, policy.idempotencyConflict);
     },
   };

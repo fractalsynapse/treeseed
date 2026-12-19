@@ -8,7 +8,6 @@ import type { PageErrors } from './paging.ts';
 declare module 'cordis' {
   interface Context {
     workspaceDirectoryPolicy: {
-      groups: readonly WorkspaceGroup[];
       authority: WorkspaceDirectoryPolicy<never, WorkspaceGroup, { id: string }>;
       errors: PageErrors;
     };
@@ -19,11 +18,11 @@ export default definePlugin({
   catalogScoped: true,
   inject: ['workspaceDirectoryPolicy', 'publishingDatabase', 'publishingWorkingGroups'],
   operations: defineOperations<never>()(ctx => {
-    const { groups, authority, errors } = ctx.workspaceDirectoryPolicy;
-    return { directory: ctx.publishingWorkingGroups.directory(groups, authority), errors, unavailable: authority.unavailable, pool: ctx.publishingDatabase };
+    const { authority, errors } = ctx.workspaceDirectoryPolicy;
+    return { directory: ctx.publishingWorkingGroups.directory(ctx.publishingDatabase, authority), errors, unavailable: authority.unavailable };
   }, {
-    listTeams: ({ directory, errors, pool, unavailable }) => participantOperation(unavailable,
-      ({ query }, actor) => directory.page(actor, query, pool, errors)),
+    listTeams: ({ directory, errors, unavailable }) => participantOperation(unavailable,
+      ({ query }, actor) => directory.page(actor, query, errors)),
     getTeam: ({ directory, unavailable }) => participantOperation(unavailable,
       ({ path }, actor) => directory.get(actor, String(path.teamId))),
   }),

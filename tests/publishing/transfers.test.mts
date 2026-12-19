@@ -183,11 +183,11 @@ test('publishing XML import, export, backup and transactional restore', { skip: 
         await admin.goto(locator);
         await admin.getByText('Queued', { exact: true }).waitFor();
         await captureMockup(admin, 'backup-queued');
-        fixtureSql("UPDATE tree_transfer_backups SET state='creating' WHERE state='queued';");
+        fixtureSql("UPDATE knowledge_xml_backup_jobs SET state='creating' WHERE workspace_id='standalone' AND state='queued';");
         await admin.reload();
         await admin.getByText('Creating', { exact: true }).waitFor();
         await captureMockup(admin, 'backup-creating');
-        fixtureSql("UPDATE tree_transfer_backups SET state='failed' WHERE state='creating';");
+        fixtureSql("UPDATE knowledge_xml_backup_jobs SET state='failed',problem='{}' WHERE workspace_id='standalone' AND state='creating';");
         await admin.reload();
         await admin.getByText('Failed · Create a backup to retry').waitFor();
         await captureMockup(admin, 'backup-failed-earlier-retained');

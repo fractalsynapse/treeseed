@@ -1,5 +1,5 @@
 version: 1
-digest: 9cfbd4554bff861c621da53742eaa8b88561a5c74d63b9c6c9c53d24e70dc94e
+digest: a2d76167e8f3c0a48f7cf6f5150abf06b47182d33a1a65cf5b22e8247a270b43
 name: publication
 plugins:
   - publishing-database
@@ -16,14 +16,16 @@ plugins:
   - identity-accounts
   - workspace-schema
   - identity-schema
+  - xml-schema
   - default-catalog
   - default-transport
-  - publishing-data-access
+  - shared-workspace-pages
   - working-groups
   - application-runtime
   - publishing-branding
   - publishing-notices
   - oidc-handoffs
+  - publishing-data-access
   - publishing-books
   - publishing-identity
   - publishing-collections
@@ -152,9 +154,9 @@ operations:
     replace: false
 migrations:
   - id: publishing-database/001_publishing_core.sql
-    checksum: bfcca392537d1b5c209dc23806ef0234db4739f4a97089c871304b2cdaa4a43b
+    checksum: 1f413cf1feb8f6bd45fa7004c663df042f4c1e63a986e368bf7154242227f475
   - id: publishing-transfers/002_publishing_transfers.sql
-    checksum: 508d75398d3bb3004b469c14a2fea5db349a84d95c00817643b9f194de266206
+    checksum: c85c41831824db130ab87c680dc508277b68e98557f484c446016776b88ef33e
   - id: publishing-accounts/003_publishing_accounts.sql
     checksum: 95d617ac7596a2dd3e3f3a4983954eb7e78685ed7258418bdbad21f0dd7fdfdd
   - id: publishing-branding/004_publishing_branding.sql
@@ -167,5 +169,7 @@ migrations:
     checksum: 3902f51a1fb2d807cb0ae9b22536e43e56816b0bfb8de66917d41c8c8efd8ae3
   - id: identity-schema/008_shared_identity.sql
     checksum: 28164c326ef37d553d5ef08f40f0306d980650244ab3c15087aa431085ab55f3
+  - id: xml-schema/010_shared_xml.sql
+    checksum: 8bdf0301e89669891dd1623f18683b2b151635e2d6f777ea81f578ed995f51b4
   - id: oidc-handoffs/009_oidc_handoffs.sql
     checksum: 2aa07b01b39923b7b7e4fdef34dc1718b4e34f66d54f582e47f00042f5566189

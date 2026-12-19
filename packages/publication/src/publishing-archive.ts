@@ -32,8 +32,10 @@ export async function capturePublishingArchive(db: PoolClient, files: Historical
   const archive = [];
   for (const kind of kinds) {
     const { table, keys, order } = resources[kind];
-    const { rows } = await db.query<{ id: string; item: Json }>(
-      `SELECT ${keys} AS id, to_jsonb(item) AS item FROM ${table} item ORDER BY ${order}`);
+    const { rows } = kind === 'group'
+      ? await db.query<{ id: string; item: Json }>(`SELECT id, jsonb_build_object('id',id,'name',name) AS item
+        FROM tree_groups WHERE workspace_id=$1 ORDER BY id`, [workspace])
+      : await db.query<{ id: string; item: Json }>(`SELECT ${keys} AS id, to_jsonb(item) AS item FROM ${table} item ORDER BY ${order}`);
     for (const row of rows) archive.push(transferRecord(kind, row.id, { id: row.id, row: row.item }));
   }
   const { rows: grants } = await db.query<Grant>(`SELECT member.group_id, lower(account.email) AS email, member.role
@@ -103,6 +105,10 @@ export async function restorePublishingArchive(db: PoolClient, archive: Publishi
     const input = archive.rows[kind];
     if (!input.length) continue;
     if (kind === 'release') await stageRestoredPublicationPreviews(db, workspace, input.map(row => transferText(row.preview_id)));
+    if (kind === 'group') {
+      await db.query(`INSERT INTO tree_groups (id, name) SELECT id, name FROM jsonb_populate_recordset(NULL::tree_groups, $1)`, [JSON.stringify(input)]);
+      continue;
+    }
     const { table } = resources[kind];
     if (input.some(row => 'workspace_id' in row && row.workspace_id !== workspace)) throw invalidTransfer();
     // Table names are selected from the inventory above. Archive values are data parameters.

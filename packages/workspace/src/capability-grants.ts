@@ -42,13 +42,20 @@ export function capabilityGrantStore() {
         AND ($3::text IS NULL OR participant_id=$3) ORDER BY id COLLATE "C" LIMIT $4`, [workspace, after, participant ?? null, limit]);
       return rows;
     },
-    async create(db: Query, { workspace, participant, team, capabilities, actor, reason }: {
-      workspace: string; participant: string; team: string | null; capabilities: string[]; actor: string; reason: string;
+    async create(db: Query, { workspace, participant, team, capabilities, actor, reason, issuedAt }: {
+      workspace: string; participant: string; team: string | null; capabilities: string[]; actor: string; reason: string; issuedAt?: Date;
     }) {
       const { rows: [row] } = await db.query<CapabilityGrant>(`INSERT INTO authority_grants
-        (id,workspace_id,participant_id,team_id,capabilities,issued_by,reason) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
-      [`authority_${randomUUID()}`, workspace, participant, team, capabilities, actor, reason]);
+        (id,workspace_id,participant_id,team_id,capabilities,issued_by,reason,issued_at) VALUES ($1,$2,$3,$4,$5,$6,$7,COALESCE($8,now())) RETURNING *`,
+      [`authority_${randomUUID()}`, workspace, participant, team, capabilities, actor, reason, issuedAt]);
       return row!;
+    },
+    async workspaceHolders(db: Query, workspace: string, participants: readonly string[], capability: string) {
+      const { rows } = await db.query<{ id: string }>(`SELECT DISTINCT p.id FROM workspace_participants p
+        JOIN authority_grants g ON g.workspace_id=p.workspace_id AND g.participant_id=p.id
+        WHERE p.workspace_id=$1 AND p.id=ANY($2::text[]) AND g.team_id IS NULL AND g.revoked_at IS NULL
+          AND $3=ANY(g.capabilities)`, [workspace, participants, capability]);
+      return rows.map(({ id }) => id);
     },
     async lock(db: Query, workspace: string, id: string) {
       const { rows: [row] } = await db.query<CapabilityGrant>('SELECT * FROM authority_grants WHERE workspace_id=$1 AND id=$2 FOR UPDATE', [workspace, id]);

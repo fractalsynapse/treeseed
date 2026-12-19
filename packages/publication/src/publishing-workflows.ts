@@ -1,10 +1,11 @@
 import { definePlugin } from '../../sdk/src/sdk.ts';
 import { workspaceCurrentXml, publicCurrentXml } from '../../knowledge/src/xml/export-workflow.ts';
 import { historicalWorkspaceBackups } from '../../knowledge/src/xml/historical-workflow.ts';
+import { workspaceTemplates } from '../../knowledge/src/xml/template-workflow.ts';
 import { recordPublication } from './record-publication.ts';
 import { workspaceMarkdownExports } from './workspace-markdown.ts';
 
-const publishingWorkflows = { recordPublication, workspaceMarkdownExports, workspaceCurrentXml, publicCurrentXml, historicalWorkspaceBackups };
+const publishingWorkflows = { recordPublication, workspaceMarkdownExports, workspaceCurrentXml, publicCurrentXml, historicalWorkspaceBackups, workspaceTemplates };
 type PublishingWorkflows = typeof publishingWorkflows;
 
 declare module 'cordis' {

@@ -3,8 +3,8 @@ set -eu
 cd "$(dirname "$0")/.."
 suite=${1:-full}
 case "$suite" in
-  full|light|accounts) ;;
-  *) echo 'Use audit:publishing with full, light, or accounts.' >&2; exit 2 ;;
+  full|light|accounts|backup-source|backup-restore) ;;
+  *) echo 'Use audit:publishing with full, light, accounts, backup-source, or backup-restore.' >&2; exit 2 ;;
 esac
 uid=$(id -u)
 runtime_dir=/run/user/$uid
@@ -30,9 +30,19 @@ TREESEED_IMAGE=${TREESEED_AUDIT_IMAGE:-treeseed-local:development}
 export TREESEED_PORT TREESEED_IDENTITY_PORT TREESEED_MAIL_PORT TREESEED_ADMIN_EMAIL TREESEED_KEYCLOAK_ADMIN_PASSWORD
 export TREESEED_DATABASE_PASSWORD TREESEED_KEYCLOAK_PASSWORD TREESEED_POSTGRES_PASSWORD TREESEED_IMAGE
 stack() { docker compose -f compose.yaml -p "$project" "$@"; }
-transfer_fixtures=$(mktemp -d)
-export TREESEED_TRANSFER_FIXTURES=$transfer_fixtures
-trap 'stack down --volumes --remove-orphans; rm -rf -- "$transfer_fixtures"' EXIT
+transfer_fixtures=
+case "$suite" in
+  backup-source|backup-restore)
+    test -d "${TREESEED_TRANSFER_FIXTURES:?Select a directory to keep the backup rehearsal files.}"
+    if [ "$suite" = backup-restore ]; then test -r "$TREESEED_TRANSFER_FIXTURES/backup.xml"; fi
+    ;;
+  *)
+    transfer_fixtures=$(mktemp -d)
+    TREESEED_TRANSFER_FIXTURES=$transfer_fixtures
+    ;;
+esac
+export TREESEED_TRANSFER_FIXTURES
+trap 'stack down --volumes --remove-orphans; if [ -n "$transfer_fixtures" ]; then rm -rf -- "$transfer_fixtures"; fi' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 if [ -n "${TREESEED_AUDIT_IMAGE:-}" ]; then
@@ -65,16 +75,32 @@ seed_users() {
 '
 }
 seed_users
+run_transfer() {
+  TREESEED_TRANSFER_STAGE=$1 node --test tests/publishing/transfers.test.mts || { stack logs --no-color --tail 50 app; exit 1; }
+}
+if [ "$suite" = backup-source ]; then
+  node --test tests/publishing/standalone.test.mts || { stack logs --no-color --tail 50 app; exit 1; }
+  run_transfer source
+  exit 0
+fi
+if [ "$suite" = backup-restore ]; then
+  run_transfer recovery
+  stack down --volumes --remove-orphans
+  stack up --no-build --wait --wait-timeout 140
+  seed_users
+  run_transfer test-copy
+  exit 0
+fi
 node --test tests/publishing/account.test.mts || { stack logs --no-color --tail 35 app; exit 1; }
 if [ "$suite" = accounts ]; then exit 0; fi
 node --test tests/publishing/standalone.test.mts || { stack logs --no-color --tail 50 app; exit 1; }
 if [ -n "${TREESEED_MOCKUP_DIRECTORY:-}" ]; then
   node --test tests/publishing/page-states.test.mts || { stack logs --no-color --tail 50 app; exit 1; }
 fi
-TREESEED_TRANSFER_STAGE=source node --test tests/publishing/transfers.test.mts || { stack logs --no-color --tail 50 app; exit 1; }
+run_transfer source
 for mode in recovery test-copy; do
   stack down --volumes --remove-orphans
   stack up --no-build --wait --wait-timeout 140
   seed_users
-  TREESEED_TRANSFER_STAGE=$mode node --test tests/publishing/transfers.test.mts || { stack logs --no-color --tail 50 app; exit 1; }
+  run_transfer "$mode"
 done
