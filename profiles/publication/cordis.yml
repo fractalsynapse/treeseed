@@ -90,3 +90,35 @@ patches:
         name: ../../packages/access/src/account-operations-plugin.js
       - id: workspace-markdown-operations
         name: ../../packages/publication/src/markdown-operations-plugin.js
+      - id: historical-knowledge
+        name: ../../packages/knowledge/src/xml/historical-plugin.js
+      - id: workspace-administration
+        name: ../../packages/workspace/src/administration-plugin.js
+      - id: workspace-directory
+        name: ../../packages/workspace/src/directory-plugin.js
+      - id: workspace-search-operations
+        name: ../../packages/knowledge/src/workspace-search-plugin.js
+      - id: workspace-notice-operations
+        name: ../../packages/workspace/src/notice-operations.js
+      - id: document-operations
+        name: ../../packages/knowledge/src/document-operations.js
+      - id: record-publication-operations
+        name: ../../packages/publication/src/record-publication-operations.js
+      - id: public-record-operations
+        name: ../../packages/publication/src/public-record-operations.js
+      - id: workspace-session-operations
+        name: ../../packages/access/src/workspace-session-operations.js
+      - id: knowledge-xml-operations
+        name: ../../packages/knowledge/src/xml/knowledge-operations.js
+      - id: identity-connection-operations
+        name: ../../packages/access/src/identity-connection-operations.js
+      - id: sign-in-settings-operations
+        name: ../../packages/access/src/sign-in-settings-operations.js
+      - id: identity-link-operations
+        name: ../../packages/access/src/identity-link-operations.js
+      - id: workspace-project-operations
+        name: ../../packages/workspace/src/project-operations.js
+      - id: capability-grant-operations
+        name: ../../packages/workspace/src/capability-grant-operations.js
+      - id: sponsored-grant-operations
+        name: ../../packages/access/src/sponsored-grant-operations.js

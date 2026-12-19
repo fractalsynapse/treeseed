@@ -15,7 +15,7 @@ async function fixture(t: TestContext) {
   await mkdir(dirname(filename), { recursive: true });
   await writeFile(filename, '{}');
   async function plugin(
-    metadata: Pick<PluginManifest, 'id' | 'requires' | 'provides' | 'routes' | 'webComponents' | 'configSchema' | 'migrations'> & { sdk?: number },
+    metadata: Pick<PluginManifest, 'id' | 'requires' | 'provides' | 'routes' | 'webComponents' | 'configSchema' | 'migrations' | 'catalogScoped'> & { sdk?: number },
     apply: string, imports = '',
   ) {
     const { id, requires: inject, sdk = 3, ...contributions } = metadata;
@@ -156,4 +156,25 @@ test('new providers cannot reorder the applied migration prefix', async t => {
   const after = await resolveProfile(filename, { patches: [{ insert: [database, existing, service, added] }] });
   assert.deepEqual(after.migrations.slice(0, before.migrations.length), before.migrations);
   assert.equal(after.migrations.at(-1)?.id, 'added/003_added.sql');
+});
+
+test('catalog-scoped routes activate their provider migrations only when selected', async t => {
+  const { directory, filename, plugin } = await fixture(t);
+  await writeFile(join(directory, 'home.astro'), 'home');
+  await writeFile(join(directory, '001_account.sql'), 'SELECT 1;');
+  const account = await plugin({
+    id: 'account', provides: ['account'], catalogScoped: true, migrations: ['./001_account.sql'],
+  }, 'apply(ctx) { ctx.provide("account", true) }');
+  const page = await plugin({ id: 'page', requires: ['account'], catalogScoped: true,
+    routes: [{ id: 'home', pattern: '/', entrypoint: './home.astro', forOperation: 'readAccount' }],
+  }, 'apply() {}');
+  const operation = await plugin({ id: 'read' }, 'apply() {}, operations: { ids: ["readAccount"] }');
+  const inactive = await resolveProfile(filename, { patches: [{ insert: [account, page] }] });
+  assert.deepEqual(inactive.routes, []);
+  assert.deepEqual(inactive.migrations, []);
+  assert.deepEqual(inactive.plugins, []);
+  const active = await resolveProfile(filename, { patches: [{ insert: [account, page, operation] }] });
+  assert.deepEqual(active.routes.map(route => route.id), ['home']);
+  assert.deepEqual(active.plugins.map(({ manifest }) => manifest.id), ['account', 'read', 'page']);
+  assert.deepEqual(active.migrations.map(migration => migration.id), ['account/001_account.sql']);
 });

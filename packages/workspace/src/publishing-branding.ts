@@ -35,6 +35,7 @@ function publishingBranding(pool: Pool) {
 declare module 'cordis' { interface Context { publishingBranding: ReturnType<typeof publishingBranding>; } }
 
 export default definePlugin({
+  catalogScoped: true,
   provides: ['publishingBranding'],
   inject: ['publishingDatabase'],
   migrations: ['./../../../config/postgres/migrations/004_publishing_branding.sql'],

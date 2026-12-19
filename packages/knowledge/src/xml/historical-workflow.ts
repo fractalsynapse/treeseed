@@ -8,19 +8,23 @@ import { seriesMetadata, snapshotMetadata, xmlId, type XmlSeries, type XmlSnapsh
 type Actor = { id: string };
 type Authority = 'read' | 'create';
 
+export type HistoricalKnowledgePolicy<Principal> = {
+  authorize(actor: Principal, action: Authority): void;
+  canRead(actor: Principal): boolean;
+  unavailable(): Error;
+  idempotencyConflict(message: string): Error;
+  origin: URL;
+  base: string;
+  format: XmlFormat;
+  describe(db: PoolClient): Promise<{ name: string; logicalId: string; cutoff: Date; records: AsyncIterable<XmlRecord> }>;
+  publicTemplateSnapshots(db: PoolClient): Promise<string[]>;
+};
+
+export type HistoricalKnowledgeBackups<Principal extends Actor> = ReturnType<typeof historicalWorkspaceBackups<Principal>>;
+
 export function historicalWorkspaceBackups<Principal extends Actor>(
   data: Pick<PublishingDataAccess, 'commitIntent' | 'exports' | 'readProjection' | 'workspaceBackups' | 'xml'>,
-  pool: Pool, workspace: string, files: HistoricalFiles, policy: {
-    authorize(actor: Principal, action: Authority): void;
-    canRead(actor: Principal): boolean;
-    unavailable(): Error;
-    idempotencyConflict(message: string): Error;
-    origin: URL;
-    base: string;
-    format: XmlFormat;
-    describe(db: PoolClient): Promise<{ name: string; logicalId: string; cutoff: Date; records: AsyncIterable<XmlRecord> }>;
-    publicTemplateSnapshots(db: PoolClient): Promise<string[]>;
-  },
+  pool: Pool, workspace: string, files: HistoricalFiles, policy: HistoricalKnowledgePolicy<Principal>,
 ) {
   const { workspaceBackups: backups, xml } = data;
   const { format, origin, base, authorize, unavailable } = policy;

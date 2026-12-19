@@ -57,7 +57,16 @@ The ownership follow-up brought TreeSeed's standalone catalog to 52 desktop and 
 
 The existing migrations retain their IDs and bytes. The profile's shared services execute within the same TeamSeed application transactions. [Runtime service assembly](../packages/runtime/src/data-access.ts)
 
+## Shared operation ownership
+
+The `publication` profile declares the shared account and identity, workspace administration, directory, search, notice, capability and sponsored grant, project, document, publication, and XML operation providers. The selected catalogs activate their routes and operation bindings. Cordis mounts the services those bindings depend on, including storage, and keeps each profile's existing migration order. Derivatives use the same operation definitions and supply the policy, visibility and projection services their catalogs require. [Publication profile](../profiles/publication/cordis.yml) · [Profile resolver](../packages/runtime/src/profile.ts)
+
+TreeSeed owns the Historical knowledge backup plugin. It mounts the backup service and worker, binds start and status, and supplies the archive store and export workflows. TeamSeed supplies a cooperative XML policy with its archive record graph, format, and permissions. [Historical knowledge plugin](../packages/knowledge/src/xml/historical-plugin.ts) · [Backup policy contract](../packages/knowledge/src/xml/historical-workflow.ts)
+
 ## Verification basis
+
+Both source suites, the clean packed SDK consumer, and the standalone publishing audit passed for the shared workflow candidate. TeamSeed used the same local SDK, preserved its approved route and transport catalogs, and passed recovery and test-copy with exports created by the inherited Historical knowledge plugin. The companion website and TeamSeed streamed identical XML bytes.
+
 
 The released SDK's TeamSeed rehearsal passed the local HTTP, MCP, browser, and integration audit and Historical knowledge recovery and test-copy. The paired TeamSeed Audit images matched the pre-change captures at both widths. The route audit records existing differences against some approved TeamSeed artwork.
 

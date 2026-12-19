@@ -1,4 +1,5 @@
 import type { PoolClient } from 'pg';
+import { pageOrderedWorkspaceItems, type PageErrors } from './paging.ts';
 
 export function visibleGroups<Group extends { id: string }>(groups: readonly Group[], permitted: readonly string[]) {
   const ids = new Set(permitted);
@@ -22,4 +23,31 @@ export async function participantChoices(db: Query, workspace: string, grantedOn
 export async function participantExists(db: Query, workspace: string, participant: string) {
   const { rowCount } = await db.query('SELECT 1 FROM workspace_participants WHERE workspace_id=$1 AND id=$2', [workspace, participant]);
   return Boolean(rowCount);
+}
+
+type GroupQuery = { cursor?: string; limit?: number };
+type DirectoryActor = { id: string; workspaceId: string };
+export type WorkspaceGroup = { id: string; name: string; description: string };
+
+export function workspaceDirectory<Actor extends DirectoryActor, Group extends WorkspaceGroup, Result extends { id: string }>(
+  groups: readonly Group[], policy: {
+    permitted(actor: Actor): readonly string[];
+    project(group: Group): Result;
+    unavailable(): Error;
+  },
+) {
+  function list(actor: Actor) { return visibleGroups(groups, policy.permitted(actor)).map(policy.project); }
+  return {
+    list,
+    get(actor: Actor, id: string) {
+      const item = list(actor).find(group => group.id === id);
+      if (!item) throw policy.unavailable();
+      return item;
+    },
+    page(actor: Actor, query: GroupQuery, db: Query, errors: PageErrors) {
+      const items = list(actor);
+      return pageOrderedWorkspaceItems(db, actor.workspaceId, query, items,
+        limit => JSON.stringify(['teams', actor.id, actor.workspaceId, items, limit]), errors);
+    },
+  };
 }
