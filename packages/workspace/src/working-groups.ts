@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import type { Actor } from '../../access/src/publishing-identity.ts';
 import { PublishingError, recordId, titleText } from '../../runtime/src/record-input.ts';
-import { assignGroupRole } from './directory.ts';
+import { assignGroupRole, workspaceDirectory } from './directory.ts';
 import { inTransaction } from '../../runtime/src/postgres.ts';
 
 type Database = Pick<PoolClient, 'query'>;
@@ -56,7 +56,7 @@ export function workingGroups(pool: Pool) {
     return rows;
   }
 
-  return { groups, createGroup, setMember, roster, requireRole: requireGroupRole };
+  return { groups, createGroup, setMember, roster, requireRole: requireGroupRole, directory: workspaceDirectory };
 }
 
 export type WorkingGroups = ReturnType<typeof workingGroups>;

@@ -20,6 +20,12 @@ export async function participantChoices(db: Query, workspace: string, grantedOn
   return rows;
 }
 
+export async function findWorkspaceParticipant(db: Query, workspace: string, participant: string) {
+  const { rows: [row] } = await db.query<{ display_name: string }>(
+    'SELECT display_name FROM workspace_participants WHERE workspace_id = $1 AND id = $2', [workspace, participant]);
+  return row;
+}
+
 export async function participantExists(db: Query, workspace: string, participant: string) {
   const { rowCount } = await db.query('SELECT 1 FROM workspace_participants WHERE workspace_id=$1 AND id=$2', [workspace, participant]);
   return Boolean(rowCount);
@@ -29,12 +35,14 @@ type GroupQuery = { cursor?: string; limit?: number };
 type DirectoryActor = { id: string; workspaceId: string };
 export type WorkspaceGroup = { id: string; name: string; description: string };
 
+export type WorkspaceDirectoryPolicy<Actor, Group extends WorkspaceGroup, Result extends { id: string }> = {
+  permitted(actor: Actor): readonly string[];
+  project(group: Group): Result;
+  unavailable(): Error;
+};
+
 export function workspaceDirectory<Actor extends DirectoryActor, Group extends WorkspaceGroup, Result extends { id: string }>(
-  groups: readonly Group[], policy: {
-    permitted(actor: Actor): readonly string[];
-    project(group: Group): Result;
-    unavailable(): Error;
-  },
+  groups: readonly Group[], policy: WorkspaceDirectoryPolicy<Actor, Group, Result>,
 ) {
   function list(actor: Actor) { return visibleGroups(groups, policy.permitted(actor)).map(policy.project); }
   return {
