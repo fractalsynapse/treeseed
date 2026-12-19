@@ -1,6 +1,6 @@
 {
   "name": "@fractalsynapse/treeseed",
-  "version": "0.1.0-beta.24",
+  "version": "0.1.0-beta.25",
   "description": "TreeSeed publishing runtime and extension SDK",
   "license": "Apache-2.0",
   "repository": {
@@ -145,6 +145,7 @@
     "./ui/account/useBrowserOperation": "./dist/packages/ui/src/account/useBrowserOperation.js",
     "./identity/sign-in-settings-operations": "./dist/packages/access/src/sign-in-settings-operations.js",
     "./identity/link-operations": "./dist/packages/access/src/identity-link-operations.js",
+    "./identity/workspace-account": "./dist/packages/access/src/workspace-account.js",
     "./identity/account-workflow": "./dist/packages/access/src/account-workflow.js",
     "./identity/sign-in-changes": "./dist/packages/access/src/sign-in-changes.js",
     "./identity/account-provider": "./dist/packages/access/src/account-provider.js",

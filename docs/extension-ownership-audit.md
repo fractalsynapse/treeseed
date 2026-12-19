@@ -63,6 +63,8 @@ The `publication` profile declares the shared account and identity, workspace ad
 
 TreeSeed owns the Historical knowledge backup plugin. It mounts the backup service and worker, binds start and status, and supplies the archive store and export workflows. TeamSeed supplies a cooperative XML policy with its archive record graph, format, and permissions. [Historical knowledge plugin](../packages/knowledge/src/xml/historical-plugin.ts) · [Backup policy contract](../packages/knowledge/src/xml/historical-workflow.ts)
 
+The cooperative plugin inventory follow-up gives the inherited invitation account worker ownership of enrollment, action-email client configuration, delivery and disposal. Derivatives provide the eligible job source and continuation. The Access package also assembles the base session and includes derivative fields in the same read-only snapshot. Shared public readers register the fallback route from their catalog, and the working-group service builds scoped directories from the product’s group records and access policy.
+
 ## Verification basis
 
 Both source suites, the clean packed SDK consumer, and the standalone publishing audit passed for the shared workflow candidate. TeamSeed used the same local SDK, preserved its approved route and transport catalogs, and passed recovery and test-copy with exports created by the inherited Historical knowledge plugin. The companion website and TeamSeed streamed identical XML bytes.

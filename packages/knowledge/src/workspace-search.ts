@@ -31,17 +31,17 @@ export function* selectWorkspaceEditions<Book extends Document, Version extends 
 
 type Actor = { id: string; kind: string; workspaceId: string; teamIds: readonly string[]; grants?: unknown };
 export type WorkspaceBookQuery = {
-  q?: string; types?: string[]; edition?: EditionFilter; teamId?: string; objectiveId?: string; goalId?: string;
+  q?: string; types?: string[]; edition?: EditionFilter; teamId?: string;
   cursor?: string; limit?: number;
 };
 
 export async function pageWorkspaceSearch<Item extends { id: string; title: string }>(
-  db: Pick<Pool, 'query'>, actor: Actor, query: WorkspaceBookQuery, items: Item[], scopeName: string, errors: PageErrors,
+  db: Pick<Pool, 'query'>, actor: Actor, query: WorkspaceBookQuery, items: Item[], scopeName: string, errors: PageErrors, extensionFilters: readonly unknown[] = [],
 ) {
   const limit = query.limit ?? 30;
   const scope = JSON.stringify([
     actor.id, actor.kind, actor.workspaceId, [...actor.teamIds].sort(), query.q ?? null, [...(query.types ?? [])].sort(),
-    query.edition ?? 'effective', query.teamId ?? null, query.objectiveId ?? null, query.goalId ?? null, limit, scopeName, actor.grants ?? null,
+    query.edition ?? 'effective', query.teamId ?? null, ...extensionFilters, limit, scopeName, actor.grants ?? null,
   ]);
   const cursor = await workspaceCursor<{ id: string; title: string }>(db, actor.workspaceId, scope, errors);
   const after = query.cursor ? cursor.decode(query.cursor) : undefined;

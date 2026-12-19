@@ -1,11 +1,12 @@
+import { definePlugin } from '../../sdk/src/sdk.ts';
 import { pollTask } from '../../runtime/src/poll-task.ts';
 import type { keycloakAccounts } from './keycloak-accounts.ts';
 
 export type InvitationDeliveryResult = 'sent' | 'existing_account' | 'needs_review';
 type Accounts = ReturnType<typeof keycloakAccounts>;
-type Enrollment = { email: string; enrollment_subject: string | null; recipient_display_name: string | null; expires_at: Date };
+export type InvitationEnrollment = { email: string; enrollment_subject: string | null; recipient_display_name: string | null; expires_at: Date };
 
-export type InvitationDeliveryPolicy<Job extends Enrollment> = {
+export type InvitationDeliveryPolicy<Job extends InvitationEnrollment> = {
   paused(): Promise<boolean>;
   reserve(): Promise<Job | undefined>;
   open(job: Job): Promise<{
@@ -16,7 +17,7 @@ export type InvitationDeliveryPolicy<Job extends Enrollment> = {
   complete(job: Job, outcome: InvitationDeliveryResult): Promise<void>;
 };
 
-export function watchInvitationDelivery<Job extends Enrollment>(policy: InvitationDeliveryPolicy<Job>) {
+export function watchInvitationDelivery<Job extends InvitationEnrollment>(policy: InvitationDeliveryPolicy<Job>) {
   async function deliver(job: Job): Promise<InvitationDeliveryResult> {
     const { accounts, prepareReturn } = await policy.open(job);
     const user = await accounts.enroll({
@@ -37,3 +38,22 @@ export function watchInvitationDelivery<Job extends Enrollment>(policy: Invitati
     await policy.complete(job, outcome);
   }, () => console.error('An invitation delivery could not be recorded.'), 2_000);
 }
+
+declare module 'cordis' {
+  interface Context {
+    invitationDeliveryPolicy: () => InvitationDeliveryPolicy<never> | undefined;
+    invitationAccountDelivery: { stop(): Promise<void> };
+  }
+}
+
+export default definePlugin({
+  catalogScoped: true,
+  inject: ['invitationDeliveryPolicy'],
+  provides: ['invitationAccountDelivery'],
+  apply(ctx) {
+    const policy = ctx.invitationDeliveryPolicy();
+    const stop = policy ? watchInvitationDelivery(policy) : async () => {};
+    ctx.effect(() => stop);
+    ctx.provide('invitationAccountDelivery', { stop });
+  },
+});

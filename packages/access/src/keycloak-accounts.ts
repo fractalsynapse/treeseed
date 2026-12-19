@@ -80,6 +80,20 @@ export function keycloakAccounts(realm: RealmRequest) {
   const userPath = (subject: string) => '/users/' + encodeURIComponent(subject);
   return {
     enroll: (input: Parameters<typeof enrollAccount>[1]) => enrollAccount(realm, input),
+    async ensureActionEmailClient(clientId: string, redirectUri: URL) {
+      const search = await realm('/clients?' + new URLSearchParams({ clientId }));
+      if (!search.ok) throw new Error('The bundled invitation client could not be read.');
+      const existing: { id: string; clientId: string; redirectUris: string[] }[] = await search.json();
+      const registered = existing.find(client => client.clientId === clientId);
+      const redirectUris = [redirectUri.href];
+      if (registered?.redirectUris.length === 1 && registered.redirectUris[0] === redirectUris[0]) return;
+      const settings = { clientId, redirectUris, publicClient: true, enabled: true, protocol: 'openid-connect',
+        standardFlowEnabled: false, directAccessGrantsEnabled: false };
+      const configured = registered
+        ? await realm('/clients/' + encodeURIComponent(registered.id), { method: 'PUT', body: settings })
+        : await realm('/clients', { method: 'POST', body: settings });
+      if (!configured.ok && !(configured.status === 409 && !registered)) throw new Error('The bundled invitation client could not be configured.');
+    },
     async sendSetup(subject: string, options: { clientId: string; redirect: URL; seconds: number }) {
       const query = new URLSearchParams({ client_id: options.clientId, redirect_uri: options.redirect.href, lifespan: String(options.seconds) });
       const response = await realm(`${userPath(subject)}/execute-actions-email?${query}`,
