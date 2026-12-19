@@ -206,7 +206,8 @@ export async function resolveProfile(filename: string, profile = readProfile(fil
     .map(([id, owner]) => ({ id, owner, replace: Object.hasOwn(replacements, `operation:${id}`) }));
   const operationIds = new Set(operations.map(({ id }) => id));
   const routesFor = (manifest: PluginManifest) => (manifest.routes ?? [])
-    .filter(route => inCatalog(manifest, 'route', route.id) && (!route.forOperation || operationIds.has(route.forOperation)));
+    .filter(route => (inCatalog(manifest, 'route', route.id) || (route.id === 'not-found' && route.pattern === '/404'))
+      && (!route.forOperation || operationIds.has(route.forOperation)));
   const owners = select(plugins, 'route', manifest => routesFor(manifest).map(route => route.id), replacements, used);
   const natives = providers.flatMap(({ manifest }) => (manifest.native ?? [])
     .filter(route => !route.forPage || owners.get(route.forPage) === manifest.id)

@@ -38,6 +38,8 @@ patches:
         name: ../../packages/runtime/src/application-plugin.js
       - id: identity-accounts
         name: ../../packages/access/src/keycloak-accounts.js
+      - id: invitation-account-delivery
+        name: ../../packages/access/src/invitation-delivery.js
       - id: publishing-transfers
         name: ../../packages/publication/src/publishing-transfers.js
       - id: publishing-accounts
