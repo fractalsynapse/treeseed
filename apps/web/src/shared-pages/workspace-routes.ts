@@ -3,6 +3,10 @@ import { definePlugin } from '../../../../packages/sdk/src/sdk.ts';
 export default definePlugin({
   catalogScoped: true,
   routes: [
+    {id: 'workspace', forOperation: 'getWorkHome', pattern: '/work', entrypoint: './workspace-home.astro', components: ['workspaceLayout', 'homeParticipation', 'homeMembership']},
+    {id: 'search', forOperation: 'search', pattern: '/work/search', entrypoint: './workspace-search.astro', components: ['workspaceLayout']},
+    {id: 'notices', forOperation: 'listNotices', pattern: '/work/account/notices', entrypoint: './notices.astro', components: ['workspaceLayout', 'noticeNavigation']},
+    {id: 'account', forOperation: 'getSession', pattern: '/work/account', entrypoint: './account.astro', components: ['workspaceLayout', 'noticeNavigation', 'accountSections']},
     {id: 'home', entrypoint: './entry.astro'},
     {id: 'team', entrypoint: './group-documents.astro', components: ['workspaceLayout']},
     {id: 'admin-authority', entrypoint: './authority.astro', components: ['workspaceLayout']},

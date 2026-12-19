@@ -1,0 +1,68 @@
+import type { Pool } from 'pg';
+import { workspaceCursor, type PageErrors } from '../../workspace/src/paging.ts';
+import { keysetPage, titlePositionOrder } from './scoped-query.ts';
+
+export type EditionFilter = 'effective' | 'draft' | 'historical' | 'any';
+type Edition = { id: string; effectiveAt?: Date | null };
+type Document = { id: string };
+type EditionIndex<Book, Version> = {
+  at: Date;
+  effective(id: string): Version | undefined;
+  history(id: string): Iterable<Version>;
+};
+
+export function* selectWorkspaceEditions<Book extends Document, Version extends Edition>(
+  index: EditionIndex<Book, Version>, books: Iterable<Book>, filter: EditionFilter,
+  matches: (book: Book, edition: Version, current: boolean) => boolean, everyEdition = false,
+) {
+  const current = filter === 'effective';
+  for (const book of books) {
+    const effective = index.effective(book.id);
+    const candidates = current ? (effective ? [effective] : []) : index.history(book.id);
+    for (const edition of candidates) {
+      if (filter === 'draft' && edition.effectiveAt) continue;
+      if (filter === 'historical' && (!edition.effectiveAt || edition.effectiveAt > index.at || edition.id === effective?.id)) continue;
+      if (!matches(book, edition, current)) continue;
+      yield { book, selected: edition };
+      if (!everyEdition) break;
+    }
+  }
+}
+
+type Actor = { id: string; kind: string; workspaceId: string; teamIds: readonly string[]; grants?: unknown };
+export type WorkspaceBookQuery = {
+  q?: string; types?: string[]; edition?: EditionFilter; teamId?: string; objectiveId?: string; goalId?: string;
+  cursor?: string; limit?: number;
+};
+
+export async function pageWorkspaceSearch<Item extends { id: string; title: string }>(
+  db: Pick<Pool, 'query'>, actor: Actor, query: WorkspaceBookQuery, items: Item[], scopeName: string, errors: PageErrors,
+) {
+  const limit = query.limit ?? 30;
+  const scope = JSON.stringify([
+    actor.id, actor.kind, actor.workspaceId, [...actor.teamIds].sort(), query.q ?? null, [...(query.types ?? [])].sort(),
+    query.edition ?? 'effective', query.teamId ?? null, query.objectiveId ?? null, query.goalId ?? null, limit, scopeName, actor.grants ?? null,
+  ]);
+  const cursor = await workspaceCursor<{ id: string; title: string }>(db, actor.workspaceId, scope, errors);
+  const after = query.cursor ? cursor.decode(query.cursor) : undefined;
+  return keysetPage(items, { position: ({ id, title }) => ({ id, title }), compare: titlePositionOrder, limit, after, encode: cursor.encode });
+}
+
+export type WorkspaceSearchPolicy<Principal> = {
+  search(actor: Principal, query: WorkspaceBookQuery): unknown;
+  unavailable(): Error;
+};
+
+export function workspaceSearchMatcher(query?: string) {
+  const text = query?.toLocaleLowerCase('en') ?? '';
+  return (...fields: string[]) => fields.join('\n').toLocaleLowerCase('en').includes(text);
+}
+
+export async function mergeWorkspaceSearch<Item extends { title: string; target: { type: string; id: string }; id?: string }>(
+  sources: (readonly Item[] | Promise<readonly Item[]>)[],
+  page: (items: (Item & { id: string })[]) => Promise<{ items: (Item & { id: string })[]; nextCursor: string | null }>,
+) {
+  const items = (await Promise.all(sources)).flat().map(hit => ({ ...hit, id: `${hit.target.type}:${hit.id ?? hit.target.id}` }));
+  const result = await page(items);
+  return { items: result.items.map(({ id: _position, ...hit }) => hit), nextCursor: result.nextCursor };
+}

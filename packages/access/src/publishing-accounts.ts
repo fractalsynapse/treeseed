@@ -62,6 +62,7 @@ function publishingAccounts(ctx: import('cordis').Context) {
 declare module 'cordis' { interface Context { publishingAccounts: ReturnType<typeof publishingAccounts>; } }
 
 export default definePlugin({
+  catalogScoped: true,
   provides: ['publishingAccounts'],
   inject: ['publishingDatabase','browserSessionStorage','identityAccounts','accountWorkflows'],
   migrations: ['./../../../config/postgres/migrations/003_publishing_accounts.sql'],

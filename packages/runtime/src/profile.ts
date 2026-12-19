@@ -201,26 +201,42 @@ export async function resolveProfile(filename: string, profile = readProfile(fil
     if (!manifest.catalogScoped || !contracts) return true;
     return kind === 'route' ? Object.hasOwn(contracts.routes, id) : contracts.operations.has(id);
   }
-  const owners = select(plugins, 'route', manifest => (manifest.routes ?? [])
-    .filter(route => inCatalog(manifest, 'route', route.id)).map(route => route.id), replacements, used);
   const operations = [...select(providers, 'operation', manifest => (manifest.operations ?? [])
     .filter(id => inCatalog(manifest, 'operation', id)), replacements, used)]
     .map(([id, owner]) => ({ id, owner, replace: Object.hasOwn(replacements, `operation:${id}`) }));
   const operationIds = new Set(operations.map(({ id }) => id));
+  const routesFor = (manifest: PluginManifest) => (manifest.routes ?? [])
+    .filter(route => inCatalog(manifest, 'route', route.id) && (!route.forOperation || operationIds.has(route.forOperation)));
+  const owners = select(plugins, 'route', manifest => routesFor(manifest).map(route => route.id), replacements, used);
   const natives = providers.flatMap(({ manifest }) => (manifest.native ?? [])
     .filter(route => !route.forPage || owners.get(route.forPage) === manifest.id)
     .filter(route => !route.forOperation || operationIds.has(route.forOperation))
     .map(route => ({ owner: manifest.id, route })));
   const running = new Set([catalogOwner, transportOwner, ...owners.values(),
     ...operations.map(({ owner }) => owner), ...natives.map(({ owner }) => owner)]);
-  const ordered = orderPlugins(providers.filter(({ manifest }) => !manifest.catalogScoped ||
-    running.has(manifest.id) || manifest.provides?.length || manifest.commands?.length ||
-    manifest.catalogFragments || manifest.webComponents || manifest.migrations?.length), services, layers.flatMap(layer => layer.profile.required ?? []));
+  const required = layers.flatMap(layer => layer.profile.required ?? []);
+  const selected = new Map(providers.map(plugin => [plugin.manifest.id, plugin]));
+  const active = new Set<string>();
+  function activate(id: string | undefined) {
+    const plugin = id && selected.get(id);
+    if (!plugin || active.has(plugin.manifest.id)) return;
+    const { manifest } = plugin;
+    active.add(manifest.id);
+    const dependencies = [...(manifest.requires ?? []), ...(manifest.prepareRequires ?? []),
+      ...Object.values(manifest.commandRequires ?? {}).flat()];
+    for (const service of dependencies) activate(services.get(service));
+  }
+  for (const service of required) activate(services.get(service));
+  for (const { manifest } of providers) {
+    if (!manifest.catalogScoped || running.has(manifest.id) || manifest.commands?.length ||
+        manifest.catalogFragments || manifest.webComponents || (manifest.migrations?.length && !manifest.provides?.length)) activate(manifest.id);
+  }
+  const ordered = orderPlugins(providers.filter(({ manifest }) => active.has(manifest.id)), services, required);
   const componentOwners = select(ordered, 'component', manifest => Object.keys(manifest.webComponents ?? {}), replacements, used);
   for (const key of Object.keys(replacements)) {
     if (!used.has(key)) throw new Error(`Unknown replacement: ${key}.`);
   }
-  const routes = plugins.flatMap(({ manifest, boundary, location }) => (manifest.routes ?? [])
+  const routes = plugins.flatMap(({ manifest, boundary, location }) => routesFor(manifest)
     .filter(route => owners.get(route.id) === manifest.id)
     .map(route => {
       const pattern = route.pattern ?? contracts?.routes[route.id]?.path.replace(/\{([^}]+)\}/g, '[$1]');
@@ -249,12 +265,13 @@ export async function resolveProfile(filename: string, profile = readProfile(fil
   }));
   if (new Set(commands.map(command => command.id)).size !== commands.length) throw new Error('Duplicate plugin command.');
   // Schema history follows profile declaration order. Runtime service dependencies may reorder activation.
-  const migrations = plugins.flatMap(({ manifest, boundary, location }) => (manifest.migrations ?? []).map(path => {
-    const name = path.split('/').at(-1)!;
-    if (!/^\d{3}_[a-z_]+\.sql$/.test(name)) throw new Error(`Invalid migration name: ${name}.`);
-    const filename = inside(boundary, location, path);
-    return { id: `${manifest.id}/${name}`, filename, checksum: fileHash(filename) };
-  }));
+  const migrations = plugins.filter(({ manifest }) => !manifest.catalogScoped || active.has(manifest.id))
+    .flatMap(({ manifest, boundary, location }) => (manifest.migrations ?? []).map(path => {
+      const name = path.split('/').at(-1)!;
+      if (!/^\d{3}_[a-z_]+\.sql$/.test(name)) throw new Error(`Invalid migration name: ${name}.`);
+      const filename = inside(boundary, location, path);
+      return { id: `${manifest.id}/${name}`, filename, checksum: fileHash(filename) };
+    }));
   if (new Set(migrations.map(item => item.id)).size !== migrations.length) throw new Error('Duplicate migration ID.');
   if (contracts) {
     const nativeRoutes = natives.map(({ route }) => route);

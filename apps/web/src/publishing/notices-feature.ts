@@ -11,7 +11,7 @@ export default definePlugin({
   catalogScoped: true,
   inject: ['publishingBrowser', 'publishingNotices'],
   routes: [
-    {id: 'notices', pattern: '/work/account/notices', entrypoint: './../pages/publishing-notices.astro'},
+    {id: 'notices', forOperation: 'publishingNotices', pattern: '/work/account/notices', entrypoint: './../pages/publishing-notices.astro'},
   ],
   operations: publishingPageOperations(['publishingNotices', 'markPublishingNoticeRead'], noticeAdapter),
   native,
