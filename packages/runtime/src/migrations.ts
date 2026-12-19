@@ -12,6 +12,7 @@ async function appliedMigrations(db: Pick<Pool, 'query'>, migrations: Migration[
   for (const [index, row] of rows.entries()) {
     const expected = migrations[index];
     if (expected?.name !== row.name || expected.checksum !== row.checksum) {
+      if (index === 0) throw new Error(`Migration ${row.name} differs from the applied history for the current baseline. Start with a fresh database and restore a logical backup.`);
       throw new Error(`Migration ${row.name} differs from the applied history.`);
     }
   }

@@ -1,3 +1,7 @@
+import type { Pool, PoolClient } from 'pg';
+import { readSnapshot, streamMarkdown } from './export.ts';
+import { livePublicEditions } from './public-reader.ts';
+
 type PublicShelf = { id: string; title: string; types: readonly string[] };
 type EditionSummary = {
   kind: string; documentType: string | null; versionId: string | null;
@@ -7,6 +11,44 @@ type EditionSummary = {
 type Entry = { edition: EditionSummary; publishedAt: string };
 type ShelfEntries<T extends Entry> = { shelf: PublicShelf; books: T[] };
 type Reference = { path: string; title: string };
+type PackBook = { title: string; versionId: string | null; editionPath: string; successCriterion?: string | null; references: Reference[]; bodyMarkdown?: string };
+
+export function workspacePublicPack<Book extends Entry & { id: string; withdrawn: boolean }>(options: {
+  load(client: PoolClient): Promise<{ current: Map<string, Book>; eligible: Book[]; project(entry: Book, exact: boolean): PackBook }>;
+  read(client: PoolClient, entry: Book): Promise<string>;
+  shelves: readonly PublicShelf[];
+  referenceTime?(): Date | undefined;
+}) {
+  function selection(pool: Pool, shelves?: readonly string[]) {
+    return readSnapshot(pool, async client => {
+      const cutoff = options.referenceTime?.()
+        ?? (await client.query<{ cutoff: Date }>('SELECT statement_timestamp() AS cutoff')).rows[0].cutoff;
+      const snapshot = await options.load(client);
+      const entries = livePublicEditions(snapshot);
+      return { asOf: cutoff.toISOString(), snapshot, entries, groups: selectPublicPack(entries, options.shelves, shelves) };
+    });
+  }
+  return {
+    async preview(pool: Pool, shelves?: readonly string[]) {
+      for await (const { selection: { asOf, groups } } of selection(pool, shelves)) {
+        return publicPackManifest<Book['edition'], Book>(asOf, groups);
+      }
+      throw new Error('Public export selection is unavailable.');
+    },
+    download(pool: Pool, readProfile: (client: PoolClient) => Promise<{ name: string; publicRecordOrigin: string }>, shelves?: readonly string[]) {
+      async function* markdown() {
+        for await (const { client, selection: { asOf, snapshot, entries, groups } } of selection(pool, shelves)) {
+          const { name, publicRecordOrigin } = await readProfile(client);
+          yield* publicPackMarkdown({
+            name, origin: publicRecordOrigin, asOf, entries, groups,
+            project: entry => snapshot.project(entry, true), read: entry => options.read(client, entry),
+          });
+        }
+      }
+      return streamMarkdown(markdown());
+    },
+  };
+}
 
 export function selectPublicPack<T extends Entry>(entries: T[], shelves: readonly PublicShelf[], selected?: readonly string[]) {
   const byType = new Map<string, T[]>();
@@ -34,7 +76,7 @@ const oneLine = (title: string) => title.replace(/[\r\n]+/g, ' ');
 
 export async function* publicPackMarkdown<T extends Entry>({ name, origin, asOf, entries, groups, project, read }: {
   name: string; origin: string; asOf: string; entries: T[]; groups: ShelfEntries<T>[];
-  project(entry: T): { title: string; versionId: string | null; editionPath: string; successCriterion?: string | null; references: Reference[]; bodyMarkdown?: string };
+  project(entry: T): PackBook;
   read(entry: T): Promise<string>;
 }) {
   const exactPaths = new Map(entries.map(({ edition }) => [edition.publicPath, edition.editionPath]));

@@ -144,6 +144,22 @@ test('startup failure disposes the already-mounted providers', async t => {
   assert.equal(await readFile(marker, 'utf8'), 'done');
 });
 
+test('the inherited gateway reads transport policy after the product plugins mount', async t => {
+  const { filename, plugin } = await fixture(t);
+  const transport = await plugin({ id: 'transport' }, 'apply() {}, transport(ctx) { return ctx.get("workspaceTransport") }');
+  const product = await plugin({ id: 'product', provides: ['workspaceTransport'] },
+    'apply(ctx) { ctx.provide("workspaceTransport", { port: 4321 }) }');
+  const app = await plugin({ id: 'app', provides: ['treeseedApplication'] }, `apply(ctx) {
+    ctx.provide('treeseedApplication', { configure({ transport }) {
+      if (transport?.port !== 4321) throw new Error('The inherited transport missed the product contribution.');
+    } });
+  }`);
+  const plan = await resolveProfile(filename, { patches: [{ insert: [transport, app, product] }] });
+  assert.equal(plan.plugins[0]?.manifest.id, 'transport');
+  const root = await mountProfile(plan);
+  await root.fiber.dispose();
+});
+
 
 test('new providers cannot reorder the applied migration prefix', async t => {
   const { directory, filename, plugin } = await fixture(t);

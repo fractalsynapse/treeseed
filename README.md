@@ -29,6 +29,8 @@ npm run audit:publishing
 
 The standalone audit uses fresh PostgreSQL and Keycloak volumes and Chromium under the same host lock as the TeamSeed audits. For Platfolio, see the [hosting guide](docs/platfolio.md).
 
+To rehearse an XML backup across releases, set `TREESEED_TRANSFER_FIXTURES` to a private local directory. Run `npm run audit:publishing -- backup-source` with `TREESEED_AUDIT_IMAGE` set to the previous release. Run `npm run audit:publishing -- backup-restore` with the candidate image to exercise recovery and test copy on fresh isolated volumes.
+
 The selected [publication profile](profiles/publication/cordis.yml) assembles the standalone site.
 
 The architecture guide describes how the CLI, Web, API, and MCP apps compose the publishing packages. The SDK guide covers the CLI and extension interfaces. [Architecture](docs/architecture.md) · [SDK guide](packages/sdk/README.md) · [CLI catalog](apps/cli/src/catalog.ts) · [Split notes](docs/tree-seed-split.md)

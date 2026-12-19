@@ -1,4 +1,6 @@
 import { readReleaseTimeline } from './releases.ts';
+import { keysetPage, matchesQuery } from '../../knowledge/src/scoped-query.ts';
+import type { workspaceCursorSigner } from '../../workspace/src/paging.ts';
 
 type EditionAddress = { slug: string; versionId: string | null; bodyMarkdown?: string };
 type Entry = { id: string; publishedAt: string; withdrawn: boolean; edition: EditionAddress };
@@ -49,6 +51,30 @@ export function projectPublicEdition<Publication extends Entry, View extends obj
 
 export const livePublicEditions = <Publication extends Entry>(snapshot: ReturnType<typeof indexPublicEditions<Publication>>) =>
   [...snapshot.current.values()].filter(entry => !entry.withdrawn);
+
+export function pagePublicEditions<Book extends {
+  slug: string; kind: string; documentType: string | null; title: string; summary: string;
+}>(books: Book[], workspace: string, query: Record<string, unknown>, options: {
+  signCursor: Awaited<ReturnType<typeof workspaceCursorSigner>>;
+  facets: unknown[];
+  shelves: readonly { types: readonly string[] }[];
+  includes(book: Book): boolean;
+}) {
+  const { q, type, kind } = query;
+  const filtered = books.filter(book => (!type || type === book.documentType) && (!kind || kind === book.kind)
+    && options.includes(book) && matchesQuery(q ? String(q) : undefined, `${book.title} ${book.summary}`));
+  const limit = Number(query.limit ?? 30);
+  const cursor = options.signCursor<{ slug: string; shelf?: number }>(JSON.stringify(['public', workspace, ...options.facets, q, type, kind, limit]));
+  const after = typeof query.cursor === 'string' ? cursor.decode(query.cursor) : undefined;
+  const slugOrder = after !== undefined && after.shelf === undefined;
+  const position = (book: Book) => {
+    const shelf = book.documentType === null ? -1 : options.shelves.findIndex(({ types }) => types.some(type => type === book.documentType));
+    return { slug: book.slug, ...(!slugOrder && { shelf: shelf === -1 ? options.shelves.length - 1 : shelf }) };
+  };
+  const compare = (left: ReturnType<typeof position>, right: ReturnType<typeof position>) =>
+    (left.shelf ?? 0) - (right.shelf ?? 0) || left.slug.localeCompare(right.slug);
+  return keysetPage(filtered, { position, compare, limit, after, encode: cursor.encode });
+}
 
 export function publicReaderDestination(profile: { publicReaderMode?: string; publicRecordOrigin?: string | URL } | undefined,
   path: string, query?: URLSearchParams) {

@@ -8,7 +8,8 @@ import { accountIntents } from '../../access/src/account-intents.ts';
 import { identityConnections } from '../../access/src/identity-connections.ts';
 import { namedChoices } from '../../workspace/src/named-choices.ts';
 import { saveSignInPresentation } from '../../access/src/sign-in-presentation.ts';
-import * as directory from '../../workspace/src/directory.ts';
+import { findWorkspaceParticipant, participantChoices, participantExists } from '../../workspace/src/directory.ts';
+import type { WorkingGroups } from '../../workspace/src/working-groups.ts';
 import * as notices from '../../workspace/src/notice-feed.ts';
 import * as paging from '../../workspace/src/paging.ts';
 import * as identityRestore from '../../access/src/identity-restore.ts';
@@ -20,12 +21,17 @@ import { importPublicRelease, readPublishedMarkdown } from '../../publication/sr
 import { commitIntent } from './idempotency.ts';
 import * as workspaceBackups from '../../knowledge/src/xml/workspace-backups.ts';
 import * as archive from '../../knowledge/src/archive.ts';
+import { capabilityGrantStore } from '../../workspace/src/capability-grants.ts';
+import { xmlImports, xmlRestorations } from '../../knowledge/src/xml/import-records.ts';
+import { documentDraftTasks } from '../../knowledge/src/draft-tasks.ts';
 export type { PublicReaderMode, WorkspaceRecord } from '../../workspace/src/workspaces.ts';
 
-export function publishingDataAccess(versions: DocumentVersions, releases: ReleaseService) {
-  return { versions, releases, workspaces: { ...workspaces, ...paging, ...directory, namedChoices, saveSignInPresentation,
+export function publishingDataAccess(versions: DocumentVersions, releases: ReleaseService, groups: WorkingGroups) {
+  return { versions, releases, workspaces: { ...workspaces, ...paging, findWorkspaceParticipant, participantChoices, participantExists,
+    persistedWorkspaceDirectory: groups.directory, saveWorkspaceGroup: groups.save, namedChoices, saveSignInPresentation,
     brandAssets: workspaceBrandAssets('organization_brand_assets') }, notices, xml, exports, reader: { ...reader, readPublishedMarkdown },
-    workspaceBackups, identities: participantIdentities, accountIntents, identityConnections, readProjection, importPublicRelease, commitIntent, archive, identityRestore };
+    workspaceBackups, identities: participantIdentities, accountIntents, identityConnections, readProjection, importPublicRelease, commitIntent, archive, identityRestore, documentDraftTasks,
+    capabilityGrants: capabilityGrantStore(), xmlImports, xmlRestorations };
 }
 
 export type PublishingDataAccess = ReturnType<typeof publishingDataAccess>;
@@ -38,8 +44,8 @@ declare module 'cordis' {
 
 export default definePlugin({
   provides: ['publishingDataAccess'],
-  inject: ['publishingDocumentVersions','publishingReleaseService'],
+  inject: ['publishingDocumentVersions','publishingReleaseService','publishingWorkingGroups'],
   apply(ctx) {
-    ctx.provide('publishingDataAccess', publishingDataAccess(ctx.publishingDocumentVersions, ctx.publishingReleaseService));
+    ctx.provide('publishingDataAccess', publishingDataAccess(ctx.publishingDocumentVersions, ctx.publishingReleaseService, ctx.publishingWorkingGroups));
   },
 });
