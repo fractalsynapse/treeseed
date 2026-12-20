@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.1.0-beta.27]
+
+- Run workspace sign-in, provider callback, reauthentication, and account linking through TreeSeed’s shared Cordis workflow. Products supply setup, invitation, and recovery policy.
+- Restore shared Historical knowledge records and retained artifacts through TreeSeed’s import workflow. Products contribute their record mappings and restore rules.
+- Store and process invitation delivery jobs in TreeSeed. The cooperative rollout uses a fresh schema and the existing Historical knowledge recovery procedure.
+
 ## [0.1.0-beta.23]
 
 - Register publishing pages, HTTP and MCP handlers, and shared services as independently selected Cordis contributions.

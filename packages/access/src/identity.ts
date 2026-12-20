@@ -18,6 +18,12 @@ export function oidcProvider(issuer: URL, backchannel: URL) {
   };
 }
 
+export function keycloakPasswordReset(issuer: URL, clientId: string) {
+  const destination = new URL(`${issuer.pathname}/login-actions/reset-credentials`, issuer);
+  destination.searchParams.set('client_id', clientId);
+  return destination;
+}
+
 export async function discoverBrowserIdentity(issuer: URL, backchannel: URL, clientId: string, nonRepudiation = false) {
   const oidc = await import('openid-client');
   const provider = oidcProvider(issuer, backchannel);

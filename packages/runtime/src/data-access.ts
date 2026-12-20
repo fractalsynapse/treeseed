@@ -1,3 +1,4 @@
+import { invitationQueue } from '../../access/src/invitation-queue.ts';
 import { definePlugin } from '../../sdk/src/sdk.ts';
 import { type DocumentVersions } from '../../knowledge/src/documents.ts';
 import { type ReleaseService } from '../../publication/src/release-service.ts';
@@ -20,6 +21,7 @@ import { readProjection } from './read-projections.ts';
 import { importPublicRelease, readPublishedMarkdown } from '../../publication/src/releases.ts';
 import { commitIntent } from './idempotency.ts';
 import * as workspaceBackups from '../../knowledge/src/xml/workspace-backups.ts';
+import { historicalWorkspaceRestore } from '../../knowledge/src/xml/historical-restore.ts';
 import * as archive from '../../knowledge/src/archive.ts';
 import { capabilityGrantStore } from '../../workspace/src/capability-grants.ts';
 import { xmlImports, xmlRestorations } from '../../knowledge/src/xml/import-records.ts';
@@ -31,7 +33,7 @@ export function publishingDataAccess(versions: DocumentVersions, releases: Relea
     persistedWorkspaceDirectory: groups.directory, saveWorkspaceGroup: groups.save, namedChoices, saveSignInPresentation,
     brandAssets: workspaceBrandAssets('organization_brand_assets') }, notices, xml, exports, reader: { ...reader, readPublishedMarkdown },
     workspaceBackups, identities: participantIdentities, accountIntents, identityConnections, readProjection, importPublicRelease, commitIntent, archive, identityRestore, documentDraftTasks,
-    capabilityGrants: capabilityGrantStore(), xmlImports, xmlRestorations };
+    capabilityGrants: capabilityGrantStore(), invitationQueue, historicalWorkspaceRestore, xmlImports, xmlRestorations };
 }
 
 export type PublishingDataAccess = ReturnType<typeof publishingDataAccess>;
