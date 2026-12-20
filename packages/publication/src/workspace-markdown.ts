@@ -14,7 +14,7 @@ export type WorkspaceMarkdownOperations<Actor> = {
 type ActorScope = { workspaceId: string; id: string };
 export type MarkdownEdition = { documentId: string; versionId: string; title: string; effectiveAt: string; citationUri: string };
 type SavedReceipt = { exportId: string; asOf: string; documentCount: number; filename: string; sha256: string };
-type ExportContext<Actor, Receipt extends SavedReceipt> = {
+export type WorkspaceMarkdownExportPolicy<Actor, Receipt extends SavedReceipt> = {
   authorize(actor: Actor): void;
   unavailable(): Error;
   idempotencyConflict(message: string): Error;
@@ -41,7 +41,7 @@ export function* workspaceMarkdown(title: string, cutoff: Date, editions: readon
 }
 
 export function workspaceMarkdownExports<Actor extends ActorScope, Receipt extends SavedReceipt>(
-  data: Pick<PublishingDataAccess, 'commitIntent' | 'exports'>, pool: Pool, artifacts: ArtifactStore, policy: ExportContext<Actor, Receipt>, prefix: string,
+  data: Pick<PublishingDataAccess, 'commitIntent' | 'exports'>, pool: Pool, artifacts: ArtifactStore, policy: WorkspaceMarkdownExportPolicy<Actor, Receipt>, prefix: string,
 ) {
   async function savedExport(db: Pool | PoolClient, actor: Actor, id: string) {
     policy.authorize(actor);

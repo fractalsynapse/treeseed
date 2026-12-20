@@ -1,6 +1,6 @@
 import type { Pool } from 'pg';
 import { browserAction } from './browser-action.ts';
-import { browserSignInCookies, oidcBrowserFlow, workspaceSignInFlow } from './browser-flow.ts';
+import { browserSignInCookies, oidcBrowserFlow, verifiedSubject, workspaceSignInFlow } from './browser-flow.ts';
 import { createBrowserIdentity } from './identity.ts';
 import { completeIdentityLink } from './identity-link-workflow.ts';
 import { freshAuthentication } from './identity-recovery.ts';
@@ -68,9 +68,9 @@ export async function workspaceAccountSignIn({ pool, storage, handoffs, browserI
   const flow = workspaceSignInFlow(oidcBrowserFlow<Handoff>(browser, handoffs, policy.scope), cookies, sessions);
   const isBroker = (provider?: string): provider is string => provider !== undefined && Object.hasOwn(aliases, provider);
   const isProvider = (provider?: string): provider is string => provider === localProvider || isBroker(provider);
-  const verifiedSubject = (provider: string, claims: Claims) =>
+  const providerSubject = (provider: string, claims: Claims) =>
     (provider === localProvider ? claims[policy.providerClaim] === undefined : claims[policy.providerClaim] === provider)
-      && claims.email_verified === true && typeof claims.sub === 'string' && claims.sub ? claims.sub : null;
+      ? verifiedSubject(claims) || null : null;
   const localPath = (url: URL) => url.pathname + url.search + url.hash;
   const checkUnavailable = `${paths.identityAdministration}?test=unavailable`;
 
@@ -199,7 +199,7 @@ export async function workspaceAccountSignIn({ pool, storage, handoffs, browserI
           });
           return current.redirect(refreshed ? destination : reauthenticationFailed(destination), 303);
         }
-        const subject = claims ? verifiedSubject(provider, claims) : null;
+        const subject = claims ? providerSubject(provider, claims) : null;
         if (setup && await setup.required()) {
           const target = setup.destination(destination);
           const proof = provider === localProvider && claims?.iss === issuer.href && subject && tokens.id_token

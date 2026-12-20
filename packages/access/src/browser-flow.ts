@@ -6,9 +6,15 @@ import { freshAuthentication } from './identity-recovery.ts';
 
 type Action = ReturnType<typeof browserAction>;
 type Browser = Awaited<ReturnType<typeof createBrowserIdentity>>;
+type Tokens = Awaited<ReturnType<Browser['complete']>>;
+
+export function verifiedSubject(claims: { email_verified?: unknown; sub?: unknown } | undefined) {
+  return claims?.email_verified === true && typeof claims.sub === 'string' ? claims.sub : undefined;
+}
 
 export function oidcBrowserFlow<Payload extends object>(browser: Browser, handoffs: OidcHandoffs, scope: string) {
   const continuations = handoffs<Payload>(scope);
+  type Proof = NonNullable<Awaited<ReturnType<typeof continuations.consume>>>;
   return {
     async begin(payload: Payload, parameters: Record<string, string>, logoutHint?: string) {
       const proof = browser.proof();
@@ -16,11 +22,27 @@ export function oidcBrowserFlow<Payload extends object>(browser: Browser, handof
       const url = logoutHint ? browser.signOut(logoutHint, proof.state) : await browser.authorize(proof, parameters);
       return { key, url };
     },
-    consume(url: string, key: string | undefined) {
+    async finish<State, Result>(url: string, key: string | undefined, policy: {
+      unavailable(): Result;
+      prepare(proof: Proof): Promise<{ early: Result } | { state: State; maximumAge?: number }>;
+      verified(proof: Proof, tokens: Tokens, state: State): Promise<Result>;
+      failed(proof: Proof, error: unknown, stage: 'prepare' | 'exchange' | 'verified'): Result;
+    }): Promise<Result> {
       const state = new URL(url).searchParams.get('state');
-      return key && state ? continuations.consume(state, key) : undefined;
+      const proof = key && state ? await continuations.consume(state, key) : undefined;
+      if (!proof) return policy.unavailable();
+      let stage: 'prepare' | 'exchange' | 'verified' = 'prepare';
+      try {
+        const ready = await policy.prepare(proof);
+        if ('early' in ready) return ready.early;
+        stage = 'exchange';
+        const tokens = await browser.complete(url, proof, ready.maximumAge);
+        stage = 'verified';
+        return await policy.verified(proof, tokens, ready.state);
+      } catch (error) {
+        return policy.failed(proof, error, stage);
+      }
     },
-    complete: browser.complete,
   };
 }
 
@@ -42,12 +64,13 @@ export function browserSignInCookies(origin: URL, names: { proof: string; sessio
 
 type LinkHandoff = { afterProviderLogout: boolean; destination: string; linkParticipantId?: string; linkSessionProof?: string };
 type Session = NonNullable<Awaited<ReturnType<BrowserSessions['resolve']>>>;
-type Tokens = Awaited<ReturnType<Browser['complete']>>;
 
 export function workspaceSignInFlow<Payload extends LinkHandoff>(flow: ReturnType<typeof oidcBrowserFlow<Payload>>,
   cookies: ReturnType<typeof browserSignInCookies>, sessions: BrowserSessions,
 ) {
-  type Handoff = NonNullable<Awaited<ReturnType<typeof flow.consume>>> & Payload;
+  type Proof = Parameters<Parameters<typeof flow.finish>[2]['prepare']>[0];
+  const intent = (proof: Proof) => ({ ...proof, ...proof.payload });
+  type Handoff = ReturnType<typeof intent>;
   return {
     async redirect(action: Action, payload: Payload, parameters: Record<string, string>, logoutHint?: string) {
       const { key, url } = await flow.begin(payload, parameters, logoutHint);
@@ -96,21 +119,23 @@ export function workspaceSignInFlow<Payload extends LinkHandoff>(flow: ReturnTyp
     }) {
       const proof = cookies.proof(action);
       cookies.clearProof(action);
-      const handoff = await flow.consume(action.request.url, proof);
-      if (!handoff) return action.text('This sign-in request is unavailable. Return to sign in and try again.', 400);
-      const intent = { ...handoff, ...handoff.payload };
-      try {
-        const current = intent.linkParticipantId ? await sessions.resolve(action.request.headers.get('cookie')) : null;
-        if (intent.linkParticipantId && (!current || current.participantId !== intent.linkParticipantId || current.csrfToken !== intent.linkSessionProof)) {
-          return policy.expired(action, intent);
-        }
-        if (intent.afterProviderLogout && current) return policy.retry(action, intent, current);
-        if (intent.afterProviderLogout) return action.redirect(intent.destination, 303);
-        const tokens = await flow.complete(action.request.url, intent, policy.age(intent));
-        return await policy.verified(action, intent, current, tokens);
-      } catch {
-        return policy.failed?.(action, intent) ?? action.text('The provider response could not be verified. Return to sign in and try again.', 400);
-      }
+      return flow.finish<Session | null, Response>(action.request.url, proof, {
+        unavailable: () => action.text('This sign-in request is unavailable. Return to sign in and try again.', 400),
+        async prepare(handoff) {
+          const details = intent(handoff);
+          const current = details.linkParticipantId ? await sessions.resolve(action.request.headers.get('cookie')) : null;
+          if (details.linkParticipantId && (!current || current.participantId !== details.linkParticipantId || current.csrfToken !== details.linkSessionProof)) {
+            return { early: policy.expired(action, details) };
+          }
+          if (details.afterProviderLogout) {
+            return { early: current ? await policy.retry(action, details, current) : action.redirect(details.destination, 303) };
+          }
+          return { state: current, maximumAge: policy.age(details) };
+        },
+        verified: (handoff, tokens, current) => policy.verified(action, intent(handoff), current, tokens),
+        failed: handoff => policy.failed?.(action, intent(handoff))
+          ?? action.text('The provider response could not be verified. Return to sign in and try again.', 400),
+      });
     },
   };
 }

@@ -155,6 +155,12 @@ export async function lockWorkspaceDocument(db: Database, workspace: string, id:
   return Boolean(result.rowCount);
 }
 
+/** Hold the edition history stable while the caller records an observation against it. */
+export async function shareWorkspaceDocument(db: Database, workspace: string, id: string) {
+  const result = await db.query('SELECT id FROM documents WHERE id=$1 AND workspace_id=$2 FOR SHARE', [id, workspace]);
+  return Boolean(result.rowCount);
+}
+
 export function lockDocuments(db: Database, ids: readonly string[]) {
   return db.query('SELECT id FROM documents WHERE id=ANY($1::text[]) ORDER BY id COLLATE "C" FOR UPDATE', [ids]);
 }
@@ -188,7 +194,7 @@ export async function saveDocumentVersion<Row extends QueryResultRow>(transactio
 }
 
 export const documentVersions = {
-  insertDocument, importEdition, lockDocument, lockWorkspaceDocument, lockDocuments, hasFutureEffectiveEdition,
+  insertDocument, importEdition, lockDocument, lockWorkspaceDocument, shareWorkspaceDocument, lockDocuments, hasFutureEffectiveEdition,
   shareEditionForReview,
   readEditionRows, indexDocumentVersions, pageDocumentVersions, readVersionComparison,
   listStoredEditions, readHeadEditionId, readStoredEdition, insertEdition, saveDocumentVersion, recordEffectiveEdition,

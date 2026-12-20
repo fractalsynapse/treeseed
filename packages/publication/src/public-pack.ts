@@ -2,18 +2,18 @@ import type { Pool, PoolClient } from 'pg';
 import { readSnapshot, streamMarkdown } from './export.ts';
 import { livePublicEditions } from './public-reader.ts';
 
-type PublicShelf = { id: string; title: string; types: readonly string[] };
+export type PublicShelf = { id: string; title: string; types: readonly string[] };
 type EditionSummary = {
   kind: string; documentType: string | null; versionId: string | null;
   slug: string; publicPath: string; editionPath: string;
   bodyMarkdown?: string; successCriterion?: string | null;
 };
-type Entry = { edition: EditionSummary; publishedAt: string };
-type ShelfEntries<T extends Entry> = { shelf: PublicShelf; books: T[] };
-type Reference = { path: string; title: string };
-type PackBook = { title: string; versionId: string | null; editionPath: string; successCriterion?: string | null; references: Reference[]; bodyMarkdown?: string };
+export type PublicPackEntry = { edition: EditionSummary; publishedAt: string };
+type ShelfEntries<T extends PublicPackEntry> = { shelf: PublicShelf; books: T[] };
+export type PackReference = { path: string; title: string };
+type PackBook = { title: string; versionId: string | null; editionPath: string; successCriterion?: string | null; references: PackReference[]; bodyMarkdown?: string };
 
-export function workspacePublicPack<Book extends Entry & { id: string; withdrawn: boolean }>(options: {
+export function workspacePublicPack<Book extends PublicPackEntry & { id: string; withdrawn: boolean }>(options: {
   load(client: PoolClient): Promise<{ current: Map<string, Book>; eligible: Book[]; project(entry: Book, exact: boolean): PackBook }>;
   read(client: PoolClient, entry: Book): Promise<string>;
   shelves: readonly PublicShelf[];
@@ -50,7 +50,7 @@ export function workspacePublicPack<Book extends Entry & { id: string; withdrawn
   };
 }
 
-export function selectPublicPack<T extends Entry>(entries: T[], shelves: readonly PublicShelf[], selected?: readonly string[]) {
+export function selectPublicPack<T extends PublicPackEntry>(entries: T[], shelves: readonly PublicShelf[], selected?: readonly string[]) {
   const byType = new Map<string, T[]>();
   for (const entry of entries) {
     const { kind, documentType, versionId } = entry.edition;
@@ -64,7 +64,7 @@ export function selectPublicPack<T extends Entry>(entries: T[], shelves: readonl
       .sort((left, right) => left.edition.slug.localeCompare(right.edition.slug, 'en')) }));
 }
 
-export function publicPackManifest<Summary extends EditionSummary, T extends Entry & { edition: Summary }>(asOf: string, groups: ShelfEntries<T>[]) {
+export function publicPackManifest<Summary extends EditionSummary, T extends PublicPackEntry & { edition: Summary }>(asOf: string, groups: ShelfEntries<T>[]) {
   const editions = groups.flatMap(({ books }) => books.map(({ edition, publishedAt }) => {
     const { bodyMarkdown: _text, successCriterion: _criterion, ...summary } = edition as Summary;
     return { ...summary, publishedAt };
@@ -74,7 +74,7 @@ export function publicPackManifest<Summary extends EditionSummary, T extends Ent
 
 const oneLine = (title: string) => title.replace(/[\r\n]+/g, ' ');
 
-export async function* publicPackMarkdown<T extends Entry>({ name, origin, asOf, entries, groups, project, read }: {
+export async function* publicPackMarkdown<T extends PublicPackEntry>({ name, origin, asOf, entries, groups, project, read }: {
   name: string; origin: string; asOf: string; entries: T[]; groups: ShelfEntries<T>[];
   project(entry: T): PackBook;
   read(entry: T): Promise<string>;

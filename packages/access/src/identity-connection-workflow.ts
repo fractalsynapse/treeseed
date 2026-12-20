@@ -2,7 +2,7 @@ import type { Pool, PoolClient } from 'pg';
 import type { PublishingDataAccess } from '../../runtime/src/data-access.ts';
 import { inTransaction } from '../../runtime/src/postgres.ts';
 import { pageWorkspaceRecords, type PageErrors } from '../../workspace/src/paging.ts';
-import { identityConnections, matchesBroker, configuredBrokerIssuer, checkedBrokerRevision, projectIdentityConnection,
+import { type identityConnections, matchesBroker, configuredBrokerIssuer, checkedBrokerRevision, projectIdentityConnection,
   type BrokerReference, type ConnectionRow } from './identity-connections.ts';
 
 type Query = Pick<Pool, 'query'>;
@@ -24,9 +24,9 @@ export type BrokerPolicy = {
   idempotencyConflict(message: string): Error;
 };
 
-export function identityConnectionWorkflow(policy: BrokerPolicy) {
+export function identityConnectionWorkflow(store: typeof identityConnections, policy: BrokerPolicy) {
   async function find(db: Query, workspace: string, id: string, lock = false) {
-    const row = await identityConnections.read(db, workspace, id, lock);
+    const row = await store.read(db, workspace, id, lock);
     if (!row) throw policy.unavailable();
     return row;
   }
@@ -34,7 +34,7 @@ export function identityConnectionWorkflow(policy: BrokerPolicy) {
     find,
     list(db: Query, actor: Actor, input: { cursor?: string; limit?: number }) {
       return pageWorkspaceRecords(db, actor, input, ['identity-connections'], policy.pageErrors, async (after, limit) =>
-        (await identityConnections.list(db, actor.workspaceId, after, limit)).map(projectIdentityConnection));
+        (await store.list(db, actor.workspaceId, after, limit)).map(projectIdentityConnection));
     },
     async options(db: Query, actor: Actor, id: string) {
       const row = await find(db, actor.workspaceId, id);
@@ -66,21 +66,21 @@ export function identityConnectionWorkflow(policy: BrokerPolicy) {
           switch (change.operation) {
             case 'saveIdentityConnection': {
               const { issuer, clientId, credentialRef } = change.settings;
-              saved = (await identityConnections.configure(db, actor.workspaceId, id, actor.id,
+              saved = (await store.configure(db, actor.workspaceId, id, actor.id,
                 { issuer: new URL(issuer).href, clientId, credentialRef }))!;
               break;
             }
             case 'disableIdentityConnection': {
               const reason = change.settings.reason.trim();
               if (!reason) throw policy.invalid('Enter a reason for the change.');
-              saved = (await identityConnections.disable(db, actor.workspaceId, id, actor.id, reason))!;
+              saved = (await store.disable(db, actor.workspaceId, id, actor.id, reason))!;
               break;
             }
             case 'verifyIdentityConnection':
               if (!checkedBrokerRevision(row, policy.providers[row.provider])) {
                 throw policy.conflict('Complete a successful broker test for this exact configuration first.');
               }
-              saved = (await identityConnections.verify(db, actor.workspaceId, id, actor.id))!;
+              saved = (await store.verify(db, actor.workspaceId, id, actor.id))!;
           }
           const result = projectIdentityConnection(saved);
           await onChange(db, result);
@@ -98,7 +98,7 @@ export function identityConnectionWorkflow(policy: BrokerPolicy) {
     reportCheck(pool: Pool, actor: Actor, id: string, revision: number, passed: boolean, at: Date | undefined,
       onCheck: (db: PoolClient) => Promise<unknown>) {
       return inTransaction(pool, async db => {
-        if (!await identityConnections.recordCheck(db, actor.workspaceId, id, revision, passed, at)) return false;
+        if (!await store.recordCheck(db, actor.workspaceId, id, revision, passed, at)) return false;
         await onCheck(db);
         return true;
       });

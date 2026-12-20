@@ -1,16 +1,17 @@
+import type { PoolClient } from 'pg';
+import type { XmlFormat } from './format.ts';
+import type { CurrentSeriesPolicy } from './current-series.ts';
+import type { WorkspaceTemplatePolicy } from './template-workflow.ts';
+import type { Json } from '../../../runtime/src/digest.ts';
 import { defineOperations, definePlugin } from '../../../sdk/src/sdk.ts';
 import { participantOperation } from '../../../runtime/src/participant-operation.ts';
 import type { OperationChannel, OperationInput } from '../../../runtime/src/operations.ts';
 import type {} from '../../../runtime/src/database.ts';
 import type {} from './historical-plugin.ts';
 import type { ArtifactStore } from '../artifacts.ts';
-import { downloadSnapshot, seriesMetadata, snapshotMetadata, type XmlSeries, type XmlSnapshot } from './snapshots.ts';
+import { downloadSnapshot, seriesMetadata, snapshotMetadata, type XmlGraph, type XmlSeries, type XmlSnapshot } from './snapshots.ts';
 
 type SeriesPage = { items: ReturnType<typeof seriesMetadata>[]; nextCursor: string | null };
-type SnapshotResult = { series: XmlSeries; row: XmlSnapshot };
-type SnapshotPage = { items: ReturnType<typeof snapshotMetadata>[]; nextCursor: string | null };
-type Create = (selection: unknown) => Promise<{ row: XmlSnapshot; metadata: ReturnType<typeof seriesMetadata> }>;
-
 export type KnowledgeXmlPolicy<Actor> = {
   workspaceId: string;
   origin: URL;
@@ -23,27 +24,20 @@ export type KnowledgeXmlPolicy<Actor> = {
   mayListHistorical(actor: Actor, channel: OperationChannel): boolean;
   authorizeHistoricalChannel(channel: OperationChannel): void;
   authorizePrivateRead(actor: Actor, profile: XmlSeries['profile'], channel: OperationChannel): void;
-  current: {
-    create(actor: Actor, documents: string[] | undefined, key: string): unknown;
-    list(actor: Actor, cursor?: string): Promise<SeriesPage>;
-    history(actor: Actor, id: string, cursor?: string): Promise<SnapshotPage>;
-    refresh(actor: Actor, id: string): Promise<SnapshotResult>;
-    exact(actor: Actor, id: string): Promise<SnapshotResult>;
+  format: XmlFormat;
+  current: Omit<CurrentSeriesPolicy<Actor>, 'refresh'> & {
+    validateSelection(db: PoolClient, actor: Actor, selected?: string[]): Promise<void>;
+    idempotencyConflict(message: string): Error;
+    graph(db: PoolClient, actor: Actor, series: XmlSeries, at: Date): Promise<XmlGraph>;
   };
-  templates: {
-    create(actor: Actor, input: unknown, key: string): unknown;
-    get(actor: Actor, id: string): unknown;
-    revise(actor: Actor, id: string, input: unknown, key: string): unknown;
-    preview(actor: Actor, id: string, input: unknown, key: string): unknown;
-    publication(actor: Actor, id: string, input: unknown, key: string): unknown;
-    privateSeries(actor: Actor, series: XmlSeries): Promise<XmlSnapshot | null>;
-    listPrivate(actor: Actor, cursor?: string): Promise<SeriesPage>;
-    history(actor: Actor, series: XmlSeries, cursor?: string): Promise<SnapshotPage>;
-    listPublic(workspace: string, cursor?: string): unknown;
-    publicDownload(workspace: string, id: string): Promise<XmlSnapshot>;
-    publicExact(workspace: string, id: string): Promise<XmlSnapshot>;
+  templates: WorkspaceTemplatePolicy<Actor, { title: string; [key: string]: Json }>;
+  publicXml: {
+    shelves: readonly string[];
+    context(db: PoolClient): Promise<{ name: string; publicRecordOrigin: string }>;
+    graph(db: PoolClient, shelves: string[], context: { name: string; publicRecordOrigin: string }): Promise<{ graph: XmlGraph; at: Date }>;
+    visiblePublications(db: PoolClient): Promise<ReadonlySet<string>>;
+    links(origin: URL, shelves: readonly string[], id: string): { stable: string; exact?: string };
   };
-  publicXml: { refresh: Create; exact(id: string): Promise<XmlSnapshot> };
 };
 
 declare module 'cordis' {
@@ -52,12 +46,53 @@ declare module 'cordis' {
 
 export default definePlugin({
   catalogScoped: true,
-  inject: ['knowledgeXmlPolicy', 'publishingDataAccess', 'publishingDatabase', 'publishingExportStorage', 'historicalKnowledgeBackups'],
+  inject: ['knowledgeXmlPolicy', 'publishingDataAccess', 'publishingDatabase', 'publishingExportStorage', 'historicalKnowledgeBackups', 'publishingWorkflows'],
   operations: defineOperations<never>()(ctx => {
-    const scope = ctx.knowledgeXmlPolicy;
+    const policy = ctx.knowledgeXmlPolicy;
     const { publishingDatabase: pool, publishingDataAccess: { xml }, historicalKnowledgeBackups: backup } = ctx;
     const artifacts = ctx.publishingExportStorage.xml;
-    const { workspaceId, current, templates, unavailable } = scope;
+    const { workspaceId, unavailable, format, base, origin, version } = policy;
+    const { publishingWorkflows, publishingDataAccess } = ctx;
+    const lifecycle = publishingWorkflows.workspaceCurrentXml(publishingDataAccess, pool, {
+      ...policy.current,
+      async refresh(db, actor, series, at, authorize) {
+        const graph = await policy.current.graph(db, actor, series, at);
+        await authorize(graph.pins);
+        return xml.storeHead(format, unavailable, db, artifacts, series, graph, at);
+      },
+    });
+    const current = {
+      refresh: lifecycle.refresh, exact: lifecycle.exact,
+      async create(actor: never, documents: string[] | undefined, key: string) {
+        const { series, row } = await lifecycle.create(actor, documents, key);
+        return seriesMetadata(version, base, series, row, origin);
+      },
+      async list(actor: never, cursor?: string) {
+        const page = await lifecycle.list(actor, cursor);
+        return { items: page.items.map(({ series, row }) => seriesMetadata(version, base, series, row, origin)), nextCursor: page.nextCursor };
+      },
+      async history(actor: never, id: string, cursor?: string) {
+        const page = await lifecycle.history(actor, id, cursor);
+        return { items: page.items.map(({ series, row }) => snapshotMetadata(version, base, series, row, origin)), nextCursor: page.nextCursor };
+      },
+    };
+    const templates = publishingWorkflows.workspaceTemplates(pool, artifacts, policy.templates);
+    const publicLifecycle = publishingWorkflows.publicCurrentXml(xml, pool, workspaceId, {
+      ...policy.publicXml, unavailable,
+      async generate(db, series, shelves, profile) {
+        const { graph, at } = await policy.publicXml.graph(db, shelves, profile);
+        return xml.storeHead(format, unavailable, db, artifacts, series, graph, at);
+      },
+    });
+    const publicXml = {
+      exact: publicLifecycle.exact,
+      async refresh(shelves?: string[]) {
+        const { row, series, ordered, context } = await publicLifecycle.refresh(shelves);
+        const origin = new URL(context.publicRecordOrigin);
+        return { row, metadata: seriesMetadata(version, base, series, row, origin, policy.publicXml.links(origin, ordered, row.id)) };
+      },
+    };
+    const scope = { ...policy, current, templates, publicXml };
     const seriesById = (id: string) => xml.fetchSeries(unavailable, pool, workspaceId, id);
     const snapshotById = (id: string) => xml.fetchSnapshot(unavailable, pool, workspaceId, id);
     async function privateHead(actor: never, id: string, channel: OperationChannel) {
@@ -123,18 +158,18 @@ export default definePlugin({
     downloadKnowledgeXmlSnapshot: ({ scope, artifacts, privateExact }) => participantOperation(scope.unavailable, async (input, actor, _key, channel) =>
       download(scope, artifacts, (await privateExact(actor, String(input.path.snapshotId), channel)).row, input)),
     createKnowledgeXmlTemplate: ({ scope }) => participantOperation(scope.unavailable, ({ body, header }, actor) =>
-      scope.templates.create(actor, body, String(header['Idempotency-Key']))),
+      scope.templates.create(actor, body as Parameters<typeof scope.templates.create>[1], String(header['Idempotency-Key']))),
     getKnowledgeXmlTemplate: ({ scope }) => participantOperation(scope.unavailable, ({ path }, actor) =>
       scope.templates.get(actor, String(path.templateId))),
     reviseKnowledgeXmlTemplate: ({ scope }) => participantOperation(scope.unavailable, ({ path, body, header }, actor) =>
-      scope.templates.revise(actor, String(path.templateId), body, String(header['Idempotency-Key']))),
+      scope.templates.revise(actor, String(path.templateId), body as Parameters<typeof scope.templates.revise>[2], String(header['Idempotency-Key']))),
     previewKnowledgeXmlTemplatePublication: ({ scope }) => participantOperation(scope.unavailable, ({ path, body, header }, actor) =>
-      scope.templates.preview(actor, String(path.templateId), body, String(header['Idempotency-Key']))),
+      scope.templates.preview(actor, String(path.templateId), body as Parameters<typeof scope.templates.preview>[2], String(header['Idempotency-Key']))),
     setKnowledgeXmlTemplatePublication: ({ scope }) => participantOperation(scope.unavailable, ({ path, body, header }, actor) =>
-      scope.templates.publication(actor, String(path.templateId), body, String(header['Idempotency-Key']))),
-    previewPublicKnowledgeXml: ({ scope }) => async ({ query }) => (await scope.publicXml.refresh(query.shelves)).metadata,
+      scope.templates.publication(actor, String(path.templateId), body as Parameters<typeof scope.templates.publication>[2], String(header['Idempotency-Key']))),
+    previewPublicKnowledgeXml: ({ scope }) => async ({ query }) => (await scope.publicXml.refresh(query.shelves as string[] | undefined)).metadata,
     downloadPublicKnowledgeXml: ({ scope, artifacts }) => async input =>
-      download(scope, artifacts, (await scope.publicXml.refresh(input.query.shelves)).row, input),
+      download(scope, artifacts, (await scope.publicXml.refresh(input.query.shelves as string[] | undefined)).row, input),
     listPublicKnowledgeXmlTemplates: ({ scope }) => ({ query }) => scope.templates.listPublic(scope.workspaceId, query.cursor as string | undefined),
     downloadPublicKnowledgeXmlTemplate: ({ scope, artifacts }) => async input =>
       download(scope, artifacts, await scope.templates.publicDownload(scope.workspaceId, String(input.path.templateId)), input),

@@ -5,6 +5,7 @@ import { type ReleaseService } from '../../publication/src/release-service.ts';
 import * as workspaces from '../../workspace/src/workspaces.ts';
 import { workspaceBrandAssets } from '../../workspace/src/branding.ts';
 import { participantIdentities } from '../../access/src/participant-identities.ts';
+import { agentGrantRecords } from '../../access/src/agent-grants.ts';
 import { accountIntents } from '../../access/src/account-intents.ts';
 import { identityConnections } from '../../access/src/identity-connections.ts';
 import { namedChoices } from '../../workspace/src/named-choices.ts';
@@ -34,7 +35,7 @@ export function publishingDataAccess(versions: DocumentVersions, releases: Relea
     persistedWorkspaceDirectory: groups.directory, saveWorkspaceGroup: groups.save, namedChoices, saveSignInPresentation,
     brandAssets: workspaceBrandAssets('organization_brand_assets') }, notices, xml, exports, reader: { ...reader, readPublishedMarkdown },
     workspaceBackups, identities: participantIdentities, accountIntents, identityConnections, readProjection, importPublicRelease, commitIntent, archive, identityRestore, documentDraftTasks,
-    capabilityGrants: capabilityGrantStore(), invitationQueue, historicalWorkspaceRestore, xmlImports, xmlRestorations };
+    capabilityGrants: capabilityGrantStore(), sponsoredGrants: agentGrantRecords, invitationQueue, historicalWorkspaceRestore, xmlImports, xmlRestorations };
 }
 
 export type PublishingDataAccess = ReturnType<typeof publishingDataAccess>;

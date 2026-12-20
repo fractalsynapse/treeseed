@@ -1,17 +1,37 @@
-import type { OperationChannel, OperationInput } from '../../runtime/src/operations.ts';
+import type { DocumentCreationPolicy, DocumentRevisionPolicy, EditionRevision, NewDocument } from './document-workflow.ts';
+import type { WorkspaceBookQuery } from './workspace-search.ts';
+import type { Json } from '../../runtime/src/digest.ts';
+import type { PageErrors } from '../../workspace/src/paging.ts';
+import type { OperationChannel } from '../../runtime/src/operations.ts';
 
-export type DocumentOperationPolicy<Actor> = {
+type BookEntry = { id: string; document_type: string; team_id: string | null };
+export type IndexEdition = { id: string; parent_version_id: string | null; number: number; effectiveAt?: Date | null };
+export type DocumentActor = { id: string; kind: string; workspaceId: string; teamIds: readonly string[]; grants?: unknown };
+type EditionView = { links?: unknown[] };
+
+export type DocumentOperationPolicy<Actor extends DocumentActor, Book extends BookEntry, Edition extends IndexEdition,
+  Snapshot extends DocumentSnapshot<Book, Edition> & { at: Date; books: ReadonlyMap<string, Book>; history(id: string): Edition[] },
+  View, ProjectedEdition extends EditionView> = {
+  snapshot(actor: Actor, at: Date): Promise<Snapshot>;
+  referenceTime(): Date | undefined;
+  book(snapshot: Snapshot, book: Book, edition: Edition | undefined, mode: 'current' | 'exact'): View;
+  edition(snapshot: Snapshot, book: Book, edition: Edition): ProjectedEdition;
+  extendRead?(snapshot: Snapshot, selected: Edition | undefined, mode: 'current' | 'exact', projected: ProjectedEdition | null): object;
+  extendExact?(actor: Actor, snapshot: Snapshot, book: Book, edition: Edition, channel: OperationChannel): Promise<object>;
   unavailable(): Error;
-  list(actor: Actor, query: OperationInput['query']): unknown;
-  create(actor: Actor, input: unknown, key: string): unknown;
-  read(actor: Actor, id: string, version?: string): unknown;
-  revise(actor: Actor, id: string, input: unknown, key: string): unknown;
-  editions(actor: Actor, id: string, limit: number, cursor?: string): unknown;
-  compare(actor: Actor, id: string, version: string, base?: string): unknown;
-  exact(actor: Actor, id: string, version: string, channel: OperationChannel): unknown;
+  list: {
+    validate(snapshot: Snapshot, query: WorkspaceBookQuery): void;
+    matches(snapshot: Snapshot, book: Book, edition: Edition, query: WorkspaceBookQuery, current: boolean): boolean;
+    project(snapshot: Snapshot, book: Book, edition: Edition, current: boolean): { id: string; title: string };
+    filters(query: WorkspaceBookQuery): readonly unknown[];
+    pageErrors: PageErrors;
+  };
+  history: { project(snapshot: Snapshot, book: Book, edition: Edition): unknown; pageErrors: PageErrors };
+  creation(actor: Actor, input: NewDocument): DocumentCreationPolicy<NewDocument, Json>;
+  revision(actor: Actor, id: string, input: EditionRevision): DocumentRevisionPolicy<Record<string, unknown>, Json>;
 };
 
-type DocumentSnapshot<Book extends { id: string }, Edition> = {
+export type DocumentSnapshot<Book extends { id: string }, Edition> = {
   book(id: string): Book;
   effective(id: string): Edition | undefined;
   exact(id: string, version: string): Edition | undefined;
