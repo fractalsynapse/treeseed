@@ -1,7 +1,7 @@
 ---
 interface Props {
   state?: string; regionLabel?: string; title: string; path: string; action: string; arrow?: boolean; sideAction?: boolean;
-  tone?: 'positive' | 'attention' | 'neutral'; layout?: 'ballot' | 'callout' | 'directory';
+  tone?: 'positive' | 'attention' | 'neutral'; layout?: 'compact' | 'callout' | 'directory';
   outline?: boolean;
 }
 const { state, regionLabel, title, path, action, arrow, sideAction, layout, outline, tone = 'positive' } = Astro.props;
@@ -22,12 +22,12 @@ const inlineArrow = layout === 'directory' && arrow;
   .participation-priority .priority-state { margin: 0; font-size: 14px; font-weight: 700; color: var(--primary); }
   h2 { margin: 6px 0; }
   .participation-priority :global(p) { color: var(--secondary); margin: 4px 0 0; }
-  .ballot { align-items: end; padding: 19px 22px; border-radius: 9px; gap: 14px 20px; }
-  .ballot h2, .callout h2 { margin: 0; font-weight: 650; letter-spacing: -.038em; }
-  .ballot h2 { font-size: clamp(23px, 2.15vw, 31px); }
-  .ballot :global(p) { font-size: 14px; }
-  .ballot .priority-state { margin-bottom: 5px; }
-  .ballot a { flex-shrink: 0; }
+  .compact { align-items: end; padding: 19px 22px; border-radius: 9px; gap: 14px 20px; }
+  .compact h2, .callout h2 { margin: 0; font-weight: 650; letter-spacing: -.038em; }
+  .compact h2 { font-size: clamp(23px, 2.15vw, 31px); }
+  .compact :global(p) { font-size: 14px; }
+  .compact .priority-state { margin-bottom: 5px; }
+  .compact a { flex-shrink: 0; }
   .callout { flex-wrap: nowrap; border-radius: 6px; padding: 17px 21px; gap: 12px 20px; }
   .callout h2 { font-size: clamp(22px, 2vw, 28px); }
   .callout :global(p) { margin-top: 6px; }
@@ -46,8 +46,8 @@ const inlineArrow = layout === 'directory' && arrow;
     .attention h2 { font-size: 1.3rem; }
     .participation-priority :global(p) { font-size: .9375rem; line-height: 1.5; }
     a { font-size: .875rem; }
-    .ballot, .callout { padding: 15px; }
-    .ballot :global(p) { font-size: 14px; line-height: inherit; }
+    .compact, .callout { padding: 15px; }
+    .compact :global(p) { font-size: 14px; line-height: inherit; }
     .callout { flex-wrap: wrap; }
     .callout h2 { font-size: 22px; }
     .callout :global(p) { line-height: inherit; }

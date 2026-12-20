@@ -1,12 +1,10 @@
 # TreeSeed product design
 
-TreeSeed gives working groups a place to edit books and publish ordered collections. A reader can follow links between exact editions, cite the saved release, and download its Markdown. The visual language follows TeamSeed’s original editorial library, document reader, workspace, and Keycloak sign-in. [Design index](design-index.md) · [Publishing workflows](workflows.md)
+TreeSeed uses an editorial reading surface for published collections and a task-focused workspace for writing and review. The [workflow inventory](workflows.md) links the user journeys to the [mockups](mockups/README.md).
 
 ## Visual language
 
-Use warm paper for the canvas, off-white for cards and forms, a subtle surface for navigation, and pine for the primary action. Thin dividers, quiet contextual panels, and restrained elevation give long-form text room to breathe. [TeamSeed design source](https://github.com/fractalsynapse/teamseed/blob/d4851136262158493afbd28531ffed755308b414/docs/design.md#visual-language)
-
-![The inherited TeamSeed color reference with light and dark palettes and sample controls.](color-palette.png)
+![The TreeSeed color reference with light and dark palettes and sample controls.](color-palette.png)
 
 | Role | TreeSeed light palette |
 | --- | --- |

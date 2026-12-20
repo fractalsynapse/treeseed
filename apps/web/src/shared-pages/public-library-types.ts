@@ -3,7 +3,7 @@ import type { seriesMetadata } from '../../../../packages/knowledge/src/xml/snap
 export type PublicShelf = { id: string; title: string; exportLabel?: string; chooserLabel?: string };
 export type PublicBookCard = {
   title: string; publicPath: string; editionPath: string; versionId?: string | null; editionNumber: number | null;
-  variant: string; label: string; shelfIds: string[]; parent?: { path: string; title: string; label: string };
+  variant: string; appearance?: Record<string, string>; label: string; shelfIds: string[]; parent?: { path: string; title: string; label: string };
 };
 type Filter = { name: string; id: string; label: string; empty: string;
   options: { value: string; label: string; parent?: string }[]; parentFilter?: string };

@@ -1,6 +1,6 @@
 # TreeSeed
 
-TreeSeed is a publishing workspace for linked books and long-form documents. Working groups save exact editions, compare revisions, and publish ordered collections. Public readers can cite an exact release or download its Markdown. TeamSeed uses the TreeSeed runtime to add cooperative governance under its existing interfaces.
+TreeSeed is a publishing workspace for linked books and long-form documents. Working groups save exact editions, compare revisions, and publish ordered collections. Public readers can cite an exact release or download its Markdown.
 
 ## Run the publishing application
 
@@ -27,12 +27,12 @@ npm test
 npm run audit:publishing
 ```
 
-The standalone audit uses fresh PostgreSQL and Keycloak volumes and Chromium under the same host lock as the TeamSeed audits. For Platfolio, see the [hosting guide](docs/platfolio.md).
+The standalone audit uses fresh PostgreSQL and Keycloak volumes and Chromium under an exclusive host audit lock. For Platfolio, see the [hosting guide](docs/platfolio.md).
 
 To rehearse an XML backup across releases, set `TREESEED_TRANSFER_FIXTURES` to a private local directory. Run `npm run audit:publishing -- backup-source` with `TREESEED_AUDIT_IMAGE` set to the previous release. Run `npm run audit:publishing -- backup-restore` with the candidate image to exercise recovery and test copy on fresh isolated volumes.
 
 The selected [publication profile](profiles/publication/cordis.yml) assembles the standalone site.
 
-The architecture guide describes how the CLI, Web, API, and MCP apps compose the publishing packages. The SDK guide covers the CLI and extension interfaces. [Architecture](docs/architecture.md) · [SDK guide](packages/sdk/README.md) · [CLI catalog](apps/cli/src/catalog.ts) · [Split notes](docs/tree-seed-split.md)
+The architecture guide describes how the CLI, Web, API, and MCP apps compose the publishing packages. The SDK guide covers the CLI and extension interfaces. [Architecture](docs/architecture.md) · [SDK guide](packages/sdk/README.md) · [CLI catalog](apps/cli/src/catalog.ts)
 
 The design index maps publishing workflows to the desktop and mobile mockups and the app-owned surface catalogs. [Design index](docs/design-index.md) · [Visual design](docs/design.md) · [Workflows](docs/workflows.md) · [Mockups](docs/mockups/README.md) · [Sitemap](docs/sitemap.yaml) · [HTTP API](docs/openapi.yaml) · [MCP catalog](docs/mcp.yaml)

@@ -38,7 +38,7 @@ const replacements = !next && !Astro.url.searchParams.has('cursor') ? effectiveE
       <p>{item.summary}</p>
       <div class="history-links">
         {item.parentVersionId && <a href={`${item.path}?tab=changes`}>{numbers.has(item.parentVersionId) ? `Compare with v${numbers.get(item.parentVersionId)}` : 'Compare with previous edition'}</a>}
-        {item.decisionPath && <a href={item.decisionPath}>View adoption decision</a>}
+        {item.evidence && <a href={item.evidence.path}>{item.evidence.label}</a>}
       </div>
       </li>)}</ol></Group>;
     })}
