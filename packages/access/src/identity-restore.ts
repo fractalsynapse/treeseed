@@ -19,14 +19,14 @@ export async function bindRestoredIdentity(transaction: PoolClient, binding: {
 type ArchivedRow = Record<string, string | null>;
 
 export function detachArchivedIdentityRows(table: string, rows: ArchivedRow[], columns: string[]) {
-  if (table === 'participant_identities') {
+  if (table === 'participantIdentity') {
     return { rows: rows.map(row => ({ ...row, restore_detached: 'true' })), columns: [...columns, 'restore_detached'] };
   }
-  if (table === 'identity_connections') {
+  if (table === 'identityConnection') {
     return { rows: rows.map(row => ({ ...row, credential_ref: 'restore-not-configured', client_id: 'restore-not-configured' })),
       columns: [...columns, 'credential_ref', 'client_id'] };
   }
-  if (table === 'account_sign_in_changes') {
+  if (table === 'accountSignInChange') {
     return { rows: rows.map(row => ({ ...row, session_digest: 'restore-detached', start_key: row.id,
       request_digest: 'restore-detached', provider_snapshot: 'restore-detached' })),
       columns: [...columns, 'session_digest', 'start_key', 'request_digest', 'provider_snapshot'] };
