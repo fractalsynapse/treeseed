@@ -7,7 +7,7 @@ const { title, books, compactReader } = Astro.props;
 {books.length > 0 && <section class:list={['book-shelf', { 'compact-reader-shelf': compactReader }]} aria-label={title}>
   <h2>{title}</h2>
   <ul class="book-grid" role="list">
-    {books.map((book) => <li><article class:list={['book-card', book.variant]}>
+    {books.map((book) => <li><article class:list={['book-card', book.variant]} style={book.appearance}>
       <div class="book-card-head">
         <span class="book-kind">{book.label}</span>
         <h3><a href={book.publicPath}>{book.title}</a></h3>
@@ -32,10 +32,6 @@ const { title, books, compactReader } = Astro.props;
     background: var(--book-color, var(--positive-tint)); border: 1px solid var(--book-border, var(--divider));
     border-inline-start: 6px solid var(--book-spine, var(--primary)); border-radius: 4px 9px 9px 4px;
   }
-  .bylaw { --book-color: #203f32; --book-border: #3c6d55; --book-spine: #8fb99a; --book-label: #d1ead7; color: var(--canvas); }
-  .purpose { --book-color: var(--surface); }
-  .goal { --book-color: #e9edf9; --book-border: #c8d2e9; --book-spine: #526d9c; --book-label: #334f80; }
-  .strategy { --book-color: #f4ead5; --book-border: #e2d4b7; --book-spine: #976d39; --book-label: var(--attention-text); }
   .book-card-head { display: flex; position: relative; flex: 1; flex-direction: column; align-items: start; min-height: 122px; padding: 14px 15px 11px; }
   .book-card-head h3 { margin: 6px 0 10px; max-width: 25ch; font-size: clamp(21px, 1.7vw, 26px); font-weight: 650; letter-spacing: -.038em; overflow-wrap: anywhere; }
   .book-card-head h3 a { color: inherit; text-decoration: none; }
@@ -53,8 +49,7 @@ const { title, books, compactReader } = Astro.props;
   .compact-reader-shelf { margin-top: 22px; padding: 18px 0 0; }
   .compact-reader-shelf h2 { margin: 0 0 10px; font-size: clamp(23px, 2.2vw, 31px); line-height: 1.12; font-weight: 700; }
   .compact-reader-shelf .book-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); }
-  .compact-reader-shelf .book-card { max-width: 365px; border-width: 0 0 0 5px; border-radius: 6px; color: var(--primary); }
-  .compact-reader-shelf .bylaw { --book-color: #1e3d30; --book-spine: #98bda5; --book-label: var(--surface); color: var(--surface); }
+  .compact-reader-shelf .book-card { max-width: 365px; border-width: 0 0 0 5px; border-radius: 6px; color: var(--book-text, var(--primary)); }
   .compact-reader-shelf .book-card-head { display: block; min-height: 0; padding: 14px 16px; }
   .compact-reader-shelf .book-card-head h3 { margin: 4px 0 0; max-width: none; font-size: 23px; line-height: 1.12; font-weight: 700; }
   .compact-reader-shelf .book-kind { font-size: smaller; }

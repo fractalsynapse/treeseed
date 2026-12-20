@@ -1,5 +1,6 @@
 import { definePlugin } from '../../../../packages/sdk/src/sdk.ts';
 import type { TransportPolicy } from '../../../../packages/sdk/src/sdk.ts';
+import { readProductContracts } from '../../../../packages/runtime/src/profile.ts';
 import { publishingOrigin } from '../../../../packages/runtime/src/config.ts';
 import { PublishingError } from '../../../../packages/runtime/src/record-input.ts';
 import { createWorkspaceTransport } from '../../../api/src/workspace-transport.ts';
@@ -7,7 +8,11 @@ import { createWorkspaceTransport } from '../../../api/src/workspace-transport.t
 export default definePlugin({
   transport(ctx): TransportPolicy<never> {
     const workspace = ctx.get('workspaceTransport');
-    if (workspace) return createWorkspaceTransport(workspace);
+    if (workspace) {
+      const { catalogs, catalogFragments } = ctx.treeseedProfile;
+      if (!catalogs) throw new Error('Workspace transport requires a product catalog.');
+      return createWorkspaceTransport(workspace, readProductContracts(catalogs, catalogFragments).operations);
+    }
     const origin = publishingOrigin();
     return {
       origin,

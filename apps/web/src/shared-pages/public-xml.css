@@ -5,7 +5,7 @@
   background: var(--surface); border-bottom: 1px solid var(--divider); }
 .public-xml-masthead nav { display: flex; gap: 12px; }
 .public-xml-masthead a { font-weight: 600; }
-.public-xml-masthead .cooperative-brand { font-size: 24px; letter-spacing: normal; line-height: 1.1; }
+.public-xml-masthead .workspace-wordmark { font-size: 24px; letter-spacing: normal; line-height: 1.1; }
 .public-xml-masthead :is(.wordmark, .corporate-wordmark img) { max-width: min(215px, 58vw); width: auto; max-height: 33px; height: auto; }
 .public-xml-masthead .corporate-wordmark img { filter: none; mix-blend-mode: normal; }
 .public-xml-main { width: 100%; max-width: 1150px; margin: 0 auto; padding: 36px 42px 55px; }
@@ -38,7 +38,7 @@
 @media (max-width: 720px) {
   .public-xml-masthead { gap: 7px; padding: 10px 15px; }
   .public-xml-masthead nav { display: none; }
-  .public-xml-masthead .cooperative-brand { font-size: 21px; }
+  .public-xml-masthead .workspace-wordmark { font-size: 21px; }
   .public-xml-main { padding: 21px 15px 30px; }
   .public-xml-lead { font-size: 16px; }
   .public-xml-main .xml-preview { margin-top: 20px; }

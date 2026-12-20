@@ -43,12 +43,10 @@ Each app and package owns its interfaces and catalogs. Put each Cordis service c
 Keep the browser sitemap, OpenAPI, MCP, and built-in CLI catalogs in their respective apps.
 The SDK owns shared catalog loading, wire validation, and extension schemas. It assembles the npm artifact from the separate source apps and packages.
 The [SDK guide](packages/sdk/README.md) defines the package entry points and profile workflow.
-Keep the publishing database and migrations separate from TeamSeed. TeamSeed keeps the governance
-contracts, migrations, fixtures and approved visual references in its own repository.
+Keep publishing data and migrations separate from downstream installations. Each derivative owns its own contracts, migrations, fixtures, and approved visual references.
 
 Use the disposable publishing audit for live HTTP, MCP and browser verification.
-For shared runtime changes, also boot a clean packed consumer with the exact tarball
-and rerun affected TeamSeed acceptance against that version.
+For shared runtime changes, also boot a clean packed consumer with the exact tarball.
 
 ## Preserve work and simplify
 

@@ -11,16 +11,15 @@ export type WorkspaceTransportOptions<Actor> = {
   origin: URL; issuer: URL; host: string; port: number; prefix: string; mcpPath: string; name: string; version: string;
   sessionCookie: string;
   readBrowserCookie(header: string | null): string | undefined;
-  browserOperations: ReadonlySet<string>;
-  noStore: readonly string[];
-  privateNoStore: readonly string[];
-  publicProfilePath: string;
+  browserContext?: readonly string[];
+  cache?: Readonly<Record<string, 'no-store' | 'private, no-store'>>;
+
   xmlError: string;
   unavailable(): object;
   problem(status: number, code: ProblemCode, message: string): ParticipantProblem;
   classify(error: unknown): ParticipantProblem | undefined;
   problemBody(error: ParticipantProblem): object;
-  httpActor(request: Request, id: string, path: Record<string, string>): Promise<Actor | null>;
+  httpActor(request: Request, id: string, path: Record<string, string>, browserContext: boolean): Promise<Actor | null>;
   mcpActor(request: Request): Promise<Actor | Response | null>;
 };
 
@@ -32,25 +31,51 @@ export function defineWorkspaceTransport<Actor>(options: WorkspaceTransportOptio
   return options as WorkspaceTransportOptions<never>;
 }
 
-export function createWorkspaceTransport<Actor extends WorkspaceActor>(options: WorkspaceTransportOptions<Actor>): TransportPolicy<Actor> {
+const privateOperations = [
+  'getAccountSignInDetails', 'saveAccountSignInDetails', 'reauthenticateAccountSignInDetails',
+  'beginAccountSignInChange', 'confirmAccountSignInChange',
+];
+const uncachedOperations = [
+  'getPublicBrandAsset', 'getOrganizationSettings', 'saveOrganizationSettings', 'saveOrganizationBrandAsset',
+  'removeOrganizationBrandAsset', 'getSignInSettings', 'saveSignInSettings', 'downloadPublicKnowledgeExport',
+  'previewPublicKnowledgeExport', 'previewPublicKnowledgeXml', 'downloadPublicKnowledgeXml',
+  'listPublicKnowledgeXmlTemplates', 'downloadPublicKnowledgeXmlTemplate', 'downloadPublicKnowledgeXmlSnapshot',
+  'createCurrentKnowledgeXml', 'listKnowledgeXmlSeries', 'getKnowledgeXmlSeries', 'downloadKnowledgeXmlSeries',
+  'listKnowledgeXmlSnapshots', 'getKnowledgeXmlSnapshot', 'downloadKnowledgeXmlSnapshot', 'startKnowledgeXmlBackup',
+  'getKnowledgeXmlBackup', 'createKnowledgeXmlTemplate', 'getKnowledgeXmlTemplate', 'reviseKnowledgeXmlTemplate',
+  'previewKnowledgeXmlTemplatePublication', 'setKnowledgeXmlTemplatePublication', 'listPublicRecords', 'getPublicRecord',
+  'listPublications', 'createPublicationPreview', 'getPublicationPreview', 'publishEdition', 'withdrawEdition',
+];
+
+export function createWorkspaceTransport<Actor extends WorkspaceActor>(
+  options: WorkspaceTransportOptions<Actor>, methods: ReadonlyMap<string, { path: string }>,
+): TransportPolicy<Actor> {
   const { origin, issuer, host, port, problem, classify } = options;
   const discoveryPath = '/.well-known/oauth-protected-resource/mcp';
-  const middleware: NonNullable<HttpPolicy<Actor>['middleware']> = [
-    { path: options.publicProfilePath, async handle(context, next) {
-      await next();
-      if (!context.res.headers.has('Cache-Control')) context.header('Cache-Control', 'no-store');
-      if (context.req.header('Origin') === issuer.origin) context.header('Access-Control-Allow-Origin', issuer.origin);
-      context.header('Vary', 'Origin', { append: true });
-    } },
-    ...options.noStore.map((path): NonNullable<HttpPolicy<Actor>['middleware']>[number] => ({ path, async handle(context, next) {
-      await next();
-      if (!context.res.headers.has('Cache-Control')) context.header('Cache-Control', 'no-store');
-    } })),
-    ...options.privateNoStore.map((path): NonNullable<HttpPolicy<Actor>['middleware']>[number] => ({ path, async handle(context, next) {
-      context.header('Cache-Control', 'private, no-store');
-      await next();
-    } })),
-  ];
+  const browser = new Set(options.browserContext);
+  for (const id of [...browser, ...Object.keys(options.cache ?? {})]) {
+    if (!methods.has(id)) throw new Error(`Transport policy names an unknown operation: ${id}.`);
+  }
+  const pathFor = (id: string) => methods.get(id)?.path.replace(/\{([^}]+)\}/g, ':$1');
+  const cache = new Map<string, 'no-store' | 'private, no-store'>();
+  for (const [ids, value] of [[uncachedOperations, 'no-store'], [privateOperations, 'private, no-store']] as const) {
+    for (const id of ids) if (methods.has(id)) cache.set(id, value);
+  }
+  for (const [id, value] of Object.entries(options.cache ?? {})) cache.set(id, value);
+  const middleware: NonNullable<HttpPolicy<Actor>['middleware']>[number][] = [];
+  const publicProfile = pathFor('getPublicWorkspaceProfile');
+  if (publicProfile) middleware.push({ path: publicProfile, async handle(context, next) {
+    await next();
+    if (!context.res.headers.has('Cache-Control')) context.header('Cache-Control', 'no-store');
+    if (context.req.header('Origin') === issuer.origin) context.header('Access-Control-Allow-Origin', issuer.origin);
+    context.header('Vary', 'Origin', { append: true });
+  } });
+  const cacheByPath = new Map([...cache].map(([id, value]) => [pathFor(id)!, value]));
+  for (const [path, value] of cacheByPath) middleware.push({ path, async handle(context, next) {
+    if (value === 'private, no-store') context.header('Cache-Control', value);
+    await next();
+    if (!context.res.headers.has('Cache-Control')) context.header('Cache-Control', value);
+  } });
   return {
     origin, host, port, protectedResource: { path: discoveryPath, issuer },
     operations: {
@@ -88,12 +113,12 @@ export function createWorkspaceTransport<Actor extends WorkspaceActor>(options: 
         return { status: issue.status, body: options.problemBody(issue), headers };
       },
       async actor(context, id, path) {
-        if (options.browserOperations.has(id)) context.header('Cache-Control', 'private, no-store');
-        return options.httpActor(context.req.raw, id, path);
+        if (browser.has(id)) context.header('Cache-Control', 'private, no-store');
+        return options.httpActor(context.req.raw, id, path, browser.has(id));
       },
       input(context, id, input) {
         input.browserCookie = options.readBrowserCookie(context.req.raw.headers.get('cookie'));
-        if (!options.browserOperations.has(id)) return;
+        if (!browser.has(id)) return;
         input.browserRequest = context.req.raw;
         input.setBrowserSession = (value, expires) => setCookie(context, options.sessionCookie, value, {
           path: '/', expires, httpOnly: true, sameSite: 'Lax', secure: origin.protocol === 'https:',

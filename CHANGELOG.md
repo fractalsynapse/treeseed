@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.1.0-beta.29]
+
+- Own project directory reads, lifecycle commands, and scoped locks in the workspace service.
+- Assemble dashboard tasks and notice feeds from selected Cordis policies, with built-in publishing defaults.
+- Resolve Historical knowledge backup metadata from the installed workspace and cache rules from the active OpenAPI catalog.
+- Use neutral presentation contracts for shared readers and workspace components.
+
 ## [0.1.0-beta.28]
 
 - Use the selected Cordis working-group provider for shared directory operations and derivative workflows.
@@ -13,7 +20,7 @@
 
 - Run workspace sign-in, provider callback, reauthentication, and account linking through TreeSeed’s shared Cordis workflow. Products supply setup, invitation, and recovery policy.
 - Restore shared Historical knowledge records and retained artifacts through TreeSeed’s import workflow. Products contribute their record mappings and restore rules.
-- Store and process invitation delivery jobs in TreeSeed. The cooperative rollout uses a fresh schema and the existing Historical knowledge recovery procedure.
+- Store and process invitation delivery jobs in TreeSeed.
 
 ## [0.1.0-beta.23]
 
@@ -42,7 +49,7 @@
 - Add standalone XML import, export, backup, recovery, and test-copy workflows.
 - Add account management, scoped search, notices, workspace branding, and a matching Keycloak theme to the publishing app.
 - Ship shared workspace and identity migrations, a single-use OIDC handoff store, and reusable invitation and publication preview components.
-- Expose audit projections, signed workspace pagination, and identity restore through the Cordis data service. Keep the publishing and cooperative product catalogs in their owning projects.
+- Expose audit projections, signed workspace pagination, and identity restore through the Cordis data service. Keep the product catalogs in their owning projects.
 - Update the HTTPS Compose definition and retain the digest-pinned handoff for Platfolio.
 
 ## [0.1.0-beta.18]
@@ -60,7 +67,7 @@
 
 - Restore separate CLI, Web, API, and MCP apps and the domain packages.
 - Compose independent Web, API, and MCP Cordis gateway providers in TreeSeed Runtime.
-- Ship the complete publication profile and let cooperative applications extend its selected services.
+- Ship the complete publication profile and let derivative applications extend its selected services.
 - Move working groups, collections, browser session persistence, and export storage behind TreeSeed providers.
 - Use the SDK 2 profile lock and fresh PostgreSQL baseline.
 

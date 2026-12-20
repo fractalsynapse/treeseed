@@ -5,7 +5,7 @@ export type DocumentEdition = {
   status: string; createdAt: string; effectiveAt?: string | null; parentVersionId?: string | null;
 };
 export type EditionHistory = {
-  items: (DocumentEdition & { decisionPath?: string })[];
+  items: (DocumentEdition & { evidence?: Link })[];
   nextCursor: string | null;
   pending?: unknown;
   progress?: Link;

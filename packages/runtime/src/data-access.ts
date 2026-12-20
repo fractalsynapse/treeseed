@@ -25,11 +25,12 @@ import { historicalWorkspaceRestore } from '../../knowledge/src/xml/historical-r
 import * as archive from '../../knowledge/src/archive.ts';
 import { capabilityGrantStore } from '../../workspace/src/capability-grants.ts';
 import { xmlImports, xmlRestorations } from '../../knowledge/src/xml/import-records.ts';
+import { workspaceProjectReads } from '../../workspace/src/project-reader.ts';
 import { documentDraftTasks } from '../../knowledge/src/draft-tasks.ts';
 export type { PublicReaderMode, WorkspaceRecord } from '../../workspace/src/workspaces.ts';
 
 export function publishingDataAccess(versions: DocumentVersions, releases: ReleaseService, groups: WorkingGroups) {
-  return { versions, releases, workspaces: { ...workspaces, ...paging, findWorkspaceParticipant, participantChoices, participantExists,
+  return { versions, releases, projects: workspaceProjectReads, workspaces: { ...workspaces, ...paging, findWorkspaceParticipant, participantChoices, participantExists,
     persistedWorkspaceDirectory: groups.directory, saveWorkspaceGroup: groups.save, namedChoices, saveSignInPresentation,
     brandAssets: workspaceBrandAssets('organization_brand_assets') }, notices, xml, exports, reader: { ...reader, readPublishedMarkdown },
     workspaceBackups, identities: participantIdentities, accountIntents, identityConnections, readProjection, importPublicRelease, commitIntent, archive, identityRestore, documentDraftTasks,
