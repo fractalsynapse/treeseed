@@ -7,6 +7,7 @@ import { completeIdentityLink, identityLinkWorkflow } from './identity-link-work
 import { createBrowserIdentity } from './identity.ts';
 import { publishingIdentity } from './publishing-identity.ts';
 import { publishingIdentityConfig } from '../../runtime/src/config.ts';
+import { createBrowserSessions } from './session-workflow.ts';
 import { createServiceIdentity } from './service-identity.ts';
 import type {} from '../../runtime/src/database.ts';
 import type {} from './oidc-handoffs.ts';
@@ -16,6 +17,9 @@ const accountWorkflows = { accountSignInChanges, workspaceSignInSettings, identi
 
 declare module 'cordis' {
   interface Context {
+    workspaceIdentity: (issuer: URL, backchannel: URL, policy: {
+      cookieName: string; csrfScope: string; localProvider: string;
+    }) => ReturnType<typeof createServiceIdentity> & { sessions: ReturnType<typeof createBrowserSessions> };
     browserIdentity: typeof createBrowserIdentity;
     createServiceIdentity: typeof createServiceIdentity;
     browserSignIn: typeof browserSignIn;
@@ -25,9 +29,13 @@ declare module 'cordis' {
 }
 
 export default definePlugin({
-  provides: ['publishingIdentity', 'browserIdentity', 'createServiceIdentity', 'browserSignIn', 'accountWorkflows'],
+  provides: ['workspaceIdentity', 'publishingIdentity', 'browserIdentity', 'createServiceIdentity', 'browserSignIn', 'accountWorkflows'],
   inject: ['publishingDatabase','browserSessionStorage','oidcHandoffs'],
   apply(ctx) {
+    ctx.provide('workspaceIdentity', (issuer, backchannel, policy) => ({
+      ...createServiceIdentity(issuer, backchannel),
+      sessions: createBrowserSessions(ctx.publishingDatabase, ctx.browserSessionStorage, policy),
+    }));
     ctx.provide('browserIdentity', createBrowserIdentity);
     ctx.provide('createServiceIdentity', createServiceIdentity);
     ctx.provide('browserSignIn', browserSignIn);

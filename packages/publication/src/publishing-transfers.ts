@@ -7,7 +7,7 @@ import { xmlHeader, xmlRecords } from '../../knowledge/src/xml/format.ts';
 import { finishInstallationBackup, installationBackupJobs, queueInstallationBackup, runInstallationBackup } from '../../knowledge/src/xml/workspace-backups.ts';
 import type { PublishingBooks } from '../../knowledge/src/publishing-editions.ts';
 import { knowledgeFileLimits, readKnowledgeFile, KnowledgeFileError } from '../../knowledge/src/xml/read.ts';
-import { reviewArchiveWrites, isArchiveDataError } from '../../knowledge/src/xml/review.ts';
+import { archiveRestore, isArchiveDataError } from '../../knowledge/src/xml/review.ts';
 import { invalidTransfer, publishingXmlFormat, transferXml } from '../../knowledge/src/xml/transfer-format.ts';
 import type { WorkingGroups } from '../../workspace/src/working-groups.ts';
 import { definePlugin } from '../../sdk/src/sdk.ts';
@@ -125,6 +125,19 @@ export function publishingTransfers(pool: Pool, storage: ExportStorage, groups: 
     }, error => console.error('Publishing backup failed', error instanceof Error ? error.message : 'Unknown error'));
   }
 
+  function restoreWorkflow(owner: string) {
+    return archiveRestore({
+      write: (db, archive: PublishingArchive) => restorePublishingArchive(db, archive, owner),
+      async retain(db, archive, written: string[]) {
+        for (const artifact of archive.exports) {
+          await artifacts.write(artifact.id, [Buffer.from(artifact.base64, 'base64')]);
+          written.push(artifact.id);
+        }
+        await finishPublishingRestore(db);
+      },
+    });
+  }
+
   async function review(actor: Actor, file: File, group: string | null, title: string) {
     if (!file.size) throw invalidTransfer('Choose a file to review.');
     if (file.size > (group ? knowledgeFileLimits.document : knowledgeFileLimits.archive)) throw new KnowledgeFileError(413, 'The file exceeds the import size limit.');
@@ -152,7 +165,7 @@ export function publishingTransfers(pool: Pool, storage: ExportStorage, groups: 
       }
     }
     await withTransferDataErrors(() => inTransaction(pool, async db => {
-      if (payload.kind === 'restore') await reviewArchiveWrites(db, () => restorePublishingArchive(db, payload.archive, actor.id));
+      if (payload.kind === 'restore') await restoreWorkflow(actor.id).review(db, payload.archive);
       await db.query('DELETE FROM tree_transfer_reviews WHERE receipt IS NULL AND expires_at<=now()');
       await db.query(`INSERT INTO tree_transfer_reviews (id,owner_id,group_id,sha256,payload,expires_at)
         VALUES ($1,$2,$3,$4,$5,now()+interval '24 hours')`, [id, actor.id, group, sha256, JSON.stringify(payload)]);
@@ -182,12 +195,7 @@ export function publishingTransfers(pool: Pool, storage: ExportStorage, groups: 
         if (payload.kind === 'import') receipt = { kind: 'import', ...await importEditions(db, actor, entry.group_id!, payload) };
         else {
           if (mode !== 'recovery' && mode !== 'test-copy') throw invalidTransfer('Choose Recovery or Test copy.');
-          await restorePublishingArchive(db, payload.archive, actor.id);
-          for (const artifact of payload.archive.exports) {
-            await artifacts.write(artifact.id, [Buffer.from(artifact.base64, 'base64')]);
-            written.push(artifact.id);
-          }
-          await finishPublishingRestore(db);
+          await restoreWorkflow(actor.id).restore(db, payload.archive, written);
           receipt = { kind: 'restore', mode, snapshot: payload.snapshot };
         }
         await db.query('UPDATE tree_transfer_reviews SET receipt=$2, payload=NULL WHERE id=$1', [id, JSON.stringify(receipt)]);

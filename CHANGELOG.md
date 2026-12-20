@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.1.0-beta.28]
+
+- Use the selected Cordis working-group provider for shared directory operations and derivative workflows.
+- Run scoped search, document selection, public discovery, and effective-edition export selection in TreeSeed.
+- Bind XML import operations and share archive traversal and restore execution across product profiles. Derivatives supply proof and record policy.
+- Compose workspace identity, credential storage, notice storage, and shared Web request context in TreeSeed.
+
 ## [0.1.0-beta.27]
 
 - Run workspace sign-in, provider callback, reauthentication, and account linking through TreeSeed’s shared Cordis workflow. Products supply setup, invitation, and recovery policy.
