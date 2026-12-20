@@ -42,6 +42,7 @@ for (const path of [
   'packages/ui/src/workspace/AuditEventList.astro',
   'packages/ui/src/publication/PublicationRecords.astro',
   'packages/ui/src/authoring/EditionText.astro',
+  'packages/ui/src/authoring/DefaultDocumentEditor.astro',
   'packages/ui/src/account/account-sign-in-details.css',
   'packages/ui/src/account/AuthPanel.astro',
   'packages/ui/src/account/NoticeList.astro',

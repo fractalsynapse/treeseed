@@ -8,21 +8,21 @@ import type { ReleaseService } from './release-service.ts';
 
 type Database = Pick<PoolClient, 'query'>;
 type ActorScope = { workspaceId: string; id: string };
-type Edition = { slug: string; versionId: string | null; title: string; editionNumber: number | null; editionPath: string };
+export type RecordReleaseEdition = { slug: string; versionId: string | null; title: string; editionNumber: number | null; editionPath: string };
 type Candidate<Source> = { source: Source; slug: string };
-type SavedReview<Source, Page extends Edition> = {
+type SavedReview<Source, Page extends RecordReleaseEdition> = {
   id: string; source: Source; edition: Page & { publishedAt: null }; digest: string;
   blockers: string[]; canPublish: boolean; createdAt: string; expiresAt: string;
 };
 type Published<Source, Page> = { id: string; source: Source; edition: Page & { publishedAt: string }; state: 'published' | 'withdrawn' };
 type Withdrawal<Source, Page> = Published<Source, Page> & { state: 'withdrawn'; withdrawnAt: string };
 
-type Reader<Payload, Page> = {
+export type RecordReleaseReader<Payload, Page> = {
   project(payload: Payload): Page;
   eligible(id: string): boolean;
   current(slug: string): string | undefined;
 };
-type ReleaseContext<Actor extends ActorScope, Source, Page extends Edition, Payload extends { source: Source; edition: Edition }, Details, Snapshot extends Reader<Payload, Page>> = {
+export type RecordPublicationPolicy<Actor extends ActorScope, Source, Page extends RecordReleaseEdition, Payload extends { source: Source; edition: RecordReleaseEdition }, Details, Snapshot extends RecordReleaseReader<Payload, Page>> = {
   series(source: Source, slug: string): Series;
   authorize(actor: Actor, action: 'review' | 'withdraw'): void;
   render(db: Database, actor: Actor, input: Candidate<Source>, at: Date, preview: boolean): Promise<{ projection: Payload; blockers: string[]; sourceDetails: Details }>;
@@ -40,10 +40,10 @@ type ReleaseContext<Actor extends ActorScope, Source, Page extends Edition, Payl
   pageErrors: PageErrors;
 };
 
-export function recordPublication<Actor extends ActorScope, Source, Page extends Edition, Payload extends { source: Source; edition: Edition },
-  Details, Snapshot extends Reader<Payload, Page>>(
+export function recordPublication<Actor extends ActorScope, Source, Page extends RecordReleaseEdition, Payload extends { source: Source; edition: RecordReleaseEdition },
+  Details, Snapshot extends RecordReleaseReader<Payload, Page>>(
   data: Pick<PublishingDataAccess, 'commitIntent' | 'versions'>, pool: Pool, releases: ReleaseService,
-  policy: ReleaseContext<Actor, Source, Page, Payload, Details, Snapshot>,
+  policy: RecordPublicationPolicy<Actor, Source, Page, Payload, Details, Snapshot>,
 ) {
   const scope = (actor: Actor) => ({ workspaceId: actor.workspaceId, actorId: actor.id });
   const time = (at?: Date) => at ?? policy.referenceTime();

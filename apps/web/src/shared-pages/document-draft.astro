@@ -11,5 +11,5 @@ if (result.redirect) return Astro.redirect(result.redirect);
 if (!result.frame && !result.handoff) return Astro.rewrite(unavailable.path);
 ---
 {result.handoff ? <DraftHandoff data={result.handoff} /> : result.frame && <DocumentDraftFrame frame={result.frame}>
-  <DraftEditor data={result.editor} />
+  <DraftEditor data={result.editor} formId={result.frame.formId} />
 </DocumentDraftFrame>}

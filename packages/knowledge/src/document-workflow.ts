@@ -5,15 +5,18 @@ import type { Json } from '../../runtime/src/digest.ts';
 import type { DocumentScope, DocumentVersions } from './documents.ts';
 
 type Scope = { workspaceId: string; actorId: string };
-type NewDocument = { type: string; title: string; teamId?: string; visibility?: 'organization' | 'team' };
+export type NewDocument = { type: string; title: string; teamId?: string; visibility?: 'organization' | 'team' };
+
+export type DocumentCreationPolicy<Input extends NewDocument, Result extends Json> = {
+  authorize(db: PoolClient, values: { teamId: string | null; visibility: 'organization' | 'team'; title: string }): Promise<void>;
+  project(db: PoolClient, record: { id: string; type: Input['type']; title: string; teamId: string | null;
+    visibility: 'organization' | 'team'; effectiveVersionId: null }): Promise<Result>;
+  conflict(message: string): Error;
+};
 
 export function createWorkspaceDocument<Input extends NewDocument, Result extends Json>(
   data: Pick<PublishingDataAccess, 'commitIntent' | 'versions'>, pool: Pool, scope: Scope, input: Input, idempotencyKey: string,
-  policy: {
-    authorize(db: PoolClient, values: { teamId: string | null; visibility: 'organization' | 'team'; title: string }): Promise<void>;
-    project(db: PoolClient, record: { id: string; type: Input['type']; title: string; teamId: string | null; visibility: 'organization' | 'team'; effectiveVersionId: null }): Promise<Result>;
-    conflict(message: string): Error;
-  },
+  policy: DocumentCreationPolicy<Input, Result>,
 ) {
   const title = input.title.trim();
   const teamId = input.teamId ?? null;
@@ -31,22 +34,26 @@ export function createWorkspaceDocument<Input extends NewDocument, Result extend
   }, policy.conflict);
 }
 
+export type EditionRevision = { title: string; baseVersionId: string | null };
+
+export type DocumentRevisionPolicy<Row extends QueryResultRow, Result extends Json> = {
+  normalize(db: PoolClient, title: string): Promise<Json>;
+  authorize(db: PoolClient, target: NonNullable<Awaited<ReturnType<DocumentVersions['lockDocument']>>>, replay?: Result): Promise<void>;
+  prepare(db: PoolClient, now: Date, title: string): Promise<{
+    currentVersionId: string | null;
+    content(): Promise<object>;
+    project(entry: Row): Promise<Result>;
+  }>;
+  unavailable(): Error;
+  invalidTitle(): Error;
+  invalidBase(currentVersionId: string | null): Error;
+  conflict(message: string): Error;
+};
+
 export function reviseWorkspaceDocument<Row extends QueryResultRow, Result extends Json>(
   data: Pick<PublishingDataAccess, 'commitIntent'>, versions: DocumentVersions, pool: Pool,
-  scope: Scope & DocumentScope, documentId: string, input: { title: string; baseVersionId: string | null }, idempotencyKey: string,
-  policy: {
-    normalize(db: PoolClient, title: string): Promise<Json>;
-    authorize(db: PoolClient, target: NonNullable<Awaited<ReturnType<DocumentVersions['lockDocument']>>>, replay?: Result): Promise<void>;
-    prepare(db: PoolClient, now: Date, title: string): Promise<{
-      currentVersionId: string | null;
-      content(): Promise<object>;
-      project(entry: Row): Promise<Result>;
-    }>;
-    unavailable(): Error;
-    invalidTitle(): Error;
-    invalidBase(currentVersionId: string | null): Error;
-    conflict(message: string): Error;
-  },
+  scope: Scope & DocumentScope, documentId: string, input: EditionRevision, idempotencyKey: string,
+  policy: DocumentRevisionPolicy<Row, Result>,
 ) {
   const title = input.title.trim();
   return data.commitIntent<Result>(pool, {

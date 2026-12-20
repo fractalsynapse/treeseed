@@ -1,0 +1,7 @@
+---
+import type { ComponentProps } from 'react';
+import { DocumentEditor } from './DocumentEditor.js';
+
+const { data, formId } = Astro.props as { data: ComponentProps<typeof DocumentEditor>; formId?: string };
+---
+<DocumentEditor {...data} {formId} client:load />

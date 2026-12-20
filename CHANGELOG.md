@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.1.0-beta.30]
+
+- Assemble document editing, release review, public reading, Markdown, and XML workflows through selected Cordis policies.
+- Share browser sign-in callbacks, broker checks, notice inbox behavior, and scoped edition locks.
+- Provide a default document editor and shared draft saving and stale-base recovery.
+
 ## [0.1.0-beta.29]
 
 - Own project directory reads, lifecycle commands, and scoped locks in the workspace service.
