@@ -67,7 +67,7 @@ const choicesByScope = adding ? Object.fromEntries(await Promise.all(scopeOption
       cancel={{ path: queryPath(), label: 'Cancel' }}
       fields={[{ name: 'reason', label: 'Reason for revocation', kind: 'textarea', rows: 2 }]} actions={[{ label: 'Revoke grant' }]} />
   </section>}
-  <form class="governance-list-filters" role="search" aria-label="Filter authority grants" action={path}>
+  <form class="directory-list-filters" role="search" aria-label="Filter authority grants" action={path}>
     <NamedPicker client:load name="participantId" label="Participant" placeholder="All participants" appearance="select"
       selected={participant ? names.get(participant) ?? { id: participant, label: 'Unavailable participant' } : undefined} endpoint={`${optionPath}?purpose=filter`} allowClear submitFilter />
     {participant && <a class="secondary-action" href={path}>Clear filter</a>}

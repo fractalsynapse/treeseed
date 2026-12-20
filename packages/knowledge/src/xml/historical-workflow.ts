@@ -16,7 +16,7 @@ export type HistoricalKnowledgePolicy<Principal> = {
   origin: URL;
   base: string;
   format: XmlFormat;
-  describe(db: PoolClient): Promise<{ name: string; logicalId: string; cutoff: Date; records: AsyncIterable<XmlRecord> }>;
+  records(db: PoolClient, workspace: string, logicalId: string): Promise<AsyncIterable<XmlRecord>>;
   publicTemplateSnapshots(db: PoolClient): Promise<string[]>;
 };
 
@@ -76,24 +76,30 @@ export function historicalWorkspaceBackups<Principal extends Actor>(
     return xml.xmlTransaction(pool, async db => {
       await db.query("SET LOCAL TIME ZONE 'UTC'");
       await backups.lockArchiveArtifacts(db, workspace);
-      const description = await policy.describe(db);
+      const { rows: [installation] } = await db.query<{ name: string; logical_id: string; cutoff: Date; total: string }>(`
+        SELECT w.name,COALESCE(r.source_workspace_id,w.id) AS logical_id,transaction_timestamp() AS cutoff,
+          (SELECT count(*) FROM ${data.readProjection('workspace')} AS workspaces)::text AS total
+        FROM ${data.readProjection('installation')} i JOIN ${data.readProjection('workspace')} w ON w.id=i.workspace_id
+        LEFT JOIN ${data.readProjection('xmlRestoration')} r ON r.workspace_id=w.id WHERE i.workspace_id=$1`, [workspace]);
+      if (!installation || installation.total !== '1') throw new Error('Historical knowledge requires a single installed workspace.');
+      const records = await policy.records(db, workspace, installation.logical_id);
       const saved = await series(db, job.series_id, true);
       const id = xmlId('snapshot');
       const counts = new Map<string, number>();
       const archive: XmlRecord = { kind: 'backup', id: job.id, key: xmlKey('backup', job.id),
         fields: [{ name: 'series_id', value: job.series_id }, { name: 'requested_at', value: job.requested_at.toISOString() },
-          { name: 'workspace_id', value: description.logicalId }] };
+          { name: 'workspace_id', value: installation.logical_id }] };
       async function* prefix() {
-        yield* xmlHeader(format, { id, profile: 'historical_knowledge', asOf: description.cutoff.toISOString() }, description.name);
+        yield* xmlHeader(format, { id, profile: 'historical_knowledge', asOf: installation.cutoff.toISOString() }, installation.name);
         yield* xmlRecords([archive]);
-        for await (const row of description.records) {
+        for await (const row of records) {
           counts.set(row.kind, (counts.get(row.kind) ?? 0) + 1);
           if (row.links?.length) counts.set('relationship', (counts.get('relationship') ?? 0) + row.links.length);
           yield* xmlRecords([row]);
         }
       }
       const { recipe, sha256, bytes } = await storeArchiveBackup(files, id, prefix(), () => attachments(db));
-      await backups.saveBackupSnapshot(db, { id, workspace_id: workspace, series_id: saved.id, snapshot_at: description.cutoff,
+      await backups.saveBackupSnapshot(db, { id, workspace_id: workspace, series_id: saved.id, snapshot_at: installation.cutoff,
         content_digest: recipe.prefixDigest, sha256, bytes, pins: [],
         counts: [...counts].sort(([a], [b]) => a.localeCompare(b, 'en')).map(([kind, count]) => ({ kind, count })) }, recipe, { id: job.id });
     });

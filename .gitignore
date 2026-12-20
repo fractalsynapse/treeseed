@@ -17,7 +17,6 @@ Thumbs.db
 node_modules/
 .astro/
 dist/
-.teamseed/
 .treeseed/
 test-results/
 playwright-report/

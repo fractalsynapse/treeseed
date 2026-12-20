@@ -35,30 +35,30 @@ function focusDraftSection(event: MouseEvent<HTMLAnchorElement>, index: number) 
   section.scrollIntoView({ block: 'start' });
 }
 
-export function SectionDiff({ changes, baseNumber, candidateLabel = 'Draft', historical, proposal, previousCandidate, draft, sectionAnnotation }: {
-  changes: Changes; baseNumber?: number; candidateLabel?: string; historical?: boolean; proposal?: boolean; previousCandidate?: boolean;
+export function SectionDiff({ changes, baseNumber, candidateLabel = 'Draft', historical, review, previousCandidate, draft, sectionAnnotation }: {
+  changes: Changes; baseNumber?: number; candidateLabel?: string; historical?: boolean; review?: boolean; previousCandidate?: boolean;
   draft?: boolean;
   sectionAnnotation?: (index: number) => ReactNode;
 }) {
   if (!changes.length) return null;
-  const editorial = historical || proposal || draft;
+  const editorial = historical || review || draft;
   const later = candidateLabel.replace(/^(Candidate|Later|Proposed) · /, '');
   const earlier = baseNumber ? `v${baseNumber}` : 'base';
   const links = changes.map((change, index) => <a key={index} href={`#change-${index + 1}`}
     onClick={draft ? (event) => focusDraftSection(event, index) : undefined}><span className="section-name">{change.label}</span>
     {!draft && <span className={`section-kind ${change.kind.toLowerCase()}`}>{change.kind}</span>}</a>);
-  const outline = proposal ? <ul>{links.map((link) => <li key={link.key}>{link}</li>)}</ul> : links;
-  return <div className={`edition-diff${editorial ? ' editorial-diff' : ''}${proposal ? ' proposed-diff' : ''}${draft ? ' draft-diff' : ''}`}>
-    {draft || proposal ? <>
-      <nav className={`section-outline ${proposal ? 'proposal-outline-wide' : 'outline-wide'}`} aria-label="Changed sections"><h3>Sections</h3>{outline}</nav>
-      <details className={proposal ? 'proposal-outline-compact' : 'outline-compact'} data-proposal-outline={proposal ? '' : undefined}>
+  const outline = review ? <ul>{links.map((link) => <li key={link.key}>{link}</li>)}</ul> : links;
+  return <div className={`edition-diff${editorial ? ' editorial-diff' : ''}${review ? ' review-diff' : ''}${draft ? ' draft-diff' : ''}`}>
+    {draft || review ? <>
+      <nav className={`section-outline ${review ? 'review-outline-wide' : 'outline-wide'}`} aria-label="Changed sections"><h3>Sections</h3>{outline}</nav>
+      <details className={review ? 'review-outline-compact' : 'outline-compact'} data-review-outline={review ? '' : undefined}>
         <summary>Jump to a section</summary><nav aria-label="Changed sections">{outline}</nav>
       </details>
     </> : <details open data-history-outline={historical ? '' : undefined}>
       <summary>{editorial && <span className="outline-wide">Sections</span>}
         <span className={editorial ? 'outline-compact' : undefined}>Jump to a section</span></summary><nav aria-label="Changed sections">{links}</nav>
     </details>}
-    <div>{proposal && <p className="change-guidance">Jump to an affected section to review the exact wording.</p>}
+    <div>{review && <p className="change-guidance">Jump to an affected section to review the exact wording.</p>}
     {changes.map((change, index) => {
       const parts = wordChanges(change.before, change.after, editorial);
       const earlierPosition = change.beforeNumber ? `Section ${change.beforeNumber} in ${earlier}` : '';
@@ -67,10 +67,10 @@ export function SectionDiff({ changes, baseNumber, candidateLabel = 'Draft', his
       const position = showBoth ? `${earlierPosition} → ${editorial ? laterPosition.toLowerCase() : laterPosition}` : laterPosition || earlierPosition;
       const removed = editorial && change.kind === 'Removed';
       const added = editorial && change.kind === 'Added';
-      const baseLabel = `${historical || previousCandidate ? 'Earlier' : proposal || draft ? 'Current' : 'Base'}${baseNumber ? ` · ${earlier}` : ''}`;
+      const baseLabel = `${historical || previousCandidate ? 'Earlier' : review || draft ? 'Current' : 'Base'}${baseNumber ? ` · ${earlier}` : ''}`;
       const removedLabel = draft ? 'Removed from the draft · Current wording'
-        : proposal && !previousCandidate ? `Removed from ${later} · Current wording` : `Removed in ${later} · Wording in ${earlier}`;
-      const addedLabel = draft ? 'Added in the draft' : `Added in ${later}${proposal && !previousCandidate ? ' · Proposed wording' : ''}`;
+        : review && !previousCandidate ? `Removed from ${later} · Current wording` : `Removed in ${later} · Wording in ${earlier}`;
+      const addedLabel = draft ? 'Added in the draft' : `Added in ${later}${review && !previousCandidate ? ' · Proposed wording' : ''}`;
       return <section className="edition-change" data-kind={change.kind.toLowerCase()} id={`change-${index + 1}`} key={index} tabIndex={-1}>
         <header><h3>{change.label}</h3><span className={`section-kind ${change.kind.toLowerCase()}`}>{change.kind}</span></header>
         {position && <p className="edition-position">{position}</p>}

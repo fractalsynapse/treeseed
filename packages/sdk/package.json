@@ -1,6 +1,6 @@
 {
   "name": "@fractalsynapse/treeseed",
-  "version": "0.1.0-beta.28",
+  "version": "0.1.0-beta.29",
   "description": "TreeSeed publishing runtime and extension SDK",
   "license": "Apache-2.0",
   "repository": {
@@ -164,6 +164,7 @@
     "./publishing/record-operations": "./dist/packages/publication/src/record-publication-operations.js",
     "./publishing/public-record-operations": "./dist/packages/publication/src/public-record-operations.js",
     "./knowledge/workspace-search": "./dist/packages/knowledge/src/workspace-search.js",
+    "./workspace/dashboard": "./dist/packages/workspace/src/dashboard-operations.js",
     "./workspace/directory": "./dist/packages/workspace/src/directory.js",
     "./ui/exports/SnapshotPreview.astro": "./dist/packages/ui/src/exports/SnapshotPreview.astro",
     "./ui/exports/ExportSelector.astro": "./dist/packages/ui/src/exports/ExportSelector.astro",
@@ -183,6 +184,7 @@
     "./workspace/paging": "./dist/packages/workspace/src/paging.js",
     "./workspace/project-workflow": "./dist/packages/workspace/src/project-workflow.js",
     "./workspace/project-operations": "./dist/packages/workspace/src/project-operations.js",
+    "./workspace/project-reader": "./dist/packages/workspace/src/project-reader.js",
     "./workspace/projects": "./dist/packages/workspace/src/projects.js",
     "./ui/workspace/CollectionPager.astro": "./dist/packages/ui/src/workspace/CollectionPager.astro",
     "./ui/exports/xml-export-page.css": "./dist/apps/web/src/shared-pages/xml-exports.css",

@@ -3,14 +3,13 @@ import type { PublishingDataAccess } from '../../runtime/src/data-access.ts';
 import type { Json } from '../../runtime/src/digest.ts';
 import { pollTask } from '../../runtime/src/poll-task.ts';
 import { noticePreferences, type NoticePreferences } from './notice-preferences.ts';
-import type { queuedNoticeDelivery } from './notice-feed.ts';
+import type { queuedNoticeDelivery, QueuedNoticeSource } from './notice-feed.ts';
 import { pageWorkspaceRecords, type PageErrors } from './paging.ts';
 
 type Actor = { id: string; workspaceId: string };
 type Query = Pick<Pool, 'query'>;
 type Page = { limit?: number; cursor?: string };
 type Notice = { id: string; read_at: Date | null };
-type Finder<Row> = (query: { after: string; limit: number; unreadOnly: boolean; id?: string }) => Promise<Row[]>;
 export type NoticeDelivery = {
   workspace: string;
   source: Parameters<typeof queuedNoticeDelivery>[0];
@@ -19,10 +18,10 @@ export type NoticeDelivery = {
 
 export type WorkspaceNoticePolicy<Principal extends Actor, Topic extends string, Row extends Notice, Result extends Json & { id: string }> = {
   topics: readonly Topic[];
-  accountModel?: 'workspace' | 'standalone';
+  source: QueuedNoticeSource;
   authorizePreferences(actor: Principal): void;
-  resolve(db: Query, actor: Principal, topics: readonly Topic[]): Promise<{
-    query: Finder<Row>; visible(row: Row): Promise<boolean>; project(row: Row): Result;
+  resolve(db: Query, actor: Principal): Promise<{
+    visible(row: Row): Promise<boolean>; project(row: Row): Result;
   }>;
   pageErrors: PageErrors;
   unavailable(): Error;
@@ -34,13 +33,13 @@ export function workspaceNotices<Principal extends Actor, Topic extends string, 
   data: Pick<PublishingDataAccess, 'commitIntent' | 'notices'>,
   policy: WorkspaceNoticePolicy<Principal, Topic, Row, Result>,
 ) {
-  const standalone = policy.accountModel === 'standalone';
-  const store = noticePreferences(standalone ? 'publishing_notice_preferences' : 'notice_preferences', policy.topics);
+  const store = noticePreferences('notice_preferences', policy.topics);
 
   function preferences(db: Query, actor: Principal) { return store.read(db, actor.workspaceId, actor.id); }
   async function reader(db: Query, actor: Principal) {
     const { enabledTopics } = await preferences(db, actor);
-    const { query, visible, project } = await policy.resolve(db, actor, enabledTopics);
+    const { visible, project } = await policy.resolve(db, actor);
+    const query = data.notices.workspaceNoticeFinder<Row>(db, policy.source, actor.workspaceId, actor.id, enabledTopics);
     return { enabledTopics, feed: data.notices.noticeFeed(query, visible, project), project };
   }
   return {
@@ -78,7 +77,7 @@ export function workspaceNotices<Principal extends Actor, Topic extends string, 
           delivered = { row, project };
         },
         async execute(db: PoolClient) {
-          const read_at = await data.notices.recordNoticeRead(db, standalone ? 'publishing_notice_reads' : 'notice_reads', id, actor.id);
+          const read_at = await data.notices.recordNoticeRead(db, 'notice_reads', id, actor.id);
           return delivered.project({ ...delivered.row, read_at });
         },
       }, policy.conflict);
@@ -92,12 +91,3 @@ export function watchNoticeDelivery(data: Pick<PublishingDataAccess, 'notices'>,
     if (!await delivery.paused()) await project(pool, delivery.workspace);
   }, () => console.error('The local notice queue could not be read.'));
 }
-
-export type WorkspaceNoticeOperations<Principal> = {
-  preferences(actor: Principal): unknown;
-  save(actor: Principal, input: NoticePreferences, key: string): unknown;
-  list(actor: Principal, page: Page): unknown;
-  markRead(actor: Principal, id: string, key: string): unknown;
-  unavailable(): Error;
-  delivery?: NoticeDelivery;
-};

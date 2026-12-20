@@ -4,18 +4,9 @@ This inventory describes TreeSeed’s standalone `publication` profile as releas
 
 **Start with the task.** [Provision and sign in](#identity-and-first-access) · [Manage account settings](#manage-an-existing-account) · [Create and access a group](#workspace-and-working-groups) · [Write and compare editions](#books-and-editions) · [Publish or withdraw a collection release](#collections-and-publication) · [Read, cite, or download](#public-discovery-reading-citation-and-export) · [Import, back up, or restore](#import-xml-export-backup-and-restore) · [Use HTTP or MCP](#api-and-mcp-consumer-workflows) · [Run or extend the platform](#installation-and-extension-workflows)
 
-## Where the split lies
+## Application composition
 
-TreeSeed integrates the profile, Cordis services, web build, and browser, HTTP, and MCP gateways. TeamSeed extends the `publication` bundle and selects its own site, catalogs, and feature plugins. The two profiles share service implementations while presenting different product workflows. [TreeSeed architecture](architecture.md) · [TeamSeed workflows](https://github.com/fractalsynapse/teamseed/blob/main/docs/workflows.md) · [Remaining ownership issues](extension-ownership-audit.md) · [Standalone mockups](mockups/README.md)
-
-| Area | What the standalone TreeSeed user does | What TeamSeed adds or adapts |
-| --- | --- | --- |
-| Access and workspace | Sign in with a provisioned identity, edit credentials, manage notice preferences, and join working groups by role assignment. | TeamSeed uses shared session, account, and presentation code. Its plugins define cooperative founding, provider choice and continuation, invitations, admission, chamber membership, representation, and delegated authority. |
-| Authoring and reading | Save linked Markdown editions, compare versions, search a permitted group, and reopen an exact edition. | TeamSeed uses shared edition storage, editing, comparison, and reader components. Its policy selects official governing editions, document relationships, and who can propose, deliberate, or adopt a change. |
-| Publication | A group publisher reviews and releases an ordered selection of exact editions. Visitors read the current or exact collection release. | TeamSeed uses shared publication and reader services to release an authorized governance edition or decision under its own eligibility rules, public projection, and citation addresses. |
-| Files and recovery | Transfer books and collections, export XML or public Markdown, and restore a publishing installation. | Both profiles use shared XML parsing, artifact storage, snapshot, review, and restore primitives. TeamSeed defines its cooperative XML record formats, founding templates, and administrator binding rules. Use each product’s documented import and recovery path. |
-| Governance and progress | Group roles authorize publishing work. Notices report group release activity. | The TeamSeed extension supplies proposals, arguments, voting, formal decisions, chambers, objectives, goals, strategies, measures, and project evidence. Shared project storage does not provide a Projects page in standalone TreeSeed. |
-| HTTP, MCP, and CLI | The standalone catalog exposes public collection reads. The CLI loads a selected publishing or derivative profile. | TeamSeed supplies its own scoped operations and MCP bindings, adds `trsd setup credential`, and leaves the launcher, gateways, and profile resolution in TreeSeed. |
+TreeSeed integrates the profile, Cordis services, web build, and browser, HTTP, and MCP gateways. Derivatives extend the publication bundle through the SDK. [Architecture](architecture.md) · [Standalone mockups](mockups/README.md)
 
 ## Roles and boundaries
 
@@ -168,7 +159,6 @@ The page catalog names each actor, entry, action, result, and browser or machine
 | Review branding before switching it | Two administrator sessions begin at the same revision. One saves a logo while the other prepares a favicon. | The stale write retains the selected file and offers a review. Refreshing allows an explicit retry. The saved favicon and removal receipts show the expected asset precedence. |
 
 - Standalone access starts with a provisioned identity and an administrator’s working-group grant. Its controls create groups, books, and collections, save editions, and publish or withdraw releases. Group, book, and collection management stops at those operations, and exact release history appears on the authorized collection workspace page.
-- The standalone editorial workflow saves a numbered edition, lets a publisher review the selected release, and publishes on that publisher’s confirmation. Use TeamSeed for cooperative review, ballots, and decisions.
 - The disposable audit exercised sign-in, bad credentials, password reset by email, group access and denied actions, linked editions, comparison, review, publication, exact public reads, Markdown, HTTP and MCP, and withdrawal. The in-app account and branding workflows use the dedicated browser audit against a disposable realm.
 
 [Browser audit and assertions](../tests/publishing/standalone.test.mts) · [Responsive references](mockups/README.md)

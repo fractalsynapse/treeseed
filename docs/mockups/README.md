@@ -1,6 +1,6 @@
 # TreeSeed mockups
 
-The catalog shows 111 states of TreeSeed's standalone `publication` profile at desktop and mobile widths. TeamSeed keeps its cooperative workflow artwork, including screens that use shared TreeSeed components. [TreeSeed workflow inventory](../workflows.md) · [TeamSeed mockups](https://github.com/fractalsynapse/teamseed/blob/main/docs/mockups/README.md)
+The catalog shows 111 states of TreeSeed’s `publication` profile at desktop and mobile widths. [TreeSeed workflow inventory](../workflows.md)
 
 [Discovery and releases](#discover-read-and-publish) · [Groups and editions](#work-as-a-group-and-edit-books) · [Transfers and recovery](#import-export-and-recover) · [Identity and settings](#sign-in-manage-an-account-and-brand-the-workspace) · [Capture procedure](#capture-and-review)
 
@@ -167,7 +167,7 @@ The catalog includes captures of the published 0.1.0-beta.19 image and the owner
 | Ordering shown to a group publisher or installation administrator | [Desktop](collection-order-desktop.png) · [Mobile](collection-order-mobile.png) |
 | No working-group grant and a private bookmarked edition after revocation | [Desktop](working-group-denied-desktop.png) · [Mobile](working-group-denied-mobile.png) |
 
-Stop active TreeSeed and TeamSeed installations on the audit host before refreshing the captures. The audit creates fictional accounts and a fresh database, then tears down its own stack.
+Stop active publishing installations on the audit host before refreshing the captures. The audit creates fictional accounts and a fresh database, then tears down its own stack.
 
 ```sh
 TREESEED_MOCKUP_DIRECTORY=/tmp/treeseed-mockups npm run audit:publishing -- full

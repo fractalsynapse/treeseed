@@ -8,13 +8,13 @@ case "$suite" in
 esac
 uid=$(id -u)
 runtime_dir=/run/user/$uid
-[ -d "$runtime_dir" ] || runtime_dir=/tmp/teamseed-audit-$uid
+[ -d "$runtime_dir" ] || runtime_dir=/tmp/publishing-platform-audit-$uid
 (umask 077; mkdir -p "$runtime_dir")
-exec 9>"$runtime_dir/teamseed-audit.lock"
-if ! flock -n 9; then echo 'A TreeSeed or TeamSeed audit is already running.' >&2; exit 1; fi
+exec 9>"$runtime_dir/publishing-platform-audit.lock"
+if ! flock -n 9; then echo 'A publishing platform audit is already running.' >&2; exit 1; fi
 active_projects=$(docker ps --format '{{.Label "com.docker.compose.project"}}')
-if printf '%s\n' "$active_projects" | grep -Eq '^(treeseed|teamseed)($|-)'; then
-  echo 'Stop active TreeSeed and TeamSeed stacks before the disposable audit.' >&2
+if printf '%s\n' "$active_projects" | grep -Eq '^treeseed($|-)'; then
+  echo 'Stop the active TreeSeed stack before the disposable audit.' >&2
   exit 1
 fi
 project=treeseed-audit-$$

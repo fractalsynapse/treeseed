@@ -51,7 +51,7 @@ test('an independent npm consumer replaces a service and page and adds a contrac
     }
     const installedRoot = resolve(requireFromConsumer.resolve('@fractalsynapse/treeseed/package.json'), '..');
     const paths = execFileSync('tar', ['-tzf', resolve(pack)], { encoding: 'utf8' }).trim().split('\n');
-    const retired = /(?:packages\/(?:platform|contracts|governance|founding|progress)\/|teamseed|cooperative|treeseed-plugin-.*\.json|\[\.\.\.publishing\]|001_publishing\.sql)/i;
+    const retired = /(?:packages\/(?:platform|contracts)\/|treeseed-plugin-.*\.json|\[\.\.\.publishing\]|001_publishing\.sql)/i;
     assert.deepEqual(paths.filter(path => retired.test(path)), []);
     assert.ok(paths.includes('package/LICENSE'));
     assert.ok(paths.includes('package/dist/config/postgres/migrations/001_publishing_core.sql'));

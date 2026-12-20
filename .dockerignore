@@ -1,7 +1,6 @@
 .git
 .agents
 .astro
-.teamseed
 .treeseed
 .env*
 context
