@@ -3,9 +3,11 @@ import { workspaceCurrentXml, publicCurrentXml } from '../../knowledge/src/xml/e
 import { historicalWorkspaceBackups } from '../../knowledge/src/xml/historical-workflow.ts';
 import { workspaceTemplates } from '../../knowledge/src/xml/template-workflow.ts';
 import { recordPublication } from './record-publication.ts';
+import { workspaceDocumentReader } from '../../knowledge/src/document-operation-policy.ts';
+import { workspaceXmlImports } from '../../knowledge/src/xml/import-workflow.ts';
 import { workspaceMarkdownExports } from './workspace-markdown.ts';
 
-const publishingWorkflows = { recordPublication, workspaceMarkdownExports, workspaceCurrentXml, publicCurrentXml, historicalWorkspaceBackups, workspaceTemplates };
+const publishingWorkflows = { workspaceDocumentReader, workspaceXmlImports, recordPublication, workspaceMarkdownExports, workspaceCurrentXml, publicCurrentXml, historicalWorkspaceBackups, workspaceTemplates };
 type PublishingWorkflows = typeof publishingWorkflows;
 
 declare module 'cordis' {

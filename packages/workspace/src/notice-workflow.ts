@@ -19,8 +19,7 @@ export type NoticeDelivery = {
 
 export type WorkspaceNoticePolicy<Principal extends Actor, Topic extends string, Row extends Notice, Result extends Json & { id: string }> = {
   topics: readonly Topic[];
-  preferences: Parameters<typeof noticePreferences>[0];
-  readMarks: Parameters<PublishingDataAccess['notices']['recordNoticeRead']>[1];
+  accountModel?: 'workspace' | 'standalone';
   authorizePreferences(actor: Principal): void;
   resolve(db: Query, actor: Principal, topics: readonly Topic[]): Promise<{
     query: Finder<Row>; visible(row: Row): Promise<boolean>; project(row: Row): Result;
@@ -35,7 +34,8 @@ export function workspaceNotices<Principal extends Actor, Topic extends string, 
   data: Pick<PublishingDataAccess, 'commitIntent' | 'notices'>,
   policy: WorkspaceNoticePolicy<Principal, Topic, Row, Result>,
 ) {
-  const store = noticePreferences(policy.preferences, policy.topics);
+  const standalone = policy.accountModel === 'standalone';
+  const store = noticePreferences(standalone ? 'publishing_notice_preferences' : 'notice_preferences', policy.topics);
 
   function preferences(db: Query, actor: Principal) { return store.read(db, actor.workspaceId, actor.id); }
   async function reader(db: Query, actor: Principal) {
@@ -78,7 +78,7 @@ export function workspaceNotices<Principal extends Actor, Topic extends string, 
           delivered = { row, project };
         },
         async execute(db: PoolClient) {
-          const read_at = await data.notices.recordNoticeRead(db, policy.readMarks, id, actor.id);
+          const read_at = await data.notices.recordNoticeRead(db, standalone ? 'publishing_notice_reads' : 'notice_reads', id, actor.id);
           return delivered.project({ ...delivered.row, read_at });
         },
       }, policy.conflict);

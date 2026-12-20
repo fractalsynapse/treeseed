@@ -29,9 +29,11 @@ export function hasRecentAuthentication(authTime: Date | null, now: Date) {
   return authTime !== null && authTime <= now && now.getTime() - authTime.getTime() <= 15 * 60_000;
 }
 
+type AccountChangeTable = 'account_sign_in_changes' | 'publishing_account_sign_in_changes';
+
 type Dependencies<Actor extends AccountActor> = {
   pool: Pool; provider: ReturnType<typeof accountSignInProvider>; product: string;
-  table: 'account_sign_in_changes' | 'publishing_account_sign_in_changes';
+  accountModel?: 'workspace' | 'standalone';
   resolveAccount(db: Pick<Pool, 'query'>, actor: Actor, lock?: boolean): Promise<AccountIdentity>;
   onVerifiedEmail(db: PoolClient, actor: Actor, identity: AccountIdentity, address: string): Promise<unknown>;
   onUnconfirmedEmail(db: PoolClient, actor: Actor, identity: AccountIdentity): Promise<unknown>;
@@ -47,8 +49,9 @@ const challenge = (row: Pick<Change, 'id' | 'expires_at' | 'created_at'>) => ({
 const receipt = (row: Pick<Change, 'kind'>, saved: Date) => ({ kind: row.kind, savedAt: saved.toISOString() });
 const equal = (left: string, right: string) => left.length === right.length && timingSafeEqual(Buffer.from(left), Buffer.from(right));
 
-export function accountSignInChanges<Actor extends AccountActor>({ pool, product, table, provider, send, secret, now = () => new Date(),
+export function accountSignInChanges<Actor extends AccountActor>({ pool, product, accountModel = 'workspace', provider, send, secret, now = () => new Date(),
   resolveAccount, onVerifiedEmail, onUnconfirmedEmail, problem, unavailableRecord }: Dependencies<Actor>) {
+  const table = accountModel === 'standalone' ? 'publishing_account_sign_in_changes' : 'account_sign_in_changes';
   const expired = () => problem(409, 'transition_conflict', 'That code expired. Send a new one to try again.', { accountSignInChangeReason: 'code_expired' });
   const wrongCode = () => problem(422, 'invalid_input', 'Check the verification code and try again.', { accountSignInChangeReason: 'code_incorrect' });
   const profileChanged = () => problem(409, 'transition_conflict', 'Your sign-in details changed. Reopen them and request a new code.', { accountSignInChangeReason: 'provider_profile_changed' });
@@ -222,25 +225,25 @@ function newChange(time: Date) {
   return { id: `credential_${randomUUID()}`, created_at: time, expires_at: addSeconds(time, lifetime) };
 }
 
-async function writing(db: PoolClient, table: Dependencies<AccountActor>['table'], identity: AccountIdentity, time: Date) {
+async function writing(db: PoolClient, table: AccountChangeTable, identity: AccountIdentity, time: Date) {
   const { rowCount } = await db.query(`SELECT id FROM ${table}
     WHERE identity_id = $1 AND state = 'writing' AND expires_at > $2 LIMIT 1`, [identity.id, time]);
   return rowCount;
 }
 
-async function byRequest(db: PoolClient, table: Dependencies<AccountActor>['table'], identity: AccountIdentity, key: string) {
+async function byRequest(db: PoolClient, table: AccountChangeTable, identity: AccountIdentity, key: string) {
   const { rows: [row] } = await db.query<Change>(`SELECT * FROM ${table}
     WHERE identity_id = $1 AND session_digest = $2 AND start_key = $3`, [identity.id, identity.session, key]);
   return row;
 }
 
-async function findChange(db: PoolClient, table: Dependencies<AccountActor>['table'], unavailableRecord: () => Error, identity: AccountIdentity, changeId: string) {
+async function findChange(db: PoolClient, table: AccountChangeTable, unavailableRecord: () => Error, identity: AccountIdentity, changeId: string) {
   const { rows: [row] } = await db.query<Change>(`SELECT * FROM ${table}
     WHERE id = $1 AND identity_id = $2 AND session_digest = $3 FOR UPDATE`, [changeId, identity.id, identity.session]);
   if (!row) throw unavailableRecord();
   return row;
 }
 
-async function allowRetry(db: PoolClient, table: Dependencies<AccountActor>['table'], id: string) {
+async function allowRetry(db: PoolClient, table: AccountChangeTable, id: string) {
   await db.query(`UPDATE ${table} SET state = 'pending', confirm_key = NULL WHERE id = $1`, [id]);
 }

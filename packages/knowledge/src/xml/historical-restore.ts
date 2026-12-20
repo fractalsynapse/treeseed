@@ -3,7 +3,7 @@ import type { PublishingDataAccess } from '../../../runtime/src/data-access.ts';
 import type { ArchiveRelation, ArchiveStorageRow } from '../archive.ts';
 import type { BackupRecipe, HistoricalFiles } from './archive-files.ts';
 import { archivedRecipe } from './historical-validation.ts';
-import { isArchiveDataError, reviewArchiveWrites } from './review.ts';
+import { archiveRestore, isArchiveDataError } from './review.ts';
 
 type RestoreServices = Pick<PublishingDataAccess, 'archive' | 'workspaces' | 'xml' | 'identityRestore' | 'workspaceBackups' | 'xmlRestorations'>;
 
@@ -93,23 +93,14 @@ export function historicalWorkspaceRestore(publishing: RestoreServices, workspac
     }
   }
 
-  return {
-    async review(db: PoolClient, archive: HistoricalArchive) {
-      await assertEmpty(db);
-      try {
-        await reviewArchiveWrites(db, () => applyRows(db, archive));
-      } catch (error) {
-        if (isArchiveDataError(error)) throw policy.invalid('The archive contains records that cannot be restored under the current database schema.');
-        throw error;
-      }
-    },
-    async restore(db: PoolClient, archive: HistoricalArchive, files: HistoricalFiles, input: {
-      importId: string; mode: 'recovery' | 'test_copy'; administratorId: string;
-      verification: { provider: string; issuer: string; subject: string; email: string };
-    }) {
-      if (!policy.canBind(archive, input.administratorId)) throw policy.invalid('Choose a recorded workspace administrator to bind.');
-      await assertEmpty(db);
-      await applyRows(db, archive);
+  type RestoreInput = {
+    importId: string; mode: 'recovery' | 'test_copy'; administratorId: string;
+    verification: { provider: string; issuer: string; subject: string; email: string };
+  };
+  const workflow = archiveRestore({
+    check: assertEmpty,
+    write: applyRows,
+    async retain(db, archive, { files, input }: { files: HistoricalFiles; input: RestoreInput }) {
       const identity = await publishing.identityRestore.bindRestoredIdentity(db, {
         workspaceId: workspace, participantId: input.administratorId, ...input.verification,
       });
@@ -129,6 +120,21 @@ export function historicalWorkspaceRestore(publishing: RestoreServices, workspac
         recipe: archive.recipe, job: { id: archive.backupId, requestedAt: archive.requestedAt, startedAt: archive.asOf },
       });
       return { identity, administratorId: input.administratorId };
+    },
+  });
+
+  return {
+    async review(db: PoolClient, archive: HistoricalArchive) {
+      try {
+        await workflow.review(db, archive);
+      } catch (error) {
+        if (isArchiveDataError(error)) throw policy.invalid('The archive contains records that cannot be restored under the current database schema.');
+        throw error;
+      }
+    },
+    restore(db: PoolClient, archive: HistoricalArchive, files: HistoricalFiles, input: RestoreInput) {
+      if (!policy.canBind(archive, input.administratorId)) throw policy.invalid('Choose a recorded workspace administrator to bind.');
+      return workflow.restore(db, archive, { files, input });
     },
   };
 }

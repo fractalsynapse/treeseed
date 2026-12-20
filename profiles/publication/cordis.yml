@@ -116,6 +116,8 @@ patches:
         name: ../../packages/publication/src/public-record-operations.js
       - id: workspace-session-operations
         name: ../../packages/access/src/workspace-session-operations.js
+      - id: workspace-xml-import-operations
+        name: ../../packages/knowledge/src/xml/import-operations.js
       - id: knowledge-xml-operations
         name: ../../packages/knowledge/src/xml/knowledge-operations.js
       - id: identity-connection-operations

@@ -48,8 +48,15 @@ export async function pageWorkspaceSearch<Item extends { id: string; title: stri
   return keysetPage(items, { position: ({ id, title }) => ({ id, title }), compare: titlePositionOrder, limit, after, encode: cursor.encode });
 }
 
+type SearchHit = { title: string; target: { type: string; id: string }; id?: string };
+export type WorkspaceSearchSelection<Item extends SearchHit = SearchHit> = {
+  kind?: string;
+  sources: Record<string, () => readonly Item[] | Promise<readonly Item[]>>;
+  errors: PageErrors;
+  filters: readonly unknown[];
+};
 export type WorkspaceSearchPolicy<Principal> = {
-  search(actor: Principal, query: WorkspaceBookQuery): unknown;
+  prepare(actor: Principal, query: WorkspaceBookQuery): Promise<WorkspaceSearchSelection>;
   unavailable(): Error;
 };
 
@@ -65,4 +72,30 @@ export async function mergeWorkspaceSearch<Item extends { title: string; target:
   const items = (await Promise.all(sources)).flat().map(hit => ({ ...hit, id: `${hit.target.type}:${hit.id ?? hit.target.id}` }));
   const result = await page(items);
   return { items: result.items.map(({ id: _position, ...hit }) => hit), nextCursor: result.nextCursor };
+}
+
+export function selectScopedBooks<Book extends Document & { document_type: string; team_id: string | null }, Version extends Edition>(
+  index: EditionIndex<Book, Version>, books: Iterable<Book>, actor: Actor, query: WorkspaceBookQuery,
+  matches: (book: Book, edition: Version, current: boolean) => boolean, unavailable: () => Error,
+  everyEdition = false,
+) {
+  if (query.teamId && !actor.teamIds.includes(query.teamId)) throw unavailable();
+  const scoped = [...books].filter(book =>
+    (!query.types || query.types.includes(book.document_type)) && (!query.teamId || query.teamId === book.team_id));
+  return selectWorkspaceEditions(index, scoped, query.edition ?? 'effective', matches, everyEdition);
+}
+
+export async function pageWorkspaceBooks<Item extends { id: string; title: string }>(
+  db: Pick<Pool, 'query'>, actor: Actor, query: WorkspaceBookQuery, books: Item[],
+  errors: PageErrors, extensionFilters: readonly unknown[],
+) {
+  return { ...await pageWorkspaceSearch(db, actor, query, books, 'title-id', errors, extensionFilters), total: books.length };
+}
+
+export async function searchWorkspaceSources<Item extends { title: string; target: { type: string; id: string }; id?: string }>(
+  db: Pick<Pool, 'query'>, actor: Actor, query: WorkspaceBookQuery, kind: string | undefined,
+  sources: Record<string, () => readonly Item[] | Promise<readonly Item[]>>, errors: PageErrors, filters: readonly unknown[],
+) {
+  return mergeWorkspaceSearch(Object.entries(sources).filter(([key]) => !kind || key === kind).map(([, load]) => load()),
+    hits => pageWorkspaceSearch(db, actor, query, hits, `workspace-search:${kind ?? 'all'}`, errors, filters));
 }

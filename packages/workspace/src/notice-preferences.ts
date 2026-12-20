@@ -22,3 +22,7 @@ export function noticePreferences<Topic extends string>(table: Table, topics: re
     },
   };
 }
+
+export function workspaceNoticePreferences<Topic extends string>(topics: readonly Topic[]) {
+  return noticePreferences('notice_preferences', topics);
+}
