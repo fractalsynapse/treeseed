@@ -41,7 +41,7 @@ function publishingAccounts(ctx: import('cordis').Context) {
   const admin = credentials && keycloakRealmAdmin(issuer, backchannel, credentials);
   const storage = ctx.browserSessionStorage;
   return ctx.accountWorkflows.accountSignInChanges<AccountSession>({
-    pool: ctx.publishingDatabase, table: 'publishing_account_sign_in_changes', product: 'TreeSeed',
+    pool: ctx.publishingDatabase, accountModel: 'standalone', product: 'TreeSeed',
     provider: accountSignInProvider(admin, ctx.identityAccounts, providerUnavailable, missing),
     send: config.TREESEED_ACCOUNT_SMTP_URL || config.TREESEED_ACCOUNT_MAIL_FROM
       ? hostedAccountSignInMail(config.TREESEED_ACCOUNT_SMTP_URL, config.TREESEED_ACCOUNT_MAIL_FROM, 'TreeSeed', recovery)

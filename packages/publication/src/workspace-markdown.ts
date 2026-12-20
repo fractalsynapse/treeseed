@@ -79,3 +79,24 @@ export function workspaceMarkdownExports<Actor extends ActorScope, Receipt exten
     },
   };
 }
+
+export function selectEffectiveExportEditions<Book, Edition, Entry>(
+  snapshot: { books: ReadonlyMap<string, Book>; book(id: string): Book; effective(id: string): Edition | undefined },
+  requested: readonly string[] | undefined, policy: {
+    missingEdition(): Error;
+    empty(): Error;
+    entry(book: Book, edition: Edition, id: string): Entry;
+  },
+) {
+  const editions = (requested ?? [...snapshot.books.keys()]).flatMap(id => {
+    const book = snapshot.book(id);
+    const edition = snapshot.effective(id);
+    if (!edition) {
+      if (requested) throw policy.missingEdition();
+      return [];
+    }
+    return [{ edition, entry: policy.entry(book, edition, id) }];
+  });
+  if (!editions.length) throw policy.empty();
+  return editions;
+}

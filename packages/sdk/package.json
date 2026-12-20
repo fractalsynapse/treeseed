@@ -1,6 +1,6 @@
 {
   "name": "@fractalsynapse/treeseed",
-  "version": "0.1.0-beta.27",
+  "version": "0.1.0-beta.28",
   "description": "TreeSeed publishing runtime and extension SDK",
   "license": "Apache-2.0",
   "repository": {
@@ -82,6 +82,7 @@
     "./publishing/collections": "./dist/packages/publication/src/collections.js",
     "./publishing/export-storage": "./dist/packages/knowledge/src/export-storage.js",
     "./xml/historical-restore": "./dist/packages/knowledge/src/xml/historical-restore.js",
+    "./xml/archive-graph": "./dist/packages/knowledge/src/xml/archive-graph.js",
     "./xml/archive-files": "./dist/packages/knowledge/src/xml/archive-files.js",
     "./identity/invitation-delivery": "./dist/packages/access/src/invitation-delivery.js",
     "./identity/accounts": "./dist/packages/access/src/keycloak-accounts.js",
@@ -138,6 +139,7 @@
     "./profiles/publication": "./dist/profiles/publication/cordis.yml",
     "./xml/read": "./dist/packages/knowledge/src/xml/read.js",
     "./xml/review": "./dist/packages/knowledge/src/xml/review.js",
+    "./xml/import-operations": "./dist/packages/knowledge/src/xml/import-operations.js",
     "./xml/import-workflow": "./dist/packages/knowledge/src/xml/import-workflow.js",
     "./xml/historical-validation": "./dist/packages/knowledge/src/xml/historical-validation.js",
     "./publishing/transfers": "./dist/packages/publication/src/publishing-transfers.js",

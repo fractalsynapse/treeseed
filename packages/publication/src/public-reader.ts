@@ -83,3 +83,22 @@ export function publicReaderDestination(profile: { publicReaderMode?: string; pu
   if (query) destination.search = query.toString();
   return destination.href;
 }
+
+export function pagePublicSnapshot<Publication extends Entry, Book extends {
+  slug: string; kind: string; documentType: string | null; title: string; summary: string;
+}, Card>(
+  snapshot: ReturnType<typeof indexPublicEditions<Publication>>, workspace: string, query: Record<string, unknown>,
+  options: {
+    project(entry: Publication): Book;
+    includes(books: ReadonlyMap<string, Book>): (book: Book) => boolean;
+    card(book: Book & { publishedAt: string }): Card;
+    signCursor: Awaited<ReturnType<typeof workspaceCursorSigner>>;
+    facets: unknown[];
+    shelves: readonly { types: readonly string[] }[];
+  },
+) {
+  const books = livePublicEditions(snapshot).map(entry => ({ ...options.project(entry), publishedAt: entry.publishedAt }));
+  const includes = options.includes(new Map(books.map(book => [book.slug, book])));
+  const page = pagePublicEditions<Book & { publishedAt: string }>(books, workspace, query, { ...options, includes });
+  return { items: page.items.map(options.card), nextCursor: page.nextCursor };
+}
