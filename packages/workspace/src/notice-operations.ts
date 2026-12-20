@@ -5,21 +5,28 @@ import type { Json } from '../../runtime/src/digest.ts';
 import type { NoticePreferences } from './notice-preferences.ts';
 import type {} from '../../runtime/src/database.ts';
 
+type NoticePolicy = WorkspaceNoticePolicy<never, string, never, Json & { id: string }> & { delivery?: NoticeDelivery };
+
 declare module 'cordis' {
-  interface Context { workspaceNoticePolicy: WorkspaceNoticePolicy<never, string, never, Json & { id: string }> & { delivery?: NoticeDelivery }; }
+  interface Context {
+    workspaceNoticePolicy: NoticePolicy;
+    workspaceNoticeFeed: ReturnType<typeof workspaceNotices<never, string, never, Json & { id: string }>>;
+  }
 }
 
 export default definePlugin({
   catalogScoped: true,
   inject: ['workspaceNoticePolicy', 'publishingDatabase', 'publishingDataAccess'],
+  provides: ['workspaceNoticeFeed'],
   apply(ctx) {
+    ctx.provide('workspaceNoticeFeed', workspaceNotices(ctx.publishingDataAccess, ctx.workspaceNoticePolicy));
     const { delivery } = ctx.workspaceNoticePolicy;
     if (delivery) ctx.effect(() => watchNoticeDelivery(ctx.publishingDataAccess, ctx.publishingDatabase, delivery));
   },
   operations: defineOperations<never>()(ctx => ({
     pool: ctx.publishingDatabase,
     unavailable: ctx.workspaceNoticePolicy.unavailable,
-    notices: workspaceNotices(ctx.publishingDataAccess, ctx.workspaceNoticePolicy),
+    notices: ctx.workspaceNoticeFeed,
   }), {
     getNoticePreferences: scope => participantOperation(scope.unavailable, (_input, actor) => scope.notices.preferences(scope.pool, actor)),
     saveNoticePreferences: scope => participantOperation(scope.unavailable,

@@ -2,7 +2,7 @@ import type { Pool, PoolClient } from 'pg';
 import type { PublishingDataAccess } from '../../runtime/src/data-access.ts';
 import { pageWorkspaceRecords, type PageErrors } from '../../workspace/src/paging.ts';
 import type { ReasonedRevision } from '../../workspace/src/capability-grant-workflow.ts';
-import { agentGrantRecords, projectAgentGrant, activeGrantExpiry, normalizeGrantScope, assertGrantRevocable } from './agent-grants.ts';
+import { type agentGrantRecords, projectAgentGrant, activeGrantExpiry, normalizeGrantScope, assertGrantRevocable } from './agent-grants.ts';
 
 type Actor = { id: string; workspaceId: string };
 export type SponsoredGrantInput = { agentId: string; teamId?: string; targetIds?: string[]; scopes: string[]; expiresAt: string };
@@ -17,16 +17,16 @@ export type SponsoredGrantPolicy<Principal extends Actor> = {
   idempotencyConflict(message: string): Error;
 };
 
-export function sponsoredGrantWorkflow<Principal extends Actor>(policy: SponsoredGrantPolicy<Principal>) {
+export function sponsoredGrantWorkflow<Principal extends Actor>(store: typeof agentGrantRecords, policy: SponsoredGrantPolicy<Principal>) {
   async function lock(db: PoolClient, actor: Principal, id: string) {
-    const row = await agentGrantRecords.lock(db, actor, id);
+    const row = await store.lock(db, actor, id);
     if (!row) throw policy.unavailable();
     return row;
   }
   return {
     list(db: Pick<Pool, 'query'>, actor: Principal, page: { cursor?: string; limit?: number }, now: Date) {
       return pageWorkspaceRecords(db, actor, page, ['agent-grants'], policy.pageErrors, async (after, limit) =>
-        (await agentGrantRecords.list(db, actor, after, limit)).map(row => projectAgentGrant(row, now)));
+        (await store.list(db, actor, after, limit)).map(row => projectAgentGrant(row, now)));
     },
     create(data: Pick<PublishingDataAccess, 'commitIntent'>, pool: Pool, actor: Principal, input: SponsoredGrantInput, key: string, now: Date) {
       const scope = normalizeGrantScope(input);
@@ -37,7 +37,7 @@ export function sponsoredGrantWorkflow<Principal extends Actor>(policy: Sponsore
         authorize: db => policy.authorize(db, actor, input.agentId, scope),
         async execute(db) {
           const expiresAt = activeGrantExpiry(input.expiresAt, now, policy.invalid);
-          const row = await agentGrantRecords.issue(db, actor, { agentId: input.agentId, ...scope, expiresAt });
+          const row = await store.issue(db, actor, { agentId: input.agentId, ...scope, expiresAt });
           const result = projectAgentGrant(row, now);
           await policy.changed(db, actor, result, 'created');
           return result;
@@ -54,7 +54,7 @@ export function sponsoredGrantWorkflow<Principal extends Actor>(policy: Sponsore
         async authorize(db) { await lock(db, actor, id); },
         async execute(db) {
           assertGrantRevocable(await lock(db, actor, id), input.expectedRevision, now, policy.conflict);
-          const row = await agentGrantRecords.revoke(db, actor, id, now, reason);
+          const row = await store.revoke(db, actor, id, now, reason);
           const result = projectAgentGrant(row, now);
           await policy.changed(db, actor, result, 'revoked');
           return result;

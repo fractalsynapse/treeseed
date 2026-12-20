@@ -1,6 +1,6 @@
 {
   "name": "@fractalsynapse/treeseed",
-  "version": "0.1.0-beta.29",
+  "version": "0.1.0-beta.30",
   "description": "TreeSeed publishing runtime and extension SDK",
   "license": "Apache-2.0",
   "repository": {
@@ -48,6 +48,7 @@
     "./transport": "./dist/apps/api/src/gateway.js",
     "./transport/workspace": "./dist/apps/api/src/workspace-transport.js",
     "./mcp": "./dist/apps/mcp/src/gateway.js",
+    "./publishing/markdown-operations": "./dist/packages/publication/src/markdown-operations-plugin.js",
     "./publishing/workspace-markdown": "./dist/packages/publication/src/workspace-markdown.js",
     "./publishing/workflows": "./dist/packages/publication/src/publishing-workflows.js",
     "./publishing/record-publication": "./dist/packages/publication/src/record-publication.js",
@@ -172,6 +173,7 @@
     "./workspace/branding": "./dist/packages/workspace/src/branding.js",
     "./ui/workspace/branding": "./dist/packages/ui/src/workspace/WorkspaceBranding.js",
     "./workspace/notice-preferences": "./dist/packages/workspace/src/notice-preferences.js",
+    "./workspace/notice-operations": "./dist/packages/workspace/src/notice-operations.js",
     "./workspace/notice-workflow": "./dist/packages/workspace/src/notice-workflow.js",
     "./operations/participant": "./dist/packages/runtime/src/participant-operation.js",
     "./workspace/notice-feed": "./dist/packages/workspace/src/notice-feed.js",
@@ -215,6 +217,7 @@
     "./ui/account/AuthPanel.astro": "./dist/packages/ui/src/account/AuthPanel.astro",
     "./ui/account/NoticeList.astro": "./dist/packages/ui/src/account/NoticeList.astro",
     "./ui/workspace/RecordRows.astro": "./dist/packages/ui/src/workspace/RecordRows.astro",
+    "./ui/authoring/DocumentEditor": "./dist/packages/ui/src/authoring/DocumentEditor.js",
     "./ui/authoring/DraftSectionTools": "./dist/packages/ui/src/authoring/DraftSectionTools.js",
     "./ui/authoring/draft-writes": "./dist/packages/ui/src/authoring/draft-writes.js",
     "./ui/authoring/LinkedSectionEditor": "./dist/packages/ui/src/authoring/LinkedSectionEditor.js",

@@ -1,9 +1,8 @@
 import type { Pool, PoolClient } from 'pg';
 import type { PublishingDataAccess } from '../../runtime/src/data-access.ts';
-import { capabilityGrantStore, type CapabilityGrant } from './capability-grants.ts';
+import { type capabilityGrantStore, type CapabilityGrant } from './capability-grants.ts';
 import { pageWorkspaceRecords, type PageErrors } from './paging.ts';
 
-const store = capabilityGrantStore();
 type Actor = { id: string; workspaceId: string };
 type Query = Pick<Pool, 'query'>;
 export type CapabilityGrantInput = { participantId: string; teamId?: string; capabilities: string[]; reason: string };
@@ -23,7 +22,7 @@ export type CapabilityGrantPolicy<Principal extends Actor> = {
   pageErrors: PageErrors;
 };
 
-export function capabilityGrantWorkflow<Principal extends Actor>(policy: CapabilityGrantPolicy<Principal>) {
+export function capabilityGrantWorkflow<Principal extends Actor>(store: ReturnType<typeof capabilityGrantStore>, policy: CapabilityGrantPolicy<Principal>) {
   function reason(value: string) {
     const clean = value.trim();
     if (!clean) throw policy.invalid('Enter a reason for the change.');

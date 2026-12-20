@@ -1,5 +1,5 @@
 version: 1
-digest: 6c8fa166853480a90c3986e5bf0f527ce8100dc2121b81129969dbde70aaeb05
+digest: 5eba242777e95b8484b2df0db11ddec2a9cff3a62c08710ef38d90df99f1b6a4
 name: publication
 plugins:
   - publishing-database
@@ -20,10 +20,10 @@ plugins:
   - default-catalog
   - default-transport
   - shared-workspace-pages
+  - shared-documents-pages
   - working-groups
   - application-runtime
   - publishing-branding
-  - publishing-notices
   - oidc-handoffs
   - publishing-data-access
   - publishing-books
@@ -31,6 +31,7 @@ plugins:
   - publishing-collections
   - publishing-transfers
   - publishing-accounts
+  - publishing-notices
   - publishing-search
   - publishing-browser
   - published-collection-operations
