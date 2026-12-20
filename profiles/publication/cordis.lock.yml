@@ -1,5 +1,5 @@
 version: 1
-digest: a2d76167e8f3c0a48f7cf6f5150abf06b47182d33a1a65cf5b22e8247a270b43
+digest: 380d82ba918366bc1b8ba5698b1f8e80c5a3cc51db0829419bdf8284d0b587b3
 name: publication
 plugins:
   - publishing-database
@@ -169,6 +169,8 @@ migrations:
     checksum: 3902f51a1fb2d807cb0ae9b22536e43e56816b0bfb8de66917d41c8c8efd8ae3
   - id: identity-schema/008_shared_identity.sql
     checksum: 28164c326ef37d553d5ef08f40f0306d980650244ab3c15087aa431085ab55f3
+  - id: identity-schema/011_invitation_account_deliveries.sql
+    checksum: e8c31b97abb9c11c48c2fb638ff9b00fe7705b15886a581bd1699c9acf95be6d
   - id: xml-schema/010_shared_xml.sql
     checksum: 8bdf0301e89669891dd1623f18683b2b151635e2d6f777ea81f578ed995f51b4
   - id: oidc-handoffs/009_oidc_handoffs.sql
