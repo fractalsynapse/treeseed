@@ -19,6 +19,8 @@ const sharedProjections = {
   xmlSeries: '(SELECT id, workspace_id, profile, audience, scope, owner_id, owner_kind, head_id FROM knowledge_xml_series)',
   xmlSnapshot: '(SELECT id, workspace_id, series_id, snapshot_at, content_digest, sha256, bytes, counts, pins FROM knowledge_xml_snapshots)',
   xmlBackupRecipe: '(SELECT snapshot_id, prefix_digest, blobs FROM knowledge_xml_backup_recipes)',
+  xmlRestoration: '(SELECT workspace_id, source_workspace_id FROM knowledge_xml_restoration)',
+  xmlTemplateRelease: '(SELECT snapshot_id FROM knowledge_xml_template_releases)',
 } as const;
 
 export function readProjection(name: keyof typeof sharedProjections) {

@@ -1,6 +1,8 @@
 import type { Context } from 'cordis';
 import { definePlugin, type NativeRoute } from '../../../../packages/sdk/src/sdk.ts';
 import { publishingPageOperations, publishingNativeHandlers } from './browser-plugin.ts';
+import { standaloneWorkspaceId } from '../../../../packages/workspace/src/working-groups.ts';
+import type {} from '../../../../packages/runtime/src/data-access.ts';
 
 const native: NativeRoute[] = [
   {id: 'publishing-sign-in', path: '/auth/sign-in', method: 'GET', forOperation: 'workspace' },
@@ -12,6 +14,11 @@ const transferAdapter = (ctx: Context) => ({ transfers: ctx.publishingTransfers 
 export default definePlugin({
   catalogScoped: true,
   inject: ['publishingBrowser', 'publishingTransfers'],
+  prepareRequires: ['publishingDataAccess'],
+  async prepare(transaction, ctx) {
+    const name = 'TreeSeed';
+    await ctx.publishingDataAccess.workspaces.prepareInstalledWorkspace(transaction, { name, initial: { id: standaloneWorkspaceId, name } });
+  },
   routes: [
     {id: 'workspace', forOperation: 'workspace', pattern: '/work', entrypoint: './../pages/workspace.astro'},
     {id: 'publishing-group', pattern: '/work/groups/[group]', entrypoint: './../pages/publishing-group.astro'},

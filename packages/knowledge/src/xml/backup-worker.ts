@@ -26,15 +26,10 @@ export async function runBackupJob<Job>(pool: Pool, lockKey: string, operations:
 
 type Query = Pick<PoolClient, 'query'>;
 
-export async function claimBackup<Job extends QueryResultRow>(db: Query, scope: { kind: 'installation' } | { kind: 'workspace'; id: string }) {
-  // The profile selects its queue and its archive contents independently.
-  const workspace = scope.kind === 'workspace';
-  const table = workspace ? 'knowledge_xml_backup_jobs' : 'tree_transfer_backups';
-  const start = workspace ? ',started_at=clock_timestamp()' : '';
-  const filter = workspace ? 'workspace_id=$1 AND ' : '';
-  const { rows: [job] } = await db.query<Job>(`UPDATE ${table} SET state='creating'${start} WHERE id=(
-    SELECT id FROM ${table} WHERE ${filter}state IN ('creating','queued')
+export async function claimBackup<Job extends QueryResultRow>(db: Query, workspace: string, installation = false) {
+  const { rows: [job] } = await db.query<Job>(`UPDATE knowledge_xml_backup_jobs SET state='creating',started_at=clock_timestamp() WHERE id=(
+    SELECT id FROM knowledge_xml_backup_jobs WHERE workspace_id=$1 AND (series_id IS NULL)=$2 AND state IN ('creating','queued')
       ORDER BY (state='creating') DESC,requested_at,id LIMIT 1
-  ) RETURNING *`, scope.kind === 'workspace' ? [scope.id] : []);
+  ) RETURNING *`, [workspace, installation]);
   return job;
 }

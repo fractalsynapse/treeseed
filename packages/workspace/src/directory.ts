@@ -1,4 +1,5 @@
 import type { PoolClient } from 'pg';
+import { randomUUID } from 'node:crypto';
 import { pageOrderedWorkspaceItems, type PageErrors } from './paging.ts';
 
 export function visibleGroups<Group extends { id: string }>(groups: readonly Group[], permitted: readonly string[]) {
@@ -35,6 +36,13 @@ type GroupQuery = { cursor?: string; limit?: number };
 type DirectoryActor = { id: string; workspaceId: string };
 export type WorkspaceGroup = { id: string; name: string; description: string };
 
+export async function saveWorkspaceGroup(db: Query, workspace: string, group: WorkspaceGroup, position: number) {
+  await db.query(`INSERT INTO tree_groups (id, workspace_id, stable_id, name, description, position)
+    VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (workspace_id, stable_id)
+    DO UPDATE SET name=EXCLUDED.name, description=EXCLUDED.description, position=EXCLUDED.position`,
+  [randomUUID(), workspace, group.id, group.name, group.description, position]);
+}
+
 export type WorkspaceDirectoryPolicy<Actor, Group extends WorkspaceGroup, Result extends { id: string }> = {
   permitted(actor: Actor): readonly string[];
   project(group: Group): Result;
@@ -57,5 +65,20 @@ export function workspaceDirectory<Actor extends DirectoryActor, Group extends W
       return pageOrderedWorkspaceItems(db, actor.workspaceId, query, items,
         limit => JSON.stringify(['teams', actor.id, actor.workspaceId, items, limit]), errors);
     },
+  };
+}
+
+export function persistedWorkspaceDirectory<Actor extends DirectoryActor, Result extends { id: string }>(
+  db: Query, policy: WorkspaceDirectoryPolicy<Actor, WorkspaceGroup, Result>,
+) {
+  async function directory(actor: Actor) {
+    const { rows } = await db.query<WorkspaceGroup>(`SELECT coalesce(stable_id, id::text) AS id, name, description
+      FROM tree_groups WHERE workspace_id=$1 ORDER BY position, name COLLATE "C", coalesce(stable_id, id::text)`, [actor.workspaceId]);
+    return workspaceDirectory(rows, policy);
+  }
+  return {
+    async list(actor: Actor) { return (await directory(actor)).list(actor); },
+    async get(actor: Actor, id: string) { return (await directory(actor)).get(actor, id); },
+    async page(actor: Actor, query: GroupQuery, errors: PageErrors) { return (await directory(actor)).page(actor, query, db, errors); },
   };
 }

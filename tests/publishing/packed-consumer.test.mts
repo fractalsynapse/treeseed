@@ -158,7 +158,7 @@ import EditionHeading from '@fractalsynapse/treeseed/ui/EditionHeading.astro';
   const runnable = { ...profile, patches: [...profile.patches, ...[
     'publishing-database', 'publishing-policy', 'publishing-releases', 'publishing-document-versions', 'publishing-data-access',
     'working-groups', 'publishing-books', 'publishing-collections', 'browser-session-storage', 'publishing-identity',
-    'publishing-presentation', 'publishing-browser', 'publishing-export-storage', 'identity-accounts', 'publishing-transfers', 'publishing-accounts', 'publishing-branding', 'publishing-search', 'publishing-notices', 'workspace-schema', 'identity-schema', 'oidc-handoffs',
+    'publishing-presentation', 'publishing-browser', 'publishing-export-storage', 'identity-accounts', 'publishing-transfers', 'publishing-accounts', 'publishing-branding', 'publishing-search', 'publishing-notices', 'workspace-schema', 'identity-schema', 'xml-schema', 'oidc-handoffs',
   ].map(id => ({ id, disabled: true }))] };
   await writeProfile('derivative', runnable);
   const lockPath = 'profiles/derivative/cordis.lock.yml';

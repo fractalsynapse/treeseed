@@ -3,6 +3,7 @@ import type { PoolClient } from 'pg';
 export type ArchiveStorageRow = Record<string, string | null>;
 const coreTables = {
   workspace: 'workspaces',
+  workspaceGroup: 'tree_groups',
   document: 'documents',
   edition: 'document_editions',
   effectiveEdition: 'effective_editions',
@@ -13,6 +14,27 @@ const coreTables = {
   markdownExport: 'knowledge_exports',
   xmlSeries: 'knowledge_xml_series',
   xmlSnapshot: 'knowledge_xml_snapshots',
+  participant: 'workspace_participants',
+  participantIdentity: 'participant_identities',
+  verifiedAddress: 'bundled_verified_addresses',
+  identityConnection: 'identity_connections',
+  identityRecoveryCase: 'identity_recovery_cases',
+  identityRecoveryProof: 'identity_recovery_proofs',
+  accountSignInChange: 'account_sign_in_changes',
+  organizationSettingsEvent: 'organization_settings_events',
+  brandAsset: 'organization_brand_assets',
+  organizationPresentationEvent: 'organization_presentation_events',
+  organizationSignIn: 'organization_sign_in',
+  authorityGrant: 'authority_grants',
+  agentGrant: 'agent_grants',
+  project: 'progress_projects',
+  noticePreference: 'notice_preferences',
+  noticeRead: 'notice_reads',
+  xmlTemplate: 'knowledge_xml_templates',
+  xmlTemplateRelease: 'knowledge_xml_template_releases',
+  xmlBackupJob: 'knowledge_xml_backup_jobs',
+  xmlImport: 'knowledge_xml_imports',
+  xmlBackupRecipe: 'knowledge_xml_backup_recipes',
 } as const;
 
 export type ArchiveBinding = { name: string; resource?: keyof typeof coreTables };
@@ -46,7 +68,7 @@ export async function inspectArchiveSchema(db: Pick<PoolClient, 'query'>, bindin
   const names = new Map(bindings.map(binding => [physicalTable(binding), binding.name]));
   const { rows: tables } = await db.query<{ tablename: string }>("SELECT tablename FROM pg_tables WHERE schemaname='public'");
   const infrastructure = new Set(['installation_workspace', 'idempotent_writes', 'publication_previews',
-    'treeseed_schema_migrations', 'tree_users', 'browser_sessions', 'oidc_handoffs', 'tree_groups', 'tree_members', 'tree_collections']);
+    'treeseed_schema_migrations', 'tree_users', 'browser_sessions', 'oidc_handoffs', 'tree_members', 'tree_collections']);
   if (tables.some(({ tablename }) => !names.has(tablename) && !infrastructure.has(tablename) && !exclusions.has(tablename))) {
     throw new Error('The database contains records without an archive disposition.');
   }

@@ -4,7 +4,7 @@ import type { Actor } from '../../access/src/publishing-identity.ts';
 import type { ExportStorage } from '../../knowledge/src/export-storage.ts';
 import { storeArchiveBackup } from '../../knowledge/src/xml/archive-files.ts';
 import { xmlHeader, xmlRecords } from '../../knowledge/src/xml/format.ts';
-import { claimBackup, runBackupJob } from '../../knowledge/src/xml/backup-worker.ts';
+import { finishInstallationBackup, installationBackupJobs, queueInstallationBackup, runInstallationBackup } from '../../knowledge/src/xml/workspace-backups.ts';
 import type { PublishingBooks } from '../../knowledge/src/publishing-editions.ts';
 import { knowledgeFileLimits, readKnowledgeFile, KnowledgeFileError } from '../../knowledge/src/xml/read.ts';
 import { reviewArchiveWrites, isArchiveDataError } from '../../knowledge/src/xml/review.ts';
@@ -18,7 +18,6 @@ import { capturePublishingArchive, finishPublishingRestore, readPublishingArchiv
 import type {} from '../../knowledge/src/export-storage.ts';
 import type {} from '../../runtime/src/database.ts';
 
-type Job = { id: string; owner_id: string; state: 'queued' | 'creating' | 'ready' | 'failed'; requested_at: Date; export_id: string | null };
 type Export = { id: string; group_id: string | null; profile: 'current_edition' | 'historical_knowledge'; created_at: Date; sha256: string; bytes: string };
 type Payload = ({ kind: 'import' } & EditionImport) | { kind: 'restore'; archive: PublishingArchive; source: string; snapshot: string; asOf: string };
 type Receipt = ({ kind: 'import' } & Awaited<ReturnType<typeof importEditions>>) | { kind: 'restore'; mode: 'recovery' | 'test-copy'; snapshot: string };
@@ -57,7 +56,7 @@ export function publishingTransfers(pool: Pool, storage: ExportStorage, groups: 
         const { bytes, sha256 } = await make(db, time);
         await db.query(`INSERT INTO tree_transfer_exports (id, group_id, profile, owner_id, created_at, sha256, bytes)
           VALUES ($1,$2,$3,$4,$5,$6,$7)`, [id, group, profile, actor.id, time, sha256, bytes]);
-        if (!group) await db.query("UPDATE tree_transfer_backups SET state='ready',export_id=$1 WHERE id=$1", [id]);
+        if (!group) await finishInstallationBackup(db, id);
       });
     } catch (error) {
       await removeUnregistered(id);
@@ -101,37 +100,29 @@ export function publishingTransfers(pool: Pool, storage: ExportStorage, groups: 
   async function backUp(actor: Actor) {
     requirePublishingAdministrator(actor);
     const id = randomUUID();
-    await pool.query("INSERT INTO tree_transfer_backups (id,owner_id,state) VALUES ($1,$2,'queued')", [id, actor.id]);
+    await queueInstallationBackup(pool, id, actor.id);
     return id;
   }
 
   async function backupJobs(actor: Actor) {
     requirePublishingAdministrator(actor);
-    const { rows } = await pool.query<Job>('SELECT * FROM tree_transfer_backups ORDER BY requested_at DESC,id LIMIT 10');
-    return rows;
+    return installationBackupJobs(pool);
   }
 
   function tick() {
-    return runBackupJob(pool, 'treeseed-publishing-backup', {
-      claim: worker => claimBackup<Job>(worker, { kind: 'installation' }),
-      async execute(job) {
-        await removeUnregistered(job.id);
-        await saveExport({ id: job.owner_id }, null, job.id, async (db, time) => {
-          const { archive, blobs } = await capturePublishingArchive(db, storage.archive);
-          function* prefix() {
-            yield* xmlHeader(publishingXmlFormat, { id: job.id, profile: 'historical_knowledge', asOf: time }, 'TreeSeed installation');
-            yield* xmlRecords(archive);
-          }
-          const output = await storeArchiveBackup(storage.archive, job.id, prefix(), async () => blobs);
-          if (output.bytes > knowledgeFileLimits.archive) throw new KnowledgeFileError(413, 'The archive exceeds the restore size limit.');
-          return output;
-        });
-      },
-      async fail(worker, job, error) {
-        console.error('Publishing backup failed', error instanceof Error ? error.message : 'Unknown error');
-        await worker.query("UPDATE tree_transfer_backups SET state='failed' WHERE id=$1 AND state<>'ready'", [job.id]);
-      },
-    });
+    return runInstallationBackup(pool, async job => {
+      await removeUnregistered(job.id);
+      await saveExport({ id: job.owner_id }, null, job.id, async (db, time) => {
+        const { archive, blobs } = await capturePublishingArchive(db, storage.archive);
+        function* prefix() {
+          yield* xmlHeader(publishingXmlFormat, { id: job.id, profile: 'historical_knowledge', asOf: time }, 'TreeSeed installation');
+          yield* xmlRecords(archive);
+        }
+        const output = await storeArchiveBackup(storage.archive, job.id, prefix(), async () => blobs);
+        if (output.bytes > knowledgeFileLimits.archive) throw new KnowledgeFileError(413, 'The archive exceeds the restore size limit.');
+        return output;
+      });
+    }, error => console.error('Publishing backup failed', error instanceof Error ? error.message : 'Unknown error'));
   }
 
   async function review(actor: Actor, file: File, group: string | null, title: string) {

@@ -2,6 +2,7 @@ import { definePlugin } from '../../../../packages/sdk/src/sdk.ts';
 
 export default definePlugin({
   catalogScoped: true,
+  webComponents: { signInSettings: './SignInSettingsPanel.astro' },
   routes: [
     {id: 'workspace', forOperation: 'getWorkHome', pattern: '/work', entrypoint: './workspace-home.astro', components: ['workspaceLayout', 'homeParticipation', 'homeMembership']},
     {id: 'search', forOperation: 'search', pattern: '/work/search', entrypoint: './workspace-search.astro', components: ['workspaceLayout']},

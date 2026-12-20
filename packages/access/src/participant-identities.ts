@@ -22,21 +22,27 @@ export const participantIdentities = {
     [issuer, subject, provider, workspace ?? null]);
     return row;
   },
-  async insert(db: Query, { participantId, issuer, subject, provider }: Binding, mode: 'new' | 'fixture' | 'relink' = 'new') {
+  async insert(db: Query, { participantId, issuer, subject, provider }: Binding, mode: 'new' | 'fixture' | 'relink' = 'new', linkedAt?: Date) {
     const id = `identity_${randomUUID()}`;
     const conflict = mode === 'fixture' ? 'ON CONFLICT DO NOTHING' : mode === 'relink'
       ? `ON CONFLICT (issuer, subject) WHERE NOT restore_detached DO UPDATE SET revoked_at = NULL, linked_at = now()
          WHERE participant_identities.participant_id = EXCLUDED.participant_id AND participant_identities.provider = EXCLUDED.provider
            AND participant_identities.revoked_at IS NOT NULL` : '';
-    const { rows: [row] } = await db.query<Link>(`INSERT INTO participant_identities (id, participant_id, provider, issuer, subject)
-      VALUES ($1,$2,$3,$4,$5) ${conflict} RETURNING id, participant_id AS "participantId"`, [id, participantId, provider, issuer, subject]);
+    const { rows: [row] } = await db.query<Link>(`INSERT INTO participant_identities (id, participant_id, provider, issuer, subject, linked_at)
+      VALUES ($1,$2,$3,$4,$5,COALESCE($6,now())) ${conflict} RETURNING id, participant_id AS "participantId"`, [id, participantId, provider, issuer, subject, linkedAt]);
     return row;
   },
-  async createParticipant(db: Query, workspace: string, displayName: string, binding: ProviderProof) {
+  async createParticipant(db: Query, workspace: string, displayName: string, binding: ProviderProof, linkedAt?: Date) {
     const participantId = `participant_${randomUUID()}`;
     await db.query('INSERT INTO workspace_participants (id, workspace_id, display_name) VALUES ($1,$2,$3)', [participantId, workspace, displayName]);
-    const identity = await participantIdentities.insert(db, { ...binding, participantId });
+    const identity = await participantIdentities.insert(db, { ...binding, participantId }, 'new', linkedAt);
     return identity;
+  },
+  async lockRecoveryPair(db: Query, first: Link, second: Link) {
+    const { rowCount } = await db.query(`SELECT 1 FROM participant_identities
+      WHERE ((id = $1 AND participant_id = $2) OR (id = $3 AND participant_id = $4)) AND ${live} ORDER BY id FOR SHARE`,
+    [first.id, first.participantId, second.id, second.participantId]);
+    return rowCount === 2;
   },
   async lockLinks(db: Query, participant: string) {
     await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`identity-links:${participant}`]);

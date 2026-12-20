@@ -37,6 +37,7 @@
     "cordis": "4.0.0-rc.14",
     "diff": "9.0.0",
     "hono": "4.13.23",
+    "jose": "6.2.19",
     "markdown-it": "15.0.3",
     "node-addon-require-builtin": "0.1.0",
     "nodemailer": "10.6.7",

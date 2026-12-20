@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import type { Actor } from '../../access/src/publishing-identity.ts';
 import { PublishingError, recordId, titleText } from '../../runtime/src/record-input.ts';
-import { assignGroupRole, workspaceDirectory } from './directory.ts';
+import { assignGroupRole, persistedWorkspaceDirectory, saveWorkspaceGroup } from './directory.ts';
 import { inTransaction } from '../../runtime/src/postgres.ts';
 
 type Database = Pick<PoolClient, 'query'>;
@@ -16,7 +16,8 @@ const ranks = { reader: 1, editor: 2, publisher: 3 };
 async function requireGroupRole(db: Database, actor: Actor, group: string, role: GroupRole) {
   recordId(group);
   const { rows: [membership] } = await db.query<{ role: GroupRole | null }>(
-    'SELECT m.role FROM tree_groups g LEFT JOIN tree_members m ON m.group_id = g.id AND m.user_id = $2 WHERE g.id = $1', [group, actor.id]);
+    'SELECT m.role FROM tree_groups g LEFT JOIN tree_members m ON m.group_id = g.id AND m.user_id = $2 WHERE g.id = $1 AND g.workspace_id = $3',
+  [group, actor.id, standaloneWorkspaceId]);
   if (!membership || (!actor.administrator && !membership.role)) throw new PublishingError(404, 'Record unavailable.');
   if (!actor.administrator && ranks[membership.role!] < ranks[role]) throw new PublishingError(403, 'Your group role does not permit this change.');
 }
@@ -24,14 +25,14 @@ async function requireGroupRole(db: Database, actor: Actor, group: string, role:
 export function workingGroups(pool: Pool) {
   async function groups(actor: Actor) {
     const { rows } = await pool.query<{ id: string; name: string; role: GroupRole }>(
-      "SELECT g.id, g.name, CASE WHEN $2 THEN 'publisher' ELSE m.role END AS role FROM tree_groups g LEFT JOIN tree_members m ON m.group_id = g.id AND m.user_id = $1 WHERE $2 OR m.role IS NOT NULL ORDER BY g.name",
-      [actor.id, actor.administrator]);
+      "SELECT g.id, g.name, CASE WHEN $2 THEN 'publisher' ELSE m.role END AS role FROM tree_groups g LEFT JOIN tree_members m ON m.group_id = g.id AND m.user_id = $1 WHERE g.workspace_id = $3 AND ($2 OR m.role IS NOT NULL) ORDER BY g.name",
+      [actor.id, actor.administrator, standaloneWorkspaceId]);
     return rows;
   }
 
   async function createGroup(actor: Actor, name: string) {
     if (!actor.administrator) throw new PublishingError(403, 'Only the installation administrator can manage groups.');
-    const result = await pool.query('INSERT INTO tree_groups VALUES ($1, $2) ON CONFLICT (name) DO NOTHING', [randomUUID(), titleText(name)]);
+    const result = await pool.query('INSERT INTO tree_groups (id,name) VALUES ($1,$2) ON CONFLICT (workspace_id,name) DO NOTHING', [randomUUID(), titleText(name)]);
     if (result.rowCount === 0) throw new PublishingError(409, 'A group already has that name.');
   }
 
@@ -56,7 +57,7 @@ export function workingGroups(pool: Pool) {
     return rows;
   }
 
-  return { groups, createGroup, setMember, roster, requireRole: requireGroupRole, directory: workspaceDirectory };
+  return { groups, createGroup, setMember, roster, requireRole: requireGroupRole, directory: persistedWorkspaceDirectory, save: saveWorkspaceGroup };
 }
 
 export type WorkingGroups = ReturnType<typeof workingGroups>;

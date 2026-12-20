@@ -180,6 +180,10 @@ export type SharedPageContext<BookProjection extends Book = Book, Releases = Rel
     canManageIdentity(account: Account): boolean;
     csrf(request: Request): string;
     endpoint: string; brandEndpoints: Record<BrandSlot, string>;
+    signInPresentation: {
+      localName: string; localLabel: string; endpoint: string;
+      read(request: Request): Promise<import('../../../../packages/access/src/sign-in-presentation.ts').SignInSettings | undefined>;
+    };
     wordmarkTreatment?: { brightness: number; contrast: number };
   };
   workspaceEntry(request: Request, url: URL): Promise<Entry>;
