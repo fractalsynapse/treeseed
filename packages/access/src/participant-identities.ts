@@ -38,6 +38,41 @@ export const participantIdentities = {
     const identity = await participantIdentities.insert(db, { ...binding, participantId }, 'new', linkedAt);
     return identity;
   },
+  async linkedParticipants(db: Query, workspace: string) {
+    const { rows } = await db.query<{ id: string; name: string }>(`SELECT p.id, p.display_name AS name
+      FROM workspace_participants p WHERE p.workspace_id = $1 AND EXISTS (
+        SELECT 1 FROM participant_identities i WHERE i.participant_id = p.id AND i.revoked_at IS NULL AND NOT i.restore_detached)`, [workspace]);
+    return rows;
+  },
+  async participantWithIdentity(db: Query, workspace: string, id: string) {
+    const { rowCount } = await db.query(`SELECT 1 FROM workspace_participants p JOIN participant_identities i ON i.participant_id = p.id
+      WHERE p.workspace_id = $1 AND p.id = $2 AND i.revoked_at IS NULL LIMIT 1`, [workspace, id]);
+    return Boolean(rowCount);
+  },
+  async addressOwners(db: Query, workspace: string, email: string, scope: { provider?: string; verifiedBy?: Date; attached?: boolean } = {}) {
+    const { rows } = await db.query<{ participant_id: string; subject: string; display_name: string | null }>(`
+      SELECT i.participant_id, i.subject, p.display_name
+      FROM bundled_verified_addresses a JOIN participant_identities i ON i.id = a.identity_id
+      LEFT JOIN workspace_participants p ON p.id = i.participant_id AND p.workspace_id = a.workspace_id
+      WHERE a.workspace_id = $1 AND a.email = $2 AND i.revoked_at IS NULL
+        AND ($3::text IS NULL OR i.provider = $3) AND ($4::timestamptz IS NULL OR a.verified_at <= $4)
+        AND (NOT $5::boolean OR NOT i.restore_detached) LIMIT 2`,
+    [workspace, email, scope.provider ?? null, scope.verifiedBy ?? null, scope.attached ?? false]);
+    return rows;
+  },
+  async participantForIdentity(db: Query, identity: string) {
+    const { rows: [row] } = await db.query<{ participant_id: string }>('SELECT participant_id FROM participant_identities WHERE id = $1', [identity]);
+    return row?.participant_id;
+  },
+  async exactSubject(db: Query, identity: string) {
+    const { rows: [row] } = await db.query<{ subject: string }>('SELECT subject FROM participant_identities WHERE id = $1', [identity]);
+    return row?.subject;
+  },
+  async linkedSince(db: Query, identity: string, participant: string, provider: string) {
+    const { rows: [row] } = await db.query<{ linked_at: Date }>(`SELECT linked_at FROM participant_identities
+      WHERE id = $1 AND participant_id = $2 AND provider = $3 AND revoked_at IS NULL`, [identity, participant, provider]);
+    return row?.linked_at;
+  },
   async lockRecoveryPair(db: Query, first: Link, second: Link) {
     const { rowCount } = await db.query(`SELECT 1 FROM participant_identities
       WHERE ((id = $1 AND participant_id = $2) OR (id = $3 AND participant_id = $4)) AND ${live} ORDER BY id FOR SHARE`,

@@ -1,5 +1,7 @@
 import { definePlugin } from '../../sdk/src/sdk.ts';
 import { pollTask } from '../../runtime/src/poll-task.ts';
+import type { InvitationDeliveryJob, InvitationQueuePolicy } from './invitation-queue.ts';
+import type {} from './installed-identity.ts';
 import type { keycloakAccounts } from './keycloak-accounts.ts';
 
 export type InvitationDeliveryResult = 'sent' | 'existing_account' | 'needs_review';
@@ -39,20 +41,37 @@ export function watchInvitationDelivery<Job extends InvitationEnrollment>(policy
   }, () => console.error('An invitation delivery could not be recorded.'), 2_000);
 }
 
+export type InvitationDeliveryExtension = InvitationQueuePolicy & {
+  paused(): Promise<boolean>;
+  recordSubject(job: InvitationDeliveryJob, subject: string): Promise<boolean>;
+  returnAddress(job: InvitationDeliveryJob): { clientId: string; allow: URL; redirect: URL };
+};
+
 declare module 'cordis' {
   interface Context {
-    invitationDeliveryPolicy: () => InvitationDeliveryPolicy<never> | undefined;
+    invitationDeliveryPolicy: InvitationDeliveryExtension;
     invitationAccountDelivery: { stop(): Promise<void> };
   }
 }
 
 export default definePlugin({
   catalogScoped: true,
-  inject: ['invitationDeliveryPolicy'],
+  inject: ['invitationDeliveryPolicy', 'installedWorkspaceIdentity', 'identityAccounts', 'publishingDataAccess', 'publishingDatabase'],
   provides: ['invitationAccountDelivery'],
   apply(ctx) {
-    const policy = ctx.invitationDeliveryPolicy();
-    const stop = policy ? watchInvitationDelivery(policy) : async () => {};
+    const { installedWorkspaceIdentity: { admin }, invitationDeliveryPolicy: policy } = ctx;
+    const queue = ctx.publishingDataAccess.invitationQueue.worker(ctx.publishingDatabase, policy);
+    const stop = admin ? watchInvitationDelivery({
+      ...queue, paused: policy.paused, recordSubject: policy.recordSubject,
+      async open(job) {
+        const accounts = ctx.identityAccounts(await admin());
+        return { accounts, async prepareReturn() {
+          const { clientId, allow, redirect } = policy.returnAddress(job);
+          await accounts.ensureActionEmailClient(clientId, allow);
+          return { clientId, redirect };
+        } };
+      },
+    }) : async () => {};
     ctx.effect(() => stop);
     ctx.provide('invitationAccountDelivery', { stop });
   },

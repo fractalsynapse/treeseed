@@ -1,3 +1,4 @@
+import { readProjection } from '../../../runtime/src/read-projections.ts';
 import type { PublishingDataAccess } from '../../../runtime/src/data-access.ts';
 import type { PoolClient } from 'pg';
 import { digestJson } from '../../../runtime/src/digest.ts';
@@ -22,7 +23,7 @@ export async function inspectHistoricalGraph(publishing: Pick<PublishingDataAcce
   return { edges: edges.sort((a, b) => relation(a).localeCompare(relation(b), 'en')) };
 }
 
-function scope(publishing: Pick<PublishingDataAccess, 'readProjection'>, table: ArchiveTable, workspace: string) {
+function scope(table: ArchiveTable, workspace: string) {
   if (table.resource === 'workspace') return { where: 't.id=$1', params: [workspace] };
   const predicates: string[] = [];
   const params: unknown[] = [];
@@ -31,8 +32,8 @@ function scope(publishing: Pick<PublishingDataAccess, 'readProjection'>, table: 
   if (table.resource === 'accountSignInChange') predicates.push("t.state='saved'");
   if (table.resource === 'xmlBackupJob') predicates.push("t.state IN ('ready','failed')");
   if (table.resource === 'xmlSnapshot') predicates.push(`NOT EXISTS (
-    SELECT 1 FROM ${publishing.readProjection('xmlSeries')} s WHERE s.id=t.series_id AND s.profile='template' AND s.audience='public'
-      AND NOT EXISTS (SELECT 1 FROM ${publishing.readProjection('xmlTemplateRelease')} r WHERE r.snapshot_id=t.id))`);
+    SELECT 1 FROM ${readProjection('xmlSeries')} s WHERE s.id=t.series_id AND s.profile='template' AND s.audience='public'
+      AND NOT EXISTS (SELECT 1 FROM ${readProjection('xmlTemplateRelease')} r WHERE r.snapshot_id=t.id))`);
   return { where: predicates.length ? predicates.join(' AND ') : 'true', params };
 }
 
@@ -53,7 +54,7 @@ function prose(row: ArchiveRow): string | undefined {
   return undefined;
 }
 
-export async function* readArchiveRecords(publishing: Pick<PublishingDataAccess, 'archive' | 'readProjection'>, db: PoolClient, layout: ArchiveLayout, physical: string, logical: string, policy: {
+export async function* readArchiveRecords(publishing: Pick<PublishingDataAccess, 'archive'>, db: PoolClient, layout: ArchiveLayout, physical: string, logical: string, policy: {
   inventory: readonly ArchiveTable[];
   logicalTargets: readonly string[];
   additionalLinks(table: ArchiveTable, row: ArchiveRow, exists: (key: string) => boolean): NonNullable<XmlRecord['links']>;
@@ -67,7 +68,7 @@ export async function* readArchiveRecords(publishing: Pick<PublishingDataAccess,
   for (const table of inventory) {
     const edges = layout.edges.filter(edge => edge.source === table.name);
     const refs = edges.map(edge => ({ from: edge.from, to: edge.to, target: archiveTables.get(edge.target)! }));
-    for await (const { data, targets } of publishing.archive.readArchiveTable(db, table, refs, scope(publishing, table, physical))) {
+    for await (const { data, targets } of publishing.archive.readArchiveTable(db, table, refs, scope(table, physical))) {
       const row = Object.fromEntries(table.columns.map(column => [column, canonicalId(column, table, data[column], physical, logical)]));
       const links = targets.flatMap((parts, index) => {
         if (!parts) return [];

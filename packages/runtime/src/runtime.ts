@@ -61,6 +61,7 @@ export async function mountProfile(plan: PluginPlan, mode: 'serve' | 'command' |
   const commands = new Map<string, PluginCommand>();
   root.provide('treeseedCommands', commands);
   const contributions: ApplicationContributions = { operations: [], requestContexts: [], readiness: [], native: [] };
+  const bindOperations: (() => void)[] = [];
   let transport: (() => ApplicationContributions['transport']) | undefined;
   try {
     await root.use(Fs, { baseUrl: pathToFileURL(plan.root + '/').href });
@@ -76,14 +77,16 @@ export async function mountProfile(plan: PluginPlan, mode: 'serve' | 'command' |
         }
         if (mode !== 'serve' || !plugin) continue;
         const { ctx, config: mountedConfig } = fiber;
-        const exported = plugin.operations?.bind(ctx, mountedConfig) ?? {};
         const handlers = plugin.commands?.bind(ctx, mountedConfig) ?? {};
         for (const id of manifest.commands ?? []) commands.set(id, handlers[id]!);
-        for (const { id, replace } of plan.operations.filter(item => item.owner === manifest.id)) {
-          const handle = exported[id];
-          if (typeof handle !== 'function') throw new Error(`Missing operation handler: ${id}.`);
-          contributions.operations.push({ id, replace, handle });
-        }
+        bindOperations.push(() => {
+          const exported = plugin.operations?.bind(ctx, mountedConfig) ?? {};
+          for (const { id, replace } of plan.operations.filter(item => item.owner === manifest.id)) {
+            const handle = exported[id];
+            if (typeof handle !== 'function') throw new Error(`Missing operation handler: ${id} (${manifest.id}).`);
+            contributions.operations.push({ id, replace, handle });
+          }
+        });
         if (plugin.transport && plan.transportOwner === manifest.id) {
           const configureTransport = plugin.transport;
           transport = () => configureTransport(ctx, mountedConfig);
@@ -103,6 +106,7 @@ export async function mountProfile(plan: PluginPlan, mode: 'serve' | 'command' |
       }
     }
     if (mode === 'serve') {
+      for (const bind of bindOperations) bind();
       contributions.transport = transport?.();
       const application = root.get('treeseedApplication');
       if (application) await application.configure(contributions);
