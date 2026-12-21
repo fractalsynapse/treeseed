@@ -1,4 +1,5 @@
 ---
+import type { ReaderOptions } from '@fractalsynapse/treeseed/reader';
 import BookReader from './BookReader.astro';
 import EditionHeading from './EditionHeading.astro';
 import { CopyCitation } from './CopyCitation.js';
@@ -8,11 +9,12 @@ interface Props {
   book: { title: string; summary: string; editionNumber: number | null; versionId: string | null;
     publishedAt: string; editionPath: string; publicPath: string; bodyMarkdown: string };
   current?: { versionId: string | null; editionNumber: number | null } | null;
+  readerOptions?: ReaderOptions;
   exact?: boolean; productName: string; typeLabel: string; quoteTitle: boolean; citationTitle: string;
   currentEditionArrow?: boolean; featuredSection?: { id: string; title: string; text: string }; library: { href: string; label: string }; editionLinks: Link[];
   relations: { relationsFirst: boolean; relatedLabel: string; related: { title: string; links: Link[]; compactSpacing?: boolean }[] };
 }
-const { book, current, exact, productName, typeLabel, quoteTitle, citationTitle, currentEditionArrow, featuredSection, library, editionLinks, relations } = Astro.props;
+const { book, current, exact, readerOptions, productName, typeLabel, quoteTitle, citationTitle, currentEditionArrow, featuredSection, library, editionLinks, relations } = Astro.props;
 const published = new Intl.DateTimeFormat('en-US', { dateStyle: 'long', timeZone: 'America/New_York' }).format(new Date(book.publishedAt));
 const earlier = exact && current !== undefined && current?.versionId !== book.versionId;
 const publicationState = !exact || current !== undefined;
@@ -26,7 +28,7 @@ const citation = `${productName}. ${quoteTitle ? `“${book.title}.”` : `${boo
     <nav class="reader-nav" aria-label="Document navigation">
       <a href={library.href} aria-label={library.label}>← {library.label}</a>
     </nav>
-    <BookReader markdown={book.bodyMarkdown} {featuredSection} {...relations} compactReader reader hasReference>
+    <BookReader markdown={book.bodyMarkdown} {readerOptions} {featuredSection} {...relations} compactReader reader hasReference>
       <EditionHeading slot="header" title={book.title} summary={book.summary} {typeLabel} compactReader>
         <div class="edition-controls">
           <div class="edition-metadata">

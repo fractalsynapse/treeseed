@@ -94,6 +94,8 @@ patches:
         name: ../../apps/web/src/publishing/transfer-feature.js
       - id: published-collection-operations
         name: ../../packages/publication/src/collection-operations.js
+      - id: shared-web-layouts
+        name: ../../apps/web/src/shared-pages/layouts-plugin.js
       - id: shared-workspace-pages
         name: ../../apps/web/src/shared-pages/workspace-routes.js
       - id: shared-public-reader-pages

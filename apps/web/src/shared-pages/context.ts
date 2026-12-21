@@ -1,3 +1,4 @@
+import type { ReaderOptions } from '../../../../packages/knowledge/src/reader.ts';
 import type { AuthoringPages, ReadingPages } from './document-types.ts';
 import type { AgentGrantPages, AuthorityPages } from './grant-types.ts';
 import type { seriesMetadata } from '../../../../packages/knowledge/src/xml/snapshots.ts';
@@ -61,6 +62,7 @@ type Notice = {
 };
 
 export type SharedPageContext<BookProjection extends Book = Book, Releases = ReleasePages> = {
+  readerOptions?(markdown: string): ReaderOptions;
   unavailable: { path: string; home: { href: string; label: string }; library: { href: string; label: string } };
   entry: { workspace: string; signIn: string; signedIn(request: Request): Promise<boolean> };
   auth: {

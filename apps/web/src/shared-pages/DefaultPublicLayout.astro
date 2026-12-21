@@ -1,0 +1,37 @@
+---
+import DefaultPageFrame from './DefaultPageFrame.astro';
+import logo from '../../../../packages/ui/src/assets/treeseed-logo.png';
+
+interface Props {
+  title: string;
+  mainClass?: string;
+  back?: { href: string; label: string };
+}
+const { title, mainClass, back } = Astro.props;
+---
+<DefaultPageFrame {title}>
+  <header class="public-default-header">
+    <a class="public-default-brand" href="/"><img src={logo.src} alt="" />TreeSeed</a>
+    <nav aria-label="Main navigation">
+      <a href="/">Public library</a>
+      <a href="/work">Workspace</a>
+    </nav>
+  </header>
+  <main id="main" class:list={['public-default-main', mainClass]}>
+    {back && <a href={back.href}>← {back.label}</a>}
+    <slot />
+  </main>
+</DefaultPageFrame>
+
+<style>
+  .public-default-header, .public-default-header nav, .public-default-brand {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px;
+  }
+  .public-default-header {
+    justify-content: space-between; padding: 12px clamp(16px, 4vw, 48px);
+    background: var(--surface); border-bottom: 1px solid var(--divider);
+  }
+  .public-default-brand { gap: 8px; font-weight: 700; text-decoration: none; }
+  .public-default-brand img { width: 32px; height: 32px; }
+  .public-default-main { max-width: 82rem; margin-inline: auto; padding: clamp(16px, 4vw, 48px); }
+</style>

@@ -1,0 +1,16 @@
+---
+import '@fontsource-variable/geist';
+import '@fontsource-variable/space-grotesk';
+import '../../../../packages/ui/src/theme.css';
+import PageFrame from '../../../../packages/ui/src/public/PageFrame.astro';
+import logo from '../../../../packages/ui/src/assets/treeseed-logo.png';
+import type { BrandProfile } from '../../../../packages/workspace/src/branding-contract.js';
+
+interface Props { title: string; }
+const { title } = Astro.props;
+const { publishingBrandProfile } = Astro.locals as { publishingBrandProfile?: () => Promise<BrandProfile> };
+const branding = (await publishingBrandProfile?.())?.profile.branding;
+---
+<PageFrame {title} product="TreeSeed" icon={branding?.faviconPath ?? logo.src} skipLink>
+  <slot />
+</PageFrame>

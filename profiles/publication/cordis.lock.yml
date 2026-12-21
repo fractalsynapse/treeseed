@@ -1,5 +1,5 @@
 version: 1
-digest: bceff2d7017495d56210eb92a213f4e0e66a0fb20d7cf79a4db2951c102bc1b0
+digest: db31744088d5961a6d12414698f533d6c1dac049c050d838cb5464cced40638a
 name: publication
 plugins:
   - publishing-database
@@ -21,6 +21,7 @@ plugins:
   - xml-schema
   - default-catalog
   - default-transport
+  - shared-web-layouts
   - shared-workspace-pages
   - shared-documents-pages
   - default-broker-administration

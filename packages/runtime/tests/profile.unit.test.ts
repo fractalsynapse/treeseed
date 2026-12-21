@@ -15,7 +15,7 @@ async function fixture(t: TestContext) {
   await mkdir(dirname(filename), { recursive: true });
   await writeFile(filename, '{}');
   async function plugin(
-    metadata: Pick<PluginManifest, 'id' | 'requires' | 'provides' | 'routes' | 'webComponents' | 'configSchema' | 'migrations' | 'catalogScoped' | 'defaultProvider'> & { sdk?: number },
+    metadata: Pick<PluginManifest, 'id' | 'requires' | 'provides' | 'routes' | 'webComponents' | 'configSchema' | 'migrations' | 'catalogScoped' | 'defaultProvider' | 'defaultComponentProvider'> & { sdk?: number },
     apply: string, imports = '',
   ) {
     const { id, requires: inject, sdk = 3, ...contributions } = metadata;
@@ -110,7 +110,7 @@ test('ordered bundles can configure native Cordis modules and disable entries by
   await ctx.fiber.dispose();
 });
 
-test('a derivative binds an installed Astro page and supplies its declared layout', async t => {
+test('a derivative inherits a layout and can override it for an installed Astro page', async t => {
   const { directory, filename, plugin } = await fixture(t);
   const installed = join(directory, 'node_modules', 'fixture-pages');
   await mkdir(installed, { recursive: true });
@@ -124,14 +124,20 @@ test('a derivative binds an installed Astro page and supplies its declared layou
     id: 'home', pattern: '/', entrypoint: 'fixture-pages/home.astro', components: ['frame'],
   }] }, 'apply() {}');
   const layout = await plugin({ id: 'layout', webComponents: { frame: './layout.astro' } }, 'apply() {}');
+  const defaultLayoutPath = join(directory, 'default-layout.astro');
+  await writeFile(defaultLayoutPath, '<article><slot /></article>');
+  const fallback = await plugin({ id: 'fallback', defaultComponentProvider: true,
+    webComponents: { frame: './default-layout.astro' } }, 'apply() {}');
   const other = await plugin({ id: 'other', webComponents: { frame: './layout.astro' } }, 'apply() {}');
   await assert.rejects(resolveProfile(filename, { patches: [{ insert: [route] }] }), /requires Web component frame/);
-  await assert.rejects(resolveProfile(filename, { patches: [{ insert: [route, layout, other] }] }), /Select one provider for component:frame/);
+  const inherited = await resolveProfile(filename, { patches: [{ insert: [route, fallback] }] });
+  assert.equal(inherited.webComponents.get('frame'), defaultLayoutPath);
+  await assert.rejects(resolveProfile(filename, { patches: [{ insert: [route, fallback, layout, other] }] }), /Select one provider for component:frame/);
   const replacement = await resolveProfile(filename, {
     patches: [{ insert: [route, layout, other] }], replace: { 'component:frame': 'other' },
   });
   assert.equal(replacement.webComponents.get('frame'), layoutPath);
-  const profile = { patches: [{ insert: [route, layout] }] };
+  const profile = { patches: [{ insert: [route, layout, fallback] }] };
   const plan = await resolveProfile(filename, profile);
   assert.equal(plan.routes[0]?.entrypoint, join(installed, 'home.astro'));
   assert.equal(plan.webComponents.get('frame'), layoutPath);

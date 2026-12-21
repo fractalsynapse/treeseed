@@ -92,6 +92,8 @@ Use the exported Astro components and React controls from the owning package. Pa
 
 - Account pages can use `/ui/account/AuthPanel.astro`, `/ui/account/SignInChoices`, `/ui/account/AccountLinks`, and `/ui/account/NoticeList.astro`. Identity adapters retain product-specific account binding and recovery decisions. TreeSeed supplies continuation proof, provider settings, grant storage, and recovery case persistence.
 - Workspace pages can use `/ui/workspace/WorkspaceShell.astro`, `/ui/workspace/RecordRows.astro`, `/ui/workspace/CollectionPager.astro`, and `/ui/workspace/RecordCommand`. Supply authorized navigation, UI actions, and data projected by the selected service. Product-scoped grants and notice topics can use the shared workspace repositories.
+- The publication profile supplies the `workspaceLayout`, `projectLayout`, `authLayout`, `publicLayout`, and `publicPageFrame` slots. Add a `webComponents` entry for an individual slot to customize it. A shared route still needs its declared domain panels and page data.
+- `/reader` handles Markdown headings and Unicode passage offsets. Supply `ReaderOptions.paragraphHeading` for a custom section convention. Use the same options when validating a saved selection, and expose them through `SharedPageContext.readerOptions` for shared pages.
 - Publishing pages can use `/ui/reader/PublicEdition.astro`, `/ui/authoring/EditionText.astro`, `/ui/authoring/SectionDiff`, and `/ui/publication/PublicationControls`. Supply exact edition links, the publication policy, and any related records. `/publishing/public-pack` assembles a public Markdown pack from approved shelves and release projections.
 
 ## Reuse publishing transfers

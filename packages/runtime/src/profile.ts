@@ -54,7 +54,7 @@ async function resolvePlugin(selection: Parameters<typeof pluginFile>[0]): Promi
   const config = row.config === undefined ? {} : row.config;
   const manifest: PluginManifest = {
     id: row.id, sdk: sdkVersion, requires, provides: plugin?.provides ?? (typeof provided === 'string' ? [provided] : provided),
-    defaultProvider: plugin?.defaultProvider,
+    defaultProvider: plugin?.defaultProvider, defaultComponentProvider: plugin?.defaultComponentProvider,
     configSchema: plugin?.configSchema, routes: plugin?.routes, webComponents: plugin?.webComponents,
     operations: plugin?.operations?.ids,
     commands: plugin?.commands?.ids, commandRequires: plugin?.commandRequires, migrations: plugin?.migrations,
@@ -64,6 +64,9 @@ async function resolvePlugin(selection: Parameters<typeof pluginFile>[0]): Promi
     native: plugin?.native,
   };
   if (manifest.defaultProvider && !manifest.provides?.length) throw new Error(`Default provider ${row.id} must declare a service.`);
+  if (manifest.defaultComponentProvider && !Object.keys(manifest.webComponents ?? {}).length) {
+    throw new Error(`Default Web component provider ${row.id} must declare a component.`);
+  }
   if (plugin?.configSchema !== undefined) {
     const validate = ajv.compile(plugin.configSchema);
     if (!validate(config)) throw new Error(`Invalid config for ${row.id}: ${ajv.errorsText(validate.errors)}`);
@@ -88,10 +91,12 @@ function select(plugins: ResolvedPlugin[], kind: string, keys: (manifest: Plugin
   for (const { manifest } of plugins) {
     for (const key of keys(manifest)) candidates.set(key, [...candidates.get(key) ?? [], manifest.id]);
   }
-  const defaults = new Set(plugins.filter(plugin => plugin.manifest.defaultProvider).map(plugin => plugin.manifest.id));
+  const defaults = new Set(plugins.filter(({ manifest }) =>
+    (kind === 'service' && manifest.defaultProvider) || (kind === 'component' && manifest.defaultComponentProvider))
+    .map(({ manifest }) => manifest.id));
   return new Map([...candidates].map(([key, owners]) => {
     const slot = `${kind}:${key}`;
-    const regular = kind === 'service' ? owners.filter(owner => !defaults.has(owner)) : owners;
+    const regular = owners.filter(owner => !defaults.has(owner));
     return [key, selectOwner(Object.hasOwn(replace, slot) || !regular.length ? owners : regular, slot, replace, used)!];
   }));
 }

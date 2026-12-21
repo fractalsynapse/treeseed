@@ -5,28 +5,32 @@ const renderInline = markdown.renderer.renderInline.bind(markdown.renderer);
 markdown.renderer.rules.softbreak = () => ' ';
 markdown.renderer.rules.hardbreak = () => '<br>';
 
-export type PassageAnchor = { sourceType: 'document' | 'argument'; sourceId: string; versionId: string;
-  sectionId: string; start: number; end: number; quote: string };
+export type PassageAnchor = { sectionId: string; start: number; end: number; quote: string };
+
+export type ReaderOptions = {
+  sectionNumbers?: boolean;
+  sectionAnchors?: ReadonlyMap<number, string>;
+  paragraphHeading?(paragraph: string): string | undefined;
+};
 
 function passageBlock(sectionId: string, start: number, html: string, id?: string, prefix = '') {
   const prefixLength = prefix ? ` data-reader-prefix-length="${prefix.length}"` : '';
   return `<span${id ? ` id="${markdown.utils.escapeHtml(id)}"` : ''} data-reader-section="${markdown.utils.escapeHtml(sectionId)}" data-reader-start="${start}"${prefixLength}>${prefix}${html}</span>`;
 }
 
-export function renderBookMarkdown(text: string, idPrefix = '', options: { sectionNumbers?: boolean; sectionAnchors?: ReadonlyMap<number, string> } = {}) {
+export function renderBookMarkdown(text: string, idPrefix = '', options: ReaderOptions = {}) {
   const tokens = markdown.parse(text, {});
   const headings: { id: string; title: string }[] = [];
   const displayPrefixes = new Map<number, string>();
   const repeats = new Map<string, number>();
   const used = new Set<string>();
-  const bylawBook = /^#{1,6}\s+Article [IVXLCDM]+[.·\s]/im.test(text);
   for (const [index, token] of tokens.entries()) {
     if (token.type === 'heading_close' && token.tag === 'h1') token.tag = 'h2';
-    const clause = bylawBook && token.type === 'paragraph_open' && token.level === 0
-      ? /^\s*\*\*(\d+(?:\.\d+)+\s+[^\n]+?)\*\*/.exec(tokens[index + 1]?.content ?? '') : null;
-    if (token.type !== 'heading_open' && !clause) continue;
+    const paragraphTitle = token.type === 'paragraph_open' && token.level === 0
+      ? options.paragraphHeading?.(tokens[index + 1]?.content ?? '') : undefined;
+    if (token.type !== 'heading_open' && !paragraphTitle) continue;
     if (token.tag === 'h1') token.tag = 'h2';
-    const title = clause ? clause[1].replace(/\.$/, '') : tokens[index + 1]?.children?.map((child) => child.content).join('') || 'Section';
+    const title = paragraphTitle || tokens[index + 1]?.children?.map((child) => child.content).join('') || 'Section';
     const key = title.normalize('NFKD').replace(/\p{Mark}/gu, '').toLowerCase()
       .replace(/[^a-z0-9]+/g, '-').slice(0, 108).replace(/^-|-$/g, '') || 'section';
     let count = (repeats.get(key) ?? 0) + 1;
@@ -36,7 +40,7 @@ export function renderBookMarkdown(text: string, idPrefix = '', options: { secti
     repeats.set(key, count);
     token.attrSet('id', id);
     headings.push({ id, title });
-    if (options.sectionNumbers && !clause) displayPrefixes.set(index + 1, `${headings.length}. `);
+    if (options.sectionNumbers && !paragraphTitle) displayPrefixes.set(index + 1, `${headings.length}. `);
   }
   let current = 'start';
   while (used.has(current)) current = `-${current}`;
@@ -93,8 +97,8 @@ export function renderBookMarkdown(text: string, idPrefix = '', options: { secti
   return { headings, sections, passages, initialId, html };
 }
 
-export function matchesReaderPassage(markdown: string, anchor: Pick<PassageAnchor, 'sectionId' | 'start' | 'end' | 'quote'>) {
-  const section = renderBookMarkdown(markdown).sections.get(anchor.sectionId);
+export function matchesReaderPassage(markdown: string, anchor: PassageAnchor, options: ReaderOptions = {}) {
+  const section = renderBookMarkdown(markdown, '', options).sections.get(anchor.sectionId);
   if (section === undefined || anchor.start < 0 || anchor.end <= anchor.start) return false;
   const characters = [...section];
   return anchor.end <= characters.length && characters.slice(anchor.start, anchor.end).join('') === anchor.quote;

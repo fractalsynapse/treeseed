@@ -1,9 +1,10 @@
 ---
-import { renderBookMarkdown } from '@fractalsynapse/treeseed/reader';
+import { renderBookMarkdown, type ReaderOptions } from '@fractalsynapse/treeseed/reader';
 
 type Link = { path: string; title: string };
 interface Props {
   markdown: string;
+  readerOptions?: ReaderOptions;
   featuredSection?: { id: string; title: string; text: string };
   preview?: boolean;
   compactReader?: boolean;
@@ -14,10 +15,10 @@ interface Props {
   related?: { title: string; links: Link[]; compactSpacing?: boolean }[];
 }
 const {
-  markdown, featuredSection, preview = false, compactReader, reader = Astro.slots.has('header'),
+  markdown, readerOptions, featuredSection, preview = false, compactReader, reader = Astro.slots.has('header'),
   hasReference = Astro.slots.has('reference'), relationsFirst = false, relatedLabel = 'Related records', related = [],
 } = Astro.props;
-const { html, headings } = renderBookMarkdown(markdown);
+const { html, headings } = renderBookMarkdown(markdown, '', readerOptions);
 const published = reader && !preview;
 ---
 <div class:list={['public-book', { reader, preview, published, 'compact-reader-content': compactReader }]}>
