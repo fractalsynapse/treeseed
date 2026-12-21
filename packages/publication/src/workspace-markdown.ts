@@ -2,6 +2,7 @@ import type { Pool, PoolClient } from 'pg';
 import type { PublishingDataAccess } from '../../runtime/src/data-access.ts';
 import type { OperationChannel } from '../../runtime/src/operations.ts';
 import type { Json } from '../../runtime/src/digest.ts';
+import { selectEffectiveEditions, exactEditionsVisible } from '../../knowledge/src/documents.ts';
 import type { ArtifactStore } from '../../knowledge/src/artifacts.ts';
 
 export type WorkspaceMarkdownOperations<Actor> = {
@@ -80,7 +81,7 @@ export function workspaceMarkdownExports<Actor extends ActorScope, Receipt exten
   };
 }
 
-export function selectEffectiveExportEditions<Book, Edition, Entry>(
+export function selectEffectiveExportEditions<Book extends { id: string }, Edition, Entry>(
   snapshot: { books: ReadonlyMap<string, Book>; book(id: string): Book; effective(id: string): Edition | undefined },
   requested: readonly string[] | undefined, policy: {
     missingEdition(): Error;
@@ -88,15 +89,37 @@ export function selectEffectiveExportEditions<Book, Edition, Entry>(
     entry(book: Book, edition: Edition, id: string): Entry;
   },
 ) {
-  const editions = (requested ?? [...snapshot.books.keys()]).flatMap(id => {
-    const book = snapshot.book(id);
-    const edition = snapshot.effective(id);
-    if (!edition) {
-      if (requested) throw policy.missingEdition();
-      return [];
-    }
-    return [{ edition, entry: policy.entry(book, edition, id) }];
+  const editions = selectEffectiveEditions(snapshot, requested, policy.missingEdition, true).map(({ book, edition }) => {
+    const { id } = book;
+    return { edition, entry: policy.entry(book, edition, id) };
   });
   if (!editions.length) throw policy.empty();
   return editions;
+}
+
+export function workspaceMarkdownSelection<Actor extends ActorScope, Book extends { id: string }, Edition, Snapshot extends {
+  books: ReadonlyMap<string, Book>; book(id: string): Book; effective(id: string): Edition | undefined; exact(id: string, version: string): unknown;
+}>(data: Pick<PublishingDataAccess, 'workspaces' | 'exports'>, policy: {
+  snapshot(db: Pool | PoolClient, actor: Actor, at: Date): Promise<Snapshot>;
+  unavailable(): Error;
+  missingEdition(): Error;
+  empty(): Error;
+  entry(snapshot: Snapshot, book: Book, edition: Edition, id: string): MarkdownEdition;
+  render(db: PoolClient, snapshot: Snapshot, entries: { entry: MarkdownEdition; edition: Edition }[], title: string):
+    Promise<Iterable<string> | AsyncIterable<string>>;
+}): Pick<WorkspaceMarkdownExportPolicy<Actor, SavedReceipt>, 'visibleEditions' | 'prepare'> {
+  return {
+    async visibleEditions(db, actor, editions) {
+      return exactEditionsVisible(await policy.snapshot(db, actor, new Date()), editions);
+    },
+    async prepare(db, actor, cutoff, selection) {
+      const workspace = await data.workspaces.readWorkspace(db, actor.workspaceId);
+      if (!workspace) throw policy.unavailable();
+      const snapshot = await policy.snapshot(db, actor, cutoff);
+      const entries = data.exports.orderExportEditions(selectEffectiveExportEditions(snapshot, selection, {
+        ...policy, entry: (book, edition, id) => policy.entry(snapshot, book, edition, id),
+      }));
+      return { editions: entries.map(({ entry }) => entry), body: await policy.render(db, snapshot, entries, workspace.name) };
+    },
+  };
 }

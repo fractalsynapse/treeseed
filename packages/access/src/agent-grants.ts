@@ -25,6 +25,12 @@ export function selectRecordAuthority(actor: { grants?: GrantAuthority[] }, capa
 }
 
 export const agentGrantRecords = {
+  async directory(db: Query, workspace: string, ids: readonly string[]) {
+    if (!ids.length) return new Map<string, Pick<AgentGrantRecord, 'id' | 'sponsor_id' | 'agent_id'>>();
+    const { rows } = await db.query<Pick<AgentGrantRecord, 'id' | 'sponsor_id' | 'agent_id'>>(
+      'SELECT id, sponsor_id, agent_id FROM agent_grants WHERE workspace_id = $1 AND id = ANY($2::text[])', [workspace, ids]);
+    return new Map(rows.map(row => [row.id, row]));
+  },
   async active(db: Query, workspace: string, agentId: string, now: Date) {
     const { rows } = await db.query<AgentGrantRecord>(`SELECT * FROM agent_grants WHERE workspace_id = $1 AND agent_id = $2
       AND revoked_at IS NULL AND expires_at > $3 ORDER BY cardinality(target_ids) DESC, created_at DESC, id`, [workspace, agentId, now]);

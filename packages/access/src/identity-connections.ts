@@ -16,6 +16,12 @@ export function matchesBroker(broker: BrokerReference | undefined, row: Pick<Con
 }
 
 export const identityConnections = {
+  async directory(db: Query, workspace: string, ids: readonly string[]) {
+    if (!ids.length) return new Map<string, Pick<ConnectionRow, 'id' | 'provider'>>();
+    const { rows } = await db.query<Pick<ConnectionRow, 'id' | 'provider'>>(
+      'SELECT id, provider FROM identity_connections WHERE workspace_id = $1 AND id = ANY($2::text[])', [workspace, ids]);
+    return new Map(rows.map(row => [row.id, row]));
+  },
   async provision(db: Query, workspace: string, providers: Record<string, BrokerReference>) {
     for (const [provider, broker] of Object.entries(providers)) {
       await db.query(`INSERT INTO identity_connections (id, workspace_id, provider, issuer, client_id, credential_ref, state)
