@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -41,7 +41,9 @@ function prepareLocal(root: string, config: Deployment) {
       }
     }
     cpSync(assets('keycloak.Dockerfile'), join(staging, 'identity/Dockerfile'));
-    cpSync(assets('initialize.sh'), join(staging, 'initialize.sh'));
+    const initializer = join(staging, 'initialize.sh');
+    cpSync(assets('initialize.sh'), initializer);
+    chmodSync(initializer, 0o755);
     writeFileSync(join(staging, 'realm.json'), JSON.stringify(realmFor(config), null, 2) + '\n');
     rmSync(output, { recursive: true, force: true });
     renameSync(staging, output);
