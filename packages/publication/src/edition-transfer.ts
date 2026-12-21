@@ -3,30 +3,12 @@ import type { PoolClient } from 'pg';
 import type { Actor } from '../../access/src/publishing-identity.ts';
 import { insertDocument, insertEdition } from '../../knowledge/src/documents.ts';
 import type { Edition } from '../../knowledge/src/publishing-editions.ts';
-import { xmlKey, type XmlRecord } from '../../knowledge/src/xml/format.ts';
+import { xmlKey } from '../../knowledge/src/xml/format.ts';
 import type { KnowledgeFile } from '../../knowledge/src/xml/read.ts';
-import { invalidTransfer, transferData, transferRecord } from '../../knowledge/src/xml/transfer-format.ts';
+import { invalidTransfer, transferData } from '../../knowledge/src/xml/transfer-format.ts';
 import { standaloneWorkspaceId as workspace } from '../../workspace/src/working-groups.ts';
 
-export function editionRecords(editions: Edition[], collection?: { id: string; title: string }): XmlRecord[] {
-  const pins = new Set(editions.map(edition => edition.id));
-  const books = new Map(editions.map(edition => [edition.book_id, edition]));
-  const records = [...books.values()].map(edition => transferRecord('book', edition.book_id,
-    { id: edition.book_id, title: edition.title }, { title: edition.title }));
-  const versions = editions.map(edition => {
-    const related = edition.related && pins.has(edition.related) ? edition.related : null;
-    return transferRecord('edition', edition.id, { ...edition, related }, {
-      title: edition.title, markdown: edition.markdown, links: [
-        { relation: 'book', target: xmlKey('book', edition.book_id) },
-        ...(related ? [{ relation: 'related', target: xmlKey('edition', related) }] : []),
-      ],
-    });
-  });
-  return collection ? [transferRecord('collection', collection.id, { ...collection }, {
-    title: collection.title,
-    links: editions.map((edition, index) => ({ relation: 'edition', target: xmlKey('edition', edition.id), ordinal: index + 1 })),
-  }), ...records, ...versions] : [...records, ...versions];
-}
+export { editionRecords } from '../../knowledge/src/xml/edition-records.ts';
 
 const titleValid = (title: unknown): title is string => typeof title === 'string' && !!title.trim() && title.trim().length <= 160;
 const markdownValid = (text: unknown): text is string => typeof text === 'string' && !!text.trim() && text.length <= 2_000_000;

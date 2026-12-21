@@ -16,11 +16,11 @@ const { account } = entry;
 const cursor = Astro.url.searchParams.get('cursor');
 const page = await invitations.read(Astro.request, cursor);
 if (!page) return Astro.rewrite(unavailable.path);
-const { back, limited, compact, heading, introduction, empty, section } = invitations.present(account);
+const { back, limited, compact, shellClass, backClass, heading, introduction, empty, section } = invitations.present(account);
 ---
 <WorkspaceLayout mainClass="account-invitations" title={heading} displayName={account.displayName} capabilities={account.capabilities} {limited}
-  admission={limited && !compact} accountNotices={compact}>
-  <a class={compact ? 'workspace-back' : 'back-to-membership'} href={back.href}>← {back.label}</a>
+  {shellClass} accountNotices={compact}>
+  <a class={backClass ?? 'workspace-back'} href={back.href}>← {back.label}</a>
   {compact ? <header class="workspace-heading"><div><h1>{heading}</h1><p>{introduction}</p></div></header>
     : <><h1>{heading}</h1><p class="invitation-intro">{introduction}</p>
       <InvitationNavigation {account} {limited} /></>}

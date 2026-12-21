@@ -1,0 +1,7 @@
+---
+const { events }: { events: { id: string; action?: string; eventType?: string; recordedAt?: string; createdAt?: string }[] } = Astro.props;
+---
+{events.length ? <ul>{events.map(event => <li>
+  <strong>{event.action ?? event.eventType ?? event.id}</strong>
+  {(event.recordedAt ?? event.createdAt) && <p><time datetime={event.recordedAt ?? event.createdAt}>{new Date(event.recordedAt ?? event.createdAt!).toLocaleString('en', { timeZone: 'UTC' })}</time></p>}
+</li>)}</ul> : <p>No events match these filters.</p>}

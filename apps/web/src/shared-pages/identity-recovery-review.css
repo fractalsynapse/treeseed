@@ -1,0 +1,23 @@
+.identity-recovery-review .review-content { display: grid; gap: 15px; margin-top: 17px; }
+.identity-recovery-review .recovery-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; border-radius: 6px; padding: 17px 21px; background: var(--positive-tint); }
+.identity-recovery-review .recovery-summary.attention { background: var(--attention-tint); }
+.identity-recovery-review .recovery-summary h2, .identity-recovery-review .verification h2 { margin: 0; font-weight: 650; letter-spacing: -.038em; }
+.identity-recovery-review .recovery-summary h2 { font-size: clamp(22px, 2vw, 28px); }
+.identity-recovery-review .verification h2 { font-size: clamp(23px, 2.15vw, 31px); }
+.identity-recovery-review .recovery-summary p { margin: 6px 0 0; color: var(--secondary); }
+.identity-recovery-review .proof-row p { margin: 3px 0 0; color: var(--secondary); font-size: 14px; }
+.identity-recovery-review .proof-row > div { min-width: 0; }
+.identity-recovery-review .proof-row strong { font-weight: 680; }
+.identity-recovery-review .verification { margin: 0; padding: 20px 22px; border-radius: 9px; }
+.identity-recovery-review .verification ul:not(.impact-checklist) { margin: 13px 0 0; }
+.identity-recovery-review .verification .proof-row { gap: 10px 20px; padding-block: 11px; }
+.identity-recovery-review .verification .proof-status, .identity-recovery-review .recovery-summary .proof-status { display: inline-flex; align-items: center; min-height: 26px; padding: 3px 8px; font-size: 13px; font-weight: 660; }
+.identity-recovery-review .verification .proof-row:last-child { padding-bottom: 0; }
+.identity-recovery-review .impact-checklist { list-style: disc; margin: 13px 0 0; padding-inline-start: 22px; }
+.identity-recovery-review .impact-checklist li { padding: 0; border: 0; }
+.identity-recovery-review .verification .record-command { margin-top: 15px; }
+@media (max-width: 760px) {
+  .identity-recovery-review .review-content { margin-top: 13px; }
+  .identity-recovery-review .recovery-summary { padding: 15px; flex-wrap: wrap; }
+  .identity-recovery-review .verification { padding: 16px 15px; }
+}

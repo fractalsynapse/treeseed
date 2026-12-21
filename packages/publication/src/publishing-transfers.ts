@@ -8,6 +8,8 @@ import { archiveRestore, isArchiveDataError } from '../../knowledge/src/xml/revi
 import { invalidTransfer, publishingXmlFormat, transferXml } from '../../knowledge/src/xml/transfer-format.ts';
 import type { WorkingGroups } from '../../workspace/src/working-groups.ts';
 import { definePlugin } from '../../sdk/src/sdk.ts';
+import { commitIntent } from '../../runtime/src/idempotency.ts';
+import { standaloneWorkspaceId } from '../../workspace/src/working-groups.ts';
 import { inTransaction } from '../../runtime/src/postgres.ts';
 import { PublishingError, recordId } from '../../runtime/src/record-input.ts';
 import { editionRecords, importEditions, markdownImport, readEditionImport, type EditionImport } from './edition-transfer.ts';
@@ -117,7 +119,7 @@ export function publishingTransfers(pool: Pool, storage: ExportStorage, groups: 
     });
   }
 
-  async function review(actor: Actor, file: File, group: string | null, title: string) {
+  async function review(actor: Actor, file: File, group: string | null, title: string, key?: string) {
     if (!file.size) throw invalidTransfer('Choose a file to review.');
     if (file.size > (group ? knowledgeFileLimits.document : knowledgeFileLimits.archive)) throw new KnowledgeFileError(413, 'The file exceeds the import size limit.');
     if (group) await groups.requireRole(pool, actor, group, 'editor');
@@ -143,13 +145,25 @@ export function publishingTransfers(pool: Pool, storage: ExportStorage, groups: 
         sha256 = createHash('sha256').update(bytes).digest('hex');
       }
     }
-    await withTransferDataErrors(() => inTransaction(pool, async db => {
+    const write = async (db: PoolClient) => {
       if (payload.kind === 'restore') await restoreWorkflow(actor.id).review(db, payload.archive);
       await db.query('DELETE FROM tree_transfer_reviews WHERE receipt IS NULL AND expires_at<=now()');
       await db.query(`INSERT INTO tree_transfer_reviews (id,owner_id,group_id,sha256,payload,expires_at)
         VALUES ($1,$2,$3,$4,$5,now()+interval '24 hours')`, [id, actor.id, group, sha256, JSON.stringify(payload)]);
-    }));
-    return id;
+      return id;
+    };
+    if (!key) return withTransferDataErrors(() => inTransaction(pool, write));
+    return withTransferDataErrors(() => commitIntent(pool, {
+      workspaceId: standaloneWorkspaceId, actorId: actor.id, targetId: group ?? standaloneWorkspaceId,
+      operationId: 'stageKnowledgeXmlImport', idempotencyKey: key, normalizedInput: { group, sha256, title },
+    }, {
+      async authorize(db, replay) {
+        if (group) await groups.requireRole(db, actor, group, 'editor');
+        else requirePublishingAdministrator(actor);
+        if (replay) await getReview(db, actor, replay);
+      },
+      execute: write,
+    }, message => new PublishingError(409, message)));
   }
 
   async function getReview(db: Pick<Pool, 'query'>, actor: Actor, id: string, lock = false) {

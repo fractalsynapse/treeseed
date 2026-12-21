@@ -4,7 +4,7 @@ export default definePlugin({
   catalogScoped: true,
   webComponents: { signInSettings: './SignInSettingsPanel.astro' },
   routes: [
-    {id: 'workspace', forOperation: 'getWorkHome', pattern: '/work', entrypoint: './workspace-home.astro', components: ['workspaceLayout', 'homeParticipation', 'homeMembership']},
+    {id: 'workspace', forOperation: 'getWorkHome', pattern: '/work', entrypoint: './workspace-home.astro', components: ['workspaceLayout', 'homeParticipation', 'homeSecondaryPanel']},
     {id: 'search', forOperation: 'search', pattern: '/work/search', entrypoint: './workspace-search.astro', components: ['workspaceLayout']},
     {id: 'notices', forOperation: 'listNotices', pattern: '/work/account/notices', entrypoint: './notices.astro', components: ['workspaceLayout', 'noticeNavigation']},
     {id: 'account', forOperation: 'getSession', pattern: '/work/account', entrypoint: './account.astro', components: ['workspaceLayout', 'noticeNavigation', 'accountSections']},
@@ -14,6 +14,7 @@ export default definePlugin({
     {id: 'admin-publications', entrypoint: './publications.astro', components: ['workspaceLayout']},
     {id: 'publication-preview', entrypoint: './publication-preview.astro', components: ['workspaceLayout', 'publicationPreviewBody']},
     {id: 'agent-grants', entrypoint: './agent-grants.astro', components: ['workspaceLayout', 'noticeNavigation']},
+    {id: 'admin-identity-recovery', forOperation: 'getIdentityRecoveryCase', entrypoint: './identity-recovery-review.astro', components: ['workspaceLayout']},
     {id: 'admin-identity', entrypoint: './identity-connections.astro', components: ['workspaceLayout', 'signInSettings']},
     {id: 'admin-organization', entrypoint: './workspace-settings.astro', components: ['workspaceLayout', 'signInSettings']},
     {id: 'knowledge-xml-admin', entrypoint: './backups.astro', components: ['workspaceLayout', 'templateAdministration']},

@@ -1,4 +1,4 @@
-<#import "treeseed-page.ftl" as theme>
+<#import "product-page.ftl" as theme>
 <#assign initiated = isAppInitiatedAction??>
 <@theme.page title=msg("emailVerifyTitle")>
   <p class="treeseed-intro"><#if verifyEmail??>${msg('emailVerifyInstruction1', verifyEmail)}<#else>${msg('emailVerifyInstruction4', user.email)}</#if></p>

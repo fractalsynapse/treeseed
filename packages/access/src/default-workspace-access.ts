@@ -25,13 +25,24 @@ export type PublishingPrincipal = Actor & {
 export function publishingAccess(ctx: Context) {
   const db = ctx.publishingDatabase;
   const { identities } = ctx.publishingDataAccess;
+  async function principal(request: Request): Promise<PublishingPrincipal | undefined> {
+    const session = await ctx.installedWorkspaceIdentity.sessions.resolve(request.headers.get('cookie'));
+    if (!session) return;
+    const { rows: [actor] } = await db.query<Actor>('SELECT id,email,administrator FROM tree_users WHERE id=$1', [session.participantId]);
+    if (actor) return { ...actor, workspaceId: standaloneWorkspaceId, kind: 'human', csrfToken: session.csrfToken,
+      sessionDigest: session.sessionDigest, sessionIdentityId: session.identityId };
+  }
   return {
-    async principal(request: Request): Promise<PublishingPrincipal | undefined> {
-      const session = await ctx.installedWorkspaceIdentity.sessions.resolve(request.headers.get('cookie'));
-      if (!session) return;
-      const { rows: [actor] } = await db.query<Actor>('SELECT id,email,administrator FROM tree_users WHERE id=$1', [session.participantId]);
-      if (actor) return { ...actor, workspaceId: standaloneWorkspaceId, kind: 'human', csrfToken: session.csrfToken,
-        sessionDigest: session.sessionDigest, sessionIdentityId: session.identityId };
+    principal,
+    async workspaceActor(request: Request) {
+      const actor = await principal(request);
+      if (!actor) return;
+      const groups = await ctx.publishingWorkingGroups.groups(actor);
+      const capabilities = ['account:read', 'account:write', 'workspace:read', 'knowledge:read', 'knowledge:export', 'progress:read'];
+      if (actor.administrator || groups.some(group => group.role !== 'reader')) capabilities.push('knowledge:draft', 'projects:manage');
+      if (actor.administrator || groups.some(group => group.role === 'publisher')) capabilities.push('publication:manage', 'publication:withdraw');
+      if (actor.administrator) capabilities.push('authority:admin', 'identity:admin', 'workspace:admin', 'knowledge:template_manage', 'audit:read', 'agents:manage');
+      return { ...actor, displayName: actor.email, teamIds: groups.map(group => group.id), capabilities };
     },
     requireAdmin(actor: PublishingPrincipal) {
       if (!actor.administrator) throw accessUnavailable();

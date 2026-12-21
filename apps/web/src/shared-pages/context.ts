@@ -1,3 +1,4 @@
+import type { RecoveryReviewPages } from './recovery-review.ts';
 import type { ReaderOptions } from '../../../../packages/knowledge/src/reader.ts';
 import type { AuthoringPages, ReadingPages } from './document-types.ts';
 import type { AgentGrantPages, AuthorityPages } from './grant-types.ts';
@@ -66,7 +67,7 @@ export type SharedPageContext<BookProjection extends Book = Book, Releases = Rel
   unavailable: { path: string; home: { href: string; label: string }; library: { href: string; label: string } };
   entry: { workspace: string; signIn: string; signedIn(request: Request): Promise<boolean> };
   auth: {
-    recoveryPath: string; continueEndpoint: string; primaryProvider: string;
+    recoveryPath: string; continueEndpoint: string; primaryProvider: string; directSignIn?: string;
     choices: SignInChoice[]; providerLabels?: ReadonlyMap<string, string>;
     heading?: string; introduction: string; accountMismatch: string;
     resetHref?: string; resetLabel: string; resetIntro: string; primaryRecoveryLabel: string; primaryRecoveryHelp: string;
@@ -85,7 +86,7 @@ export type SharedPageContext<BookProjection extends Book = Book, Releases = Rel
   };
   invitations: {
     path: string; storageKey: string;
-    present(account: Account): { back: { href: string; label: string }; limited: boolean; compact: boolean; heading: string; introduction: string; empty: string; section: string };
+    present(account: Account): { back: { href: string; label: string }; limited: boolean; compact: boolean; shellClass?: string; backClass?: string; heading: string; introduction: string; empty: string; section: string };
     read(request: Request, cursor: string | null): Promise<{ items: Row[]; nextCursor: string | null } | undefined>;
   };
   administration: {
@@ -107,6 +108,7 @@ export type SharedPageContext<BookProjection extends Book = Book, Releases = Rel
     workspaceName: string; product: string; accountName: string; overviewPath: string;
     signOutPath: string; recoveryPath: string; passwordRecoveryPath: string;
     viewEndpoint: string; verifyEndpoint: string; beginEndpoint: string; confirmEndpoint: string; savePreferencesEndpoint: string;
+    sectionLinks?: { href: string; title: string }[];
     noticeOptions: ComponentProps<typeof NoticePreferences>['options']; noticeRefreshEvent?: string;
     csrf(request: Request): string;
     allowProfile(request: Request): Promise<boolean>;
@@ -142,6 +144,7 @@ export type SharedPageContext<BookProjection extends Book = Book, Releases = Rel
     read(request: Request, filter: URLSearchParams, cursor: string | null):
       Promise<{ caption: string; events: unknown; mode?: string; nextCursor: string | null } | undefined>;
   };
+  recoveryReview?: RecoveryReviewPages;
   identity: {
     path: string; administration: string; signIn: string; workspaceName: string;
     allowed(account: Account): boolean;
@@ -157,7 +160,7 @@ export type SharedPageContext<BookProjection extends Book = Book, Releases = Rel
   };
   home: {
     workspaceName: string; library: string;
-    read(request: Request): Promise<{ editorial: boolean; limited: boolean; hasMemberships: boolean; presentation: unknown;
+    read(request: Request): Promise<{ editorial: boolean; limited: boolean; hasSecondaryPanel: boolean; mainClass?: string; presentation: unknown;
       drafts: Row[]; groups: { name: string; path: string }[] } | undefined>;
   };
   releases: Releases;
@@ -202,7 +205,8 @@ export type SharedPageContext<BookProjection extends Book = Book, Releases = Rel
 };
 
 export function sharedPages(locals: object) {
-  const pages = (locals as { sharedPages?: SharedPageContext }).sharedPages;
+  const { sharedPages: override, defaultSharedPages: defaults } = locals as { sharedPages?: SharedPageContext; defaultSharedPages?: SharedPageContext };
+  const pages = override ?? defaults;
   if (!pages) throw new Error('Shared Web pages require a product page context.');
   return pages;
 }

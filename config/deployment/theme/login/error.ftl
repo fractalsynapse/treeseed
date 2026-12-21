@@ -1,7 +1,7 @@
-<#import "treeseed-page.ftl" as theme>
-<#assign expired = message?has_content && message.summary == msg("expiredActionTokenNoSessionMessage")>
+<#import "product-page.ftl" as theme>
+<#assign expired = theme.useProductRecovery && message?has_content && message.summary == msg("expiredActionTokenNoSessionMessage")>
 <#if expired>
-  <@theme.expiredResetPage resetUrl=theme.signIn />
+  <@theme.expiredResetPage resetUrl=theme.freshReset />
 <#else>
   <@theme.page title=msg("errorTitle") displayMessage=false>
     <div id="kc-error-message">

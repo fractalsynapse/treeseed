@@ -118,12 +118,13 @@ export function publishingCollections(
 
   async function publicRelease(slug: string, id?: string) {
     const saved = await publicRecords.get(slug, id && recordId(id));
+    if (saved.kind !== 'collection') throw new PublishingError(404, 'Release unavailable.');
     const { id: releaseId, title, manifest, bodyMarkdown, publishedAt } = saved as typeof saved & { id: string; manifest: Edition[] };
     return { id: releaseId, title, manifest, markdown: bodyMarkdown, created_at: new Date(publishedAt), withdrawn_at: null };
   }
 
   async function publicLibrary() {
-    return (await publicRecords.current()).map(({ slug, title }) => ({ slug, title }))
+    return (await publicRecords.current()).filter(record => record.kind === 'collection').map(({ slug, title }) => ({ slug, title }))
       .sort((left, right) => left.title < right.title ? -1 : left.title > right.title ? 1 : 0);
   }
 

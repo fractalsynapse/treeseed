@@ -6,6 +6,7 @@ import { normalizeProjectFields, projectRecords, type ProjectFields, type Projec
 type ProjectActor = { id: string; workspaceId: string };
 export type ProjectPolicy<Actor, View extends Json> = {
   authorizeManager(actor: Actor): void;
+  authorizeCurrent?(db: PoolClient, actor: Actor, row?: ProjectRow): Promise<void>;
   authorizeTeam(db: PoolClient, actor: Actor, team: string): Promise<unknown>;
   project(db: PoolClient, actor: Actor, row: ProjectRow): Promise<View>;
   updatedView(db: PoolClient, actor: Actor, row: ProjectRow): Promise<View>;
@@ -30,6 +31,7 @@ export function workspaceProjects<Actor extends ProjectActor, View extends Json>
         async authorize(db) {
           policy.authorizeManager(actor);
           if (fields.teamId) await policy.authorizeTeam(db, actor, fields.teamId);
+          else await policy.authorizeCurrent?.(db, actor);
         },
         async execute(db) {
           const row = await projectRecords.create(db, actor.workspaceId, fields);
@@ -52,6 +54,8 @@ export function workspaceProjects<Actor extends ProjectActor, View extends Json>
           policy.authorizeManager(actor);
           const row = await projectRecords.lock(db, actor.workspaceId, id);
           if (!row) throw policy.unavailable();
+          await policy.authorizeCurrent?.(db, actor, row);
+          if (!fields.teamId) await policy.authorizeCurrent?.(db, actor);
           if (fields.teamId) await policy.authorizeTeam(db, actor, fields.teamId);
           current = row;
         },

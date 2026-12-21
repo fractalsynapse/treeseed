@@ -21,6 +21,9 @@ const links = [
 <DefaultPageFrame {title}>
   <WorkspaceShell {mainClass} {displayName} {limited} {search} {account} {links}>
     <a slot="brand" class="workspace-default-brand" href="/work"><img src={logo.src} alt="" />TreeSeed</a>
+    <slot name="before" />
+    <slot name="summary" />
+    <slot name="action" />
     <slot />
   </WorkspaceShell>
 </DefaultPageFrame>

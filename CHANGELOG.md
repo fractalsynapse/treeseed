@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.1.0-beta.34]
+
+- Ship the deployment kit with the SDK. Generate Compose and Platfolio manifests, prepare PostgreSQL and Keycloak for local development, and share the audit lifecycle across downstream projects.
+- Supply working defaults for shared pages, operations, and layouts. Use the same recovery and XML UI in standalone publishing and derivative profiles.
+- Keep common storage, identity, reader, and retry checks with the TreeSeed implementation.
+
 ## [0.1.0-beta.33]
 
 - Let derivatives contribute paragraph-heading rules to the shared Markdown reader. The core validates text selections and leaves citation source metadata to the product.

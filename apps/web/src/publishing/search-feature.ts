@@ -5,7 +5,7 @@ export default definePlugin({
   catalogScoped: true,
   inject: ['publishingBrowser', 'publishingSearch'],
   routes: [
-    {id: 'search', forOperation: 'publishingSearch', pattern: '/work/search', entrypoint: './../pages/publishing-search.astro'},
+    {id: 'search', fallback: true, forOperation: 'publishingSearch', pattern: '/work/search', entrypoint: './../pages/publishing-search.astro'},
   ],
   operations: publishingPageOperations(['publishingSearch'], ctx => ({ search: ctx.publishingSearch })),
 });

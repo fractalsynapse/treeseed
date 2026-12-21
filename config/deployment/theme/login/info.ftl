@@ -1,5 +1,5 @@
-<#import "treeseed-page.ftl" as theme>
-<#assign accountUpdated = message.type == "success"
+<#import "product-page.ftl" as theme>
+<#assign accountUpdated = theme.useProductRecovery && message.type == "success"
   && (message.summary == msg("accountUpdatedMessage") || message.summary == msg("accountPasswordUpdatedMessage"))>
 <#assign heading = (messageHeader??)?then(msg(messageHeader!''), message.summary)>
 <@theme.page title=heading displayMessage=false>
@@ -13,7 +13,7 @@
       <#elseif (client.baseUrl)?has_content>
         <@theme.action href=client.baseUrl label=msg("backToApplication") />
       <#elseif accountUpdated>
-        <@theme.action href=theme.signIn label="Return to TreeSeed sign-in" />
+        <@theme.action href=theme.signIn label="Return to " + theme.productName + " sign-in" />
       </#if>
     </#if>
   </div>

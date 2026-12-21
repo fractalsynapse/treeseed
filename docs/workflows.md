@@ -34,7 +34,7 @@ Group permissions are scoped to each group. A signed-in user without access gets
 | Reset a forgotten password | Choose **Forgot Password?** at Keycloak, submit the account email, open the reset email, and enter and confirm a new password. | Keycloak shows a check-your-email state, then the password form on a valid link. The user can sign in again with the new password. Keycloak handles expired or invalid links. |
 | Sign out of TreeSeed | Choose **Sign out** from the workspace. | TreeSeed revokes its local application session and returns to the public library. Keycloak's own sign-in session has separate controls. |
 
-[TreeSeed sign-in and session behavior](../packages/access/src/publishing-identity.ts) · [Realm settings](../config/keycloak/treeseed-realm.json) · [Keycloak login and recovery templates](../config/keycloak/themes/treeseed/login/)
+[TreeSeed sign-in and session behavior](../packages/access/src/publishing-identity.ts) · [Realm settings](../deployment.yml) · [Keycloak login and recovery templates](../config/keycloak/themes/treeseed/login/)
 
 ### Manage an existing account
 

@@ -7,7 +7,7 @@ import type { OperationHandler, OperationPolicy } from '../../runtime/src/operat
 
 export const sdkVersion = 3;
 
-export type RouteContribution = { id: string; pattern?: string; entrypoint: string; components?: string[]; forOperation?: string };
+export type RouteContribution = { id: string; pattern?: string; entrypoint: string; components?: string[]; forOperation?: string; fallback?: boolean };
 export type ProductCatalogs = { sitemap: string; openapi: string; mcp: string };
 export type NativeRoute = {
   id: string;

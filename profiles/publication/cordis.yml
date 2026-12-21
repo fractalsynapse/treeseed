@@ -94,6 +94,18 @@ patches:
         name: ../../apps/web/src/publishing/transfer-feature.js
       - id: published-collection-operations
         name: ../../packages/publication/src/collection-operations.js
+      - id: default-workspace-directory
+        name: ../../packages/workspace/src/default-directory-policy.js
+      - id: default-workspace-administration
+        name: ../../packages/workspace/src/default-administration-policy.js
+      - id: default-workspace-search
+        name: ../../packages/knowledge/src/default-workspace-search.js
+      - id: default-document-operations
+        name: ../../packages/knowledge/src/default-document-policy.js
+      - id: default-workspace-session
+        name: ../../packages/access/src/default-workspace-session.js
+      - id: shared-page-context
+        name: ../../apps/web/src/shared-pages/default-page-context.js
       - id: shared-web-layouts
         name: ../../apps/web/src/shared-pages/layouts-plugin.js
       - id: shared-workspace-pages
@@ -116,6 +128,8 @@ patches:
         name: ../../packages/access/src/workspace-account-assembly.js
       - id: account-operations
         name: ../../packages/access/src/account-operations-plugin.js
+      - id: default-workspace-markdown
+        name: ../../packages/publication/src/default-workspace-markdown.js
       - id: workspace-markdown-operations
         name: ../../packages/publication/src/markdown-operations-plugin.js
       - id: default-historical-knowledge
@@ -134,6 +148,8 @@ patches:
         name: ../../packages/workspace/src/notice-operations.js
       - id: document-operations
         name: ../../packages/knowledge/src/document-operations.js
+      - id: default-record-publication
+        name: ../../packages/publication/src/default-record-publication.js
       - id: record-publication-operations
         name: ../../packages/publication/src/record-publication-operations.js
       - id: default-public-record-policy
@@ -142,8 +158,12 @@ patches:
         name: ../../packages/publication/src/public-record-operations.js
       - id: workspace-session-operations
         name: ../../packages/access/src/workspace-session-operations.js
+      - id: default-workspace-xml-import
+        name: ../../packages/publication/src/default-xml-import.js
       - id: workspace-xml-import-operations
         name: ../../packages/knowledge/src/xml/import-operations.js
+      - id: default-knowledge-xml
+        name: ../../packages/knowledge/src/xml/default-knowledge-xml.js
       - id: knowledge-xml-operations
         name: ../../packages/knowledge/src/xml/knowledge-operations.js
       - id: identity-connection-operations
@@ -152,6 +172,8 @@ patches:
         name: ../../packages/access/src/sign-in-settings-operations.js
       - id: identity-link-operations
         name: ../../packages/access/src/identity-link-operations.js
+      - id: default-workspace-projects
+        name: ../../packages/workspace/src/default-project-policy.js
       - id: workspace-project-operations
         name: ../../packages/workspace/src/project-operations.js
       - id: capability-grant-operations
