@@ -37,6 +37,7 @@ export type DraftFrame = {
   intro?: string;
   subtitle?: string;
   base?: { path: string; label: string };
+  baseLabel?: string;
   staleTitle?: string;
   staleVersion?: number;
   recordBadge?: string;

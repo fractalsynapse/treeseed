@@ -9,7 +9,7 @@ import './projects.css';
 import './project-profile.css';
 import { sharedPages } from './context.js';
 
-const { projects, workspaceEntry, unavailable } = sharedPages(Astro.locals);
+const { projects, readerOptions, workspaceEntry, unavailable } = sharedPages(Astro.locals);
 Astro.response.headers.set('Cache-Control', 'private, no-store');
 const entry = await workspaceEntry(Astro.request, Astro.url);
 if (entry.redirect) return Astro.redirect(entry.redirect);
@@ -30,7 +30,7 @@ const csrf = projects.csrf(Astro.request);
 const update = projects.updateEndpoint(id);
 const reportSetup = Astro.url.searchParams.get('reporting') === '1';
 const title = edit ? 'Edit project' : archive ? 'Archive this project?' : project?.title ?? 'Project unavailable';
-const overview = project?.overviewMarkdown ? renderBookMarkdown(project.overviewMarkdown, 'project-overview-').html : undefined;
+const overview = project?.overviewMarkdown ? renderBookMarkdown(project.overviewMarkdown, 'project-overview-', readerOptions?.(project.overviewMarkdown)).html : undefined;
 ---
 <ProgressLayout {title} layout="project" review={archive} editorial {displayName} {capabilities}>
   <a slot="before" class="project-back" href={(edit || archive) && project ? project.path : dir}>← {(edit || archive) && project ? project.title : 'Projects'}</a>
