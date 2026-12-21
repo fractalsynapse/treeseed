@@ -1,5 +1,6 @@
 ---
 import '../workspace/record-facts.css';
+import type { ReaderOptions } from '@fractalsynapse/treeseed/reader';
 import BookReader from '../public/BookReader.astro';
 import EditionHeading from '../public/EditionHeading.astro';
 import VisitorPreview from './VisitorPreview.astro';
@@ -7,12 +8,13 @@ import VisitorPreview from './VisitorPreview.astro';
 type Fact = { label: string; value: string; href?: string; datetime?: string };
 type Link = { title: string; path: string };
 interface Props {
+  readerOptions?: ReaderOptions;
   facts: Fact[]; address: string; addressLabel: string; published: boolean; intro?: string; compactReader?: boolean;
   body: { markdown: string; title: string; summary: string; typeLabel: string; featuredSection?: { id: string; title: string; text: string } };
   edition?: string | null; status?: { text: string; earlier: boolean }; publicationDate?: { label: string; value: string; datetime?: string };
   relatedLabel: string; related: { title: string; links: Link[]; compactSpacing?: boolean }[];
 }
-const { facts, address, addressLabel, published, intro, compactReader, body, edition, status, publicationDate, related, relatedLabel } = Astro.props;
+const { readerOptions, facts, address, addressLabel, published, intro, compactReader, body, edition, status, publicationDate, related, relatedLabel } = Astro.props;
 ---
 <dl class="record-facts preview-meta" aria-label="Publication details">
   {facts.map(({ label, value, href, datetime }) => <div><dt>{label}</dt><dd>
@@ -21,7 +23,7 @@ const { facts, address, addressLabel, published, intro, compactReader, body, edi
   <div class="exact-preview-address"><dt>{addressLabel}</dt><dd>{published ? <a href={address}>{address}</a> : <span>{address}</span>}</dd></div>
 </dl>
 <VisitorPreview {intro} {compactReader}>
-  <BookReader markdown={body.markdown} featuredSection={body.featuredSection} {compactReader} preview reader {related} {relatedLabel}>
+  <BookReader markdown={body.markdown} {readerOptions} featuredSection={body.featuredSection} {compactReader} preview reader {related} {relatedLabel}>
     <EditionHeading slot="header" title={body.title} summary={body.summary} typeLabel={body.typeLabel} preview {compactReader}>
       <div class:list={['preview-address', { 'profile-preview-address': compactReader }]}>
         {status && <span class:list={['edition-state', { earlier: status.earlier }]}>{status.text}{compactReader && edition && ` · ${edition}`}</span>}

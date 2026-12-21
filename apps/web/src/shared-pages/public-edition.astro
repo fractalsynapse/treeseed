@@ -5,7 +5,7 @@ import { publicReaderDestination } from '../../../../packages/publication/src/pu
 import { sharedPages } from './context.js';
 
 Astro.response.headers.set('Cache-Control', 'no-store');
-const { reader, unavailable } = sharedPages(Astro.locals);
+const { reader, readerOptions, unavailable } = sharedPages(Astro.locals);
 const version = Astro.params[reader.versionParameter];
 const exact = version !== undefined;
 const book = await reader.read(Astro.request, Astro.params.slug ?? '', version);
@@ -16,5 +16,5 @@ const current = exact ? await reader.read(Astro.request, book.slug) : undefined;
 const presentation = await reader.present(Astro.request, book, exact);
 ---
 <PublicLayout title={book.title}>
-  <PublicEdition {book} {exact} {current} {...presentation} />
+  <PublicEdition {book} {exact} {current} {...presentation} readerOptions={readerOptions?.(book.bodyMarkdown)} />
 </PublicLayout>

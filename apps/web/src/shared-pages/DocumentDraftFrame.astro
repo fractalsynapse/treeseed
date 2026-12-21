@@ -3,20 +3,20 @@ import WorkspaceLayout from 'virtual:treeseed/web-components/workspaceLayout';
 import type { DraftFrame } from './document-types.js';
 
 const { frame }: { frame: DraftFrame } = Astro.props;
-const { title, account, back, library, showLibraryFallback, isFirstEdition, focused, highlighted, intro, subtitle, base,
+const { title, account, back, library, showLibraryFallback, isFirstEdition, focused, highlighted, intro, subtitle, base, baseLabel = 'Base edition',
   staleTitle, staleVersion, recordBadge, replacementHeading, replacementBadge, replacementCompareBadge, inReviewLabel, formId, canSave } = frame;
 ---
 <WorkspaceLayout title={title} displayName={account?.displayName} capabilities={account?.capabilities}>
   <a class:list={['back', { 'workspace-back': focused, 'first-edition-back': highlighted }]} href={back.path}>← {back.label}</a>
   {showLibraryFallback && <a class="back stale-back" href={library}>← Knowledge</a>}
-  <header class:list={{ 'first-edition-heading': isFirstEdition, 'replacement-heading': Boolean(replacementBadge) }}>
+  <header data-draft-frame class:list={{ 'first-edition-heading': isFirstEdition, 'replacement-heading': Boolean(replacementBadge) }}>
     <div>
       <h1 class="draft-title">{title}</h1>
       {replacementHeading && <h1 class="replacement-title">{replacementHeading}</h1>}
       <h1 class="resume-title">Continue your revision</h1>
       {intro && <p>{intro}</p>}
       {subtitle && <p class="draft-subtitle">{subtitle}</p>}
-      {base && !recordBadge && <p class="draft-subtitle">Governing base <a href={base.path}>{base.label}</a>.</p>}
+      {base && !recordBadge && <p class="draft-subtitle">{baseLabel} <a href={base.path}>{base.label}</a>.</p>}
       <p class="stale-subtitle">{staleTitle}{staleVersion !== undefined && ` · v${staleVersion} draft`}</p>
     </div>
     {canSave && <button class:list={['secondary-action', { 'editorial-button': isFirstEdition }]} type="submit" form={formId} value="draft">Save draft</button>}
@@ -40,26 +40,18 @@ const { title, account, back, library, showLibraryFallback, isFirstEdition, focu
   .first-edition-heading p { margin-top: 8px; font-size: 16px; }
   .resume-title, .replacement-title, .stale-back, .stale-subtitle, .stale-status, .draft-review-state,
   header:has(~ :global(astro-island .stale-revision)) :is(.draft-title, .draft-subtitle),
-  .back:has(+ .stale-back ~ :global(astro-island .stale-revision)),
-  .replacement-heading:has(.replacement-title):has(~ :global(astro-island .draft-full-comparison)) .draft-title { display: none; }
+  .back:has(+ .stale-back ~ :global(astro-island .stale-revision)) { display: none; }
   .stale-back:has(~ :global(astro-island .stale-revision)) { display: inline-flex; min-height: 44px; align-items: center; margin-bottom: 5px; text-underline-offset: 4px; }
   header:has(~ :global(astro-island .stale-revision)) :is(.resume-title, .stale-subtitle) { display: block; }
   header:has(~ :global(astro-island .stale-revision)) .stale-status { display: inline-flex; min-height: 26px; align-items: center; }
   .stale-status { border-radius: 4px; padding: 3px 8px; color: var(--attention-text); background: var(--attention-tint); font-size: 13px; font-weight: 660; }
   .edition-draft-base { margin: -6px 0 15px; }
   .edition-draft-base a { display: inline-flex; align-items: center; font-size: 14px; font-weight: 650; text-underline-offset: 4px; }
-  header:has(~ :global(astro-island .draft-receipt)) .draft-review-state { display: inline-block; border-radius: 4px; padding: 3px 8px;
-    color: var(--link); background: var(--positive-tint); font-weight: 660; font-size: 13px; }
-  .edition-draft-base:has(~ :global(astro-island :is(.draft-receipt, .draft-full-comparison, .stale-revision))) { display: none; }
-  .replacement-heading:has(~ :global(astro-island .draft-full-comparison)) .replacement-title { display: block; }
+  .edition-draft-base:has(~ :global(astro-island .stale-revision)) { display: none; }
   .draft-status { display: inline-flex; align-items: center; min-height: 26px; padding: 3px 8px; border-radius: 4px; background: var(--subtle); color: var(--secondary); font-size: 13px; font-weight: 660; }
-  .replacement-comparison-status, .replacement-heading:has(~ :global(astro-island :is(.draft-full-comparison, .stale-revision))) .replacement-draft-status { display: none; }
-  .replacement-heading:has(~ :global(astro-island .draft-full-comparison)) .replacement-comparison-status { display: inline-flex; }
-  header:has(~ :global(astro-island .draft-receipt)) button,
-  header:has(~ :global(astro-island .draft-full-comparison)) button,
+  .replacement-comparison-status, .replacement-heading:has(~ :global(astro-island .stale-revision)) .replacement-draft-status { display: none; }
   header:has(~ :global(astro-island .stale-revision)) button { display: none; }
   p { color: var(--secondary); margin: 0; }
-  header:has(~ :global(astro-island :is(.policy-amendment-heading, .focused-policy-amendment))) { display: none; }
   @media (max-width: 600px) {
     header:has(~ :global(astro-island .stale-revision)) { display: grid; justify-items: start; margin-bottom: 13px; }
     .first-edition-heading p { font-size: .9375rem; }

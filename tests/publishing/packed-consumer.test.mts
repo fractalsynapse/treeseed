@@ -77,7 +77,10 @@ test('an independent npm consumer replaces a service and page and adds a contrac
     export default definePlugin({ apply() {}, routes: [{ id: 'home', pattern: '/', entrypoint: './default.astro' }] });
   `);
   await write('default.astro', '<h1>Base reader</h1>');
-  await write('sitemap.yaml', { routes: { home: { path: '/', label: 'Home', operations: ['greet'] } } });
+  await write('sitemap.yaml', { routes: {
+    home: { path: '/', label: 'Home', operations: ['greet'] },
+    administration: { path: '/work/admin', label: 'Administration' },
+  } });
   await write('openapi.yaml', {
     openapi: '3.1.1', info: { title: 'Derivative', version: '1' },
     paths: { '/api/greeting': { get: {
@@ -98,9 +101,19 @@ test('an independent npm consumer replaces a service and page and adds a contrac
       provides: ['greeting'],
       commandRequires: { greet: ['greeting'], 'greet formal': ['greeting'] },
       inputs: ['./feature'],
-      routes: [{ id: 'home', pattern: '/', entrypoint: './feature/derived.astro' }],
+      routes: [{ id: 'home', pattern: '/', entrypoint: './feature/derived.astro', components: ['publicLayout'] }],
       catalogs: { sitemap: './sitemap.yaml', openapi: './openapi.yaml', mcp: './mcp.yaml' },
       apply(context) { context.provide('greeting', greeting); },
+      requestContext() {
+        return async () => ({ sharedPages: {
+          workspaceEntry: async () => ({ account: { displayName: 'Workspace editor', capabilities: ['greeting:read'] } }),
+          administration: {
+            links: [{ href: '/api/greeting', label: 'Greeting', title: 'Greeting', capability: 'greeting:read' }],
+            summary: 'Administer the derivative workspace.',
+            priority: async () => undefined,
+          },
+        } });
+      },
       operations: defineOperations()(ctx => ctx, { greet: ctx => () => ctx.get('greeting') }),
       commands: defineCommands(ctx => ctx, {
         greet: ctx => args => console.log(ctx.get('greeting'), ...args),
@@ -117,10 +130,13 @@ test('an independent npm consumer replaces a service and page and adds a contrac
   `);
   await write('feature/derived.astro', `---
 import EditionHeading from '@fractalsynapse/treeseed/ui/EditionHeading.astro';
+import PublicLayout from 'virtual:treeseed/web-components/publicLayout';
 ---
-<EditionHeading typeLabel="Collection" title="Derived reader" summary="An exact release">
-  <a href="/api/greeting">Read the greeting</a>
-</EditionHeading>`);
+<PublicLayout title="Derived reader">
+  <EditionHeading typeLabel="Collection" title="Derived reader" summary="An exact release">
+    <a href="/api/greeting">Read the greeting</a>
+  </EditionHeading>
+</PublicLayout>`);
   await write('fixture-api.ts', `
     import { definePlugin } from '@fractalsynapse/treeseed/sdk';
     import { createHttpGateway } from '@fractalsynapse/treeseed/transport';
@@ -224,7 +240,7 @@ import EditionHeading from '@fractalsynapse/treeseed/ui/EditionHeading.astro';
   }
   await writeProfile('product-override', profile);
   const extension = JSON.parse(runProfile('product-override', 'plugin', 'inspect'));
-  assert.deepEqual(extension.routes, [{ id: 'home', pattern: '/' }]);
+  assert.deepEqual(extension.routes, [{ id: 'administration', pattern: '/work/admin' }, { id: 'home', pattern: '/' }]);
   assert.ok(extension.plugins.includes('publishing-collections'));
   assert.ok(!extension.routes.some(({ id }: { id: string }) => id === 'library'));
 
@@ -289,7 +305,15 @@ import EditionHeading from '@fractalsynapse/treeseed/ui/EditionHeading.astro';
   ]);
   assert.ok(port);
   const origin = 'http://127.0.0.1:' + port;
-  assert.match(await (await fetch(origin)).text(), /<h1[^>]*>Derived reader<\/h1>/);
+  const reader = await (await fetch(origin)).text();
+  assert.match(reader, /<h1[^>]*>Derived reader<\/h1>/);
+  assert.match(reader, /<title>Derived reader · TreeSeed<\/title>/);
+  const administration = await fetch(origin + '/work/admin');
+  assert.equal(administration.status, 200);
+  const adminPage = await administration.text();
+  assert.match(adminPage, /<title>Administration · TreeSeed<\/title>/);
+  assert.match(adminPage, /aria-label="Account for Workspace editor"/);
+  assert.match(adminPage, /Administer the derivative workspace/);
   const greeting = await fetch(origin + '/api/greeting');
   assert.equal(greeting.headers.get('x-fixture-gateway'), 'api');
   assert.equal(await greeting.json(), 'Derived service');

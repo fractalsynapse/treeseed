@@ -4,7 +4,7 @@ import MarkdownReceipt from '../../../../packages/ui/src/exports/MarkdownReceipt
 import MarkdownDownloadStatus from '../../../../packages/ui/src/exports/MarkdownDownloadStatus.astro';
 import { ExportForm } from '../../../../packages/ui/src/exports/ExportForm.js';
 import { renderBookMarkdown } from '../../../../packages/knowledge/src/reader.js';
-import type { MarkdownExportPresentation } from './context.js';
+import { sharedPages, type MarkdownExportPresentation } from './context.js';
 import '../../../../packages/ui/src/workspace/record-facts.css';
 
 const { state, library }: { state?: MarkdownExportPresentation; library: string } = Astro.props;
@@ -21,8 +21,9 @@ const manifestGroups = snapshot?.manifestGroups ?? [];
 const firstRecord = snapshot?.markdown.split('\n---\n', 1)[0] ?? '';
 const excerptText = excerpt?.bodyMarkdown.split(/\n\s*\n/).slice(0, 4).join('\n\n').slice(0, 520)
   ?? firstRecord.slice(0, 520).replace(/^[\s\S]*?\n(?=## )/, '');
-const previewHtml = renderBookMarkdown(excerptText).html;
-const additionalPreview = excerpt?.additionalMarkdown && renderBookMarkdown(excerpt.additionalMarkdown).html;
+const { readerOptions } = sharedPages(Astro.locals);
+const previewHtml = renderBookMarkdown(excerptText, '', readerOptions?.(excerptText)).html;
+const additionalPreview = excerpt?.additionalMarkdown && renderBookMarkdown(excerpt.additionalMarkdown, '', readerOptions?.(excerpt.additionalMarkdown)).html;
 ---
 <WorkspaceLayout title="Export knowledge">
   <header class="export-heading">

@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.1.0-beta.33]
+
+- Let derivatives contribute paragraph-heading rules to the shared Markdown reader. The core validates text selections and leaves citation source metadata to the product.
+- Provide default workspace, project, sign-in, public reader, and public page layouts through Cordis.
+- Keep editor and account styling for product-specific workflows with their contributions.
+
 ## [0.1.0-beta.32]
 
 - Run standalone workspace recovery and broker verification, linking, and sign-in through the shared Cordis identity services.
