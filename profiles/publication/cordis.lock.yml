@@ -1,5 +1,5 @@
 version: 1
-digest: be15fe3340916fc40491714efebf45ffdd8187e28d40a8c4d5bb1ef10ae85867
+digest: bceff2d7017495d56210eb92a213f4e0e66a0fb20d7cf79a4db2951c102bc1b0
 name: publication
 plugins:
   - publishing-database
@@ -14,6 +14,8 @@ plugins:
   - api-gateway
   - mcp-gateway
   - identity-accounts
+  - default-installed-identity
+  - publishing-notices
   - workspace-schema
   - identity-schema
   - xml-schema
@@ -21,27 +23,44 @@ plugins:
   - default-transport
   - shared-workspace-pages
   - shared-documents-pages
+  - default-broker-administration
   - working-groups
   - application-runtime
   - publishing-branding
   - oidc-handoffs
+  - default-historical-knowledge
   - publishing-data-access
   - publishing-books
   - publishing-identity
-  - publishing-collections
+  - installed-workspace-identity
+  - historical-knowledge
+  - workspace-notice-operations
+  - default-public-record-policy
+  - identity-connection-operations
   - publishing-transfers
   - publishing-accounts
-  - publishing-notices
+  - publishing-notice-browser
+  - publishing-access
+  - default-workspace-access
+  - public-record-operations
+  - publishing-invitations
+  - publishing-collections
+  - default-invitation-delivery
+  - workspace-account-assembly
+  - default-workspace-sign-in
+  - invitation-account-delivery
   - publishing-search
   - publishing-browser
   - published-collection-operations
+  - workspace-sign-in
   - publishing-reader-web
-  - publishing-workspace-web
+  - publishing-access-web
   - publishing-account-web
   - publishing-branding-web
   - publishing-search-web
   - publishing-notices-web
   - publishing-transfer-web
+  - publishing-workspace-web
 routes:
   - id: library
     pattern: /
@@ -71,6 +90,12 @@ routes:
     pattern: /work/collections/[id]/publish
   - id: withdraw-publishing-collection
     pattern: /work/collections/[id]/withdraw
+  - id: publishing-account-access
+    pattern: /work/account/access
+  - id: publishing-group-invitations
+    pattern: /work/groups/[group]/invitations
+  - id: publishing-invitation
+    pattern: /work/invitations/[invitation]
   - id: account
     pattern: /work/account
   - id: branding
@@ -176,3 +201,5 @@ migrations:
     checksum: 8bdf0301e89669891dd1623f18683b2b151635e2d6f777ea81f578ed995f51b4
   - id: oidc-handoffs/009_oidc_handoffs.sql
     checksum: 2aa07b01b39923b7b7e4fdef34dc1718b4e34f66d54f582e47f00042f5566189
+  - id: publishing-invitations/012_publishing_invitations.sql
+    checksum: b90356f09e690c16c0c85e6a3864f7e7292aa4406e900f57bf76c30a2c3f86d7

@@ -150,6 +150,13 @@ export function workspaceRecovery<Actor extends RecoveryActor, Kind extends stri
 
   return {
     authorizeProof,
+    async proofProviders(actor: Actor, id: string, now = new Date()) {
+      const record = await find(pool, actor.workspaceId, id);
+      if (record.disposition) return [];
+      const proofs = await recovery.proofs(pool, id);
+      return proofs.filter(proof => proof.participant_id === actor.id && !proof.revoked_at && !currentRecoveryProof(proof, now))
+        .map(proof => proof.provider);
+    },
     async open(workspace: string, first: RecoverySubject, second: RecoverySubject) {
       if (first.participantId === second.participantId) throw policy.conflict('Recovery requires two separate participant records.');
       const pair = [first.participantId, second.participantId].sort();

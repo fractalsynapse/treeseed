@@ -1,0 +1,55 @@
+import { definePlugin } from '../../sdk/src/sdk.ts';
+import { PublishingError, recordId } from '../../runtime/src/record-input.ts';
+import { publishingOrigin } from '../../runtime/src/config.ts';
+import { standaloneWorkspaceId as workspaceId } from '../../workspace/src/working-groups.ts';
+import { indexPublicEditions } from './public-reader.ts';
+import type { PublicRecordPolicy } from './public-record-operations.ts';
+import type { PublicPackEntry } from './public-pack.ts';
+import type { Release } from './collections.ts';
+
+type CollectionRecord = Pick<Release, 'title'> & Partial<Pick<Release, 'manifest' | 'markdown'>>;
+type ReaderEntry = PublicPackEntry & CollectionRecord & { id: string; withdrawn: boolean };
+type ReaderView = ReaderEntry['edition'] & CollectionRecord & { id: string; summary: string; publishedAt: string };
+const unavailable = () => new PublishingError(404, 'Release unavailable.');
+
+export default definePlugin({
+  catalogScoped: true,
+  defaultProvider: true,
+  provides: ['publicRecordPolicy'],
+  inject: ['publishingReleaseService', 'publishingDataAccess'],
+  apply(ctx) {
+    const policy: PublicRecordPolicy<ReaderEntry, ReaderView> = {
+      workspaceId,
+      shelves: [{ id: 'collections', title: 'Collections', types: ['collection'] }],
+      packKinds: ['collection'],
+      largeFields: ['manifest', 'markdown'],
+      pageErrors: { unavailable, invalidCursor: () => new PublishingError(400, 'This page link does not match the current filters.') },
+      unavailable,
+      async profile(db) {
+        const workspace = await ctx.publishingDataAccess.workspaces.readWorkspace(db, workspaceId);
+        return { name: workspace?.name ?? 'TreeSeed', publicRecordOrigin: publishingOrigin().origin };
+      },
+      snapshot(entries) {
+        const indexed = indexPublicEditions(entries.map(entry => {
+          const publicPath = '/read/' + encodeURIComponent(entry.slug);
+          return { ...entry, edition: { kind: 'collection', documentType: 'collection', slug: entry.slug, versionId: entry.id,
+            publicPath, editionPath: publicPath + '/' + entry.id, bodyMarkdown: entry.markdown } };
+        }));
+        return { ...indexed, project: entry => ({
+          ...entry.edition, id: entry.id, title: entry.title, summary: '', publishedAt: entry.publishedAt, manifest: entry.manifest,
+        }) };
+      },
+      facets: () => [],
+      includes: () => () => true,
+      card: ({ id, slug, title }) => ({ id, slug, title }),
+      exact: view => view,
+      references: () => [],
+      async readMarkdown(db, id) {
+        const row = await ctx.publishingReleaseService.findRelease<CollectionRecord>(db, workspaceId, recordId(id));
+        if (!row?.payload.markdown || row.withdrawn_at) throw unavailable();
+        return row.payload.markdown;
+      },
+    };
+    ctx.provide('publicRecordPolicy', policy as unknown as typeof ctx.publicRecordPolicy);
+  },
+});

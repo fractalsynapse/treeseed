@@ -6,14 +6,16 @@ type Executor = Pick<Pool, 'query'>;
 export type InvitationDeliveryJob = InvitationEnrollment & { invitation_id: string; revision: number };
 
 export type InvitationQueuePolicy = {
-  /** Reviewed plugin SQL selecting eligible enrollment fields, including invitation_id. */
-  eligibleEnrollments: string;
+  eligibleEnrollments(db: PoolClient, invitations: readonly string[]): Promise<Omit<InvitationDeliveryJob, 'revision'>[]>;
   recordOutcome(db: PoolClient, invitations: string[], outcome: InvitationDeliveryResult): Promise<void>;
 };
 
 export const invitationQueue = {
   async enqueue(db: Executor, id: string) {
     await db.query("INSERT INTO invitation_account_deliveries (invitation_id, revision, status) VALUES ($1,1,'queued')", [id]);
+  },
+  async lock(db: Executor, id: string) {
+    await db.query('SELECT 1 FROM invitation_account_deliveries WHERE invitation_id=$1 FOR UPDATE', [id]);
   },
   async retry(db: Executor, id: string) {
     await db.query(`UPDATE invitation_account_deliveries SET status='queued', revision=revision+1, updated_at=clock_timestamp()
@@ -27,12 +29,24 @@ export const invitationQueue = {
           SET status='needs_review', updated_at=clock_timestamp()
           WHERE status='dispatching' AND updated_at < clock_timestamp() - interval '2 minutes' RETURNING invitation_id`);
         if (stalled.length) await policy.recordOutcome(db, stalled.map(row => row.invitation_id), 'needs_review');
-        const { rows: [job] } = await db.query<InvitationDeliveryJob>(`
-          SELECT d.invitation_id, d.revision, i.email, i.expires_at, i.enrollment_subject, i.recipient_display_name
-          FROM invitation_account_deliveries d JOIN (${policy.eligibleEnrollments}) i USING (invitation_id)
-          WHERE d.status='queued' ORDER BY d.updated_at, d.invitation_id LIMIT 1 FOR UPDATE OF d SKIP LOCKED`);
-        if (job) await db.query("UPDATE invitation_account_deliveries SET status='dispatching', updated_at=clock_timestamp() WHERE invitation_id=$1", [job.invitation_id]);
-        return job;
+        let after: { updated_at: string; invitation_id: string } | undefined;
+        for (;;) {
+          const { rows: candidates } = await db.query<{ invitation_id: string; revision: number; updated_at: string }>(`
+            SELECT invitation_id, revision, updated_at::text FROM invitation_account_deliveries
+            WHERE status='queued' AND ($1::timestamptz IS NULL OR (updated_at, invitation_id) > ($1, $2))
+            ORDER BY updated_at, invitation_id LIMIT 50 FOR UPDATE SKIP LOCKED`,
+          [after?.updated_at ?? null, after?.invitation_id ?? null]);
+          if (!candidates.length) return;
+          const eligible = new Map((await policy.eligibleEnrollments(db, candidates.map(row => row.invitation_id)))
+            .map(record => [record.invitation_id, record]));
+          const candidate = candidates.find(row => eligible.has(row.invitation_id));
+          if (candidate) {
+            await db.query("UPDATE invitation_account_deliveries SET status='dispatching', updated_at=clock_timestamp() WHERE invitation_id=$1",
+              [candidate.invitation_id]);
+            return { ...eligible.get(candidate.invitation_id)!, revision: candidate.revision };
+          }
+          after = candidates.at(-1);
+        }
       }),
       complete: (job: InvitationDeliveryJob, outcome: InvitationDeliveryResult) => inTransaction(pool, async db => {
         const { rowCount } = await db.query(`UPDATE invitation_account_deliveries SET status=$3, updated_at=clock_timestamp()

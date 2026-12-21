@@ -34,6 +34,7 @@ export type BrowserAdapters = {
   branding: Context['publishingBranding'];
   search: Context['publishingSearch'];
   notices: Context['publishingNotices'];
+  signIn: Context['workspaceSignIn'];
 };
 type Fields = Record<string, string | File | (string | File)[]>;
 
@@ -78,7 +79,7 @@ async function readForm(request: Request): Promise<Fields> {
 }
 
 export function publishingBrowser(origin: URL, identity: Identity, { groups: groupService, books: bookService, collections: collectionService }: Services,
-  presentation: PublishingPresentation, { transfers, accounts, branding, search, notices }: Partial<BrowserAdapters>) {
+  presentation: PublishingPresentation, { transfers, accounts, branding, search, notices, signIn }: Partial<BrowserAdapters>) {
   const { css, editor, page, releaseReader } = presentation;
   const sessionName = 'treeseed_session';
   const signInCookies = browserSignInCookies(origin, { proof: 'treeseed_signin', session: sessionName });
@@ -196,7 +197,7 @@ export function publishingBrowser(origin: URL, identity: Identity, { groups: gro
           <input type="hidden" name="group" value="${group.id}"><label>Title<input name="title" required></label>
           <label>Public slug<input name="slug" required></label><button type="submit">Create collection</button></form>
           ${actor!.administrator ? html`<form method="post" action="/work/groups/${group.id}/members" class="panel form">
-          <h2>Group access</h2>
+          <h2>Group access</h2><p><a href="/work/groups/${group.id}/invitations">Manage invitations</a></p>
           <ul class="record-list">${(await groupService.roster(actor!, group.id)).map(member => html`<li>${member.email} · ${member.role}</li>`)}</ul><label>Verified email<input name="email" type="email" required></label><label>Role<select name="role">
           <option>reader</option><option>editor</option><option>publisher</option><option>remove</option></select></label>
           <button type="submit">Save group access</button></form>` : ''}
@@ -280,27 +281,12 @@ export function publishingBrowser(origin: URL, identity: Identity, { groups: gro
     'publishing-theme': () => new Response(css, { headers: { 'Content-Type': 'text/css; charset=utf-8' } }),
     ...Object.fromEntries(fonts.map(({ name, bytes }) => ['publishing-font-' + name,
       () => new Response(bytes, { headers: { 'Content-Type': 'font/woff2' } })])),
-    ...browserSignInHandlers({ signIn: 'publishing-sign-in', callback: 'publishing-auth-callback', signOut: 'publishing-sign-out' }, {
-      origin,
-      async begin(action) {
-        const { key, url } = await identity.begin();
-        signInCookies.setProof(action, key);
-        return action.redirect(url.href, 303);
-      },
-      async complete(action) {
-        const { session, destination } = await identity.complete(action.request.url, signInCookies.proof(action), signInCookies.session(action));
-        const actor = await identity.actor(session);
-        if (actor) await requireAdapter(transfers, 'transfers').claimGrants(actor);
-        signInCookies.clearProof(action);
-        if (session) signInCookies.setSession(action, session, { maxAge: 28800 });
-        return action.redirect(destination, 303);
-      },
-      async signOut(action) {
-        await identity.signOut(signInCookies.session(action));
-        signInCookies.clearSession(action);
-        return action.redirect('/', 303);
-      },
+    ...(signIn?.completeIdentity && {
+      'publishing-identity-callback': (request: Request) => signIn.completeIdentity!(browserAction(request)),
     }),
+    ...(signIn && browserSignInHandlers({
+      signIn: 'publishing-sign-in', callback: 'publishing-auth-callback', signOut: 'publishing-sign-out',
+    }, signIn)),
   };
 
   function secure(handle: NativeHandler): NativeHandler {

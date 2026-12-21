@@ -1,13 +1,13 @@
 ---
 interface Props {
-  html: string; headings: { id: string; title: string }[]; criterion?: string | null; idPrefix?: string;
+  html: string; headings: { id: string; title: string }[]; featuredText?: { title: string; text: string }; idPrefix?: string;
   passageActions?: boolean; sectionNumbers?: 'generated' | 'inline'; editorial?: boolean;
   omitSingleSectionContents?: boolean;
 }
-const { html, headings, criterion, idPrefix = '', passageActions, sectionNumbers, editorial, omitSingleSectionContents } = Astro.props;
+const { html, headings, featuredText, idPrefix = '', passageActions, sectionNumbers, editorial, omitSingleSectionContents } = Astro.props;
 const contents = headings.length > (omitSingleSectionContents ? 1 : 0);
 ---
-{criterion && <section class="criterion"><h3>Success criterion</h3><p>{criterion}</p></section>}
+{featuredText && <section class="featured-text"><h3>{featuredText.title}</h3><p>{featuredText.text}</p></section>}
 <slot name="context" />
 <div class:list={['book-body', { numbered: Boolean(sectionNumbers), 'generated-section-numbers': sectionNumbers === 'generated', editorial,
   'book-body-without-contents': omitSingleSectionContents && !contents }]} data-passage-root={passageActions ? true : undefined}>
@@ -28,8 +28,8 @@ const contents = headings.length > (omitSingleSectionContents ? 1 : 0);
 </script>
 
 <style>
-  .criterion { padding: 12px; border-radius: 6px; margin-bottom: 18px; background: var(--positive-tint); overflow-wrap: anywhere; }
-  .criterion h3 { margin: 0; } .criterion p { margin-bottom: 0; }
+  .featured-text { padding: 12px; border-radius: 6px; margin-bottom: 18px; background: var(--positive-tint); overflow-wrap: anywhere; }
+  .featured-text h3 { margin: 0; } .featured-text p { margin-bottom: 0; }
   .book-body { display: grid; grid-template-columns: minmax(160px, 244px) minmax(0, 1fr); gap: 24px; align-items: start; }
   .contents { padding: 12px; background: var(--subtle); border: 1px solid var(--divider); border-radius: 8px; font-size: .875rem; }
   .contents summary { font-weight: 650; cursor: pointer; }

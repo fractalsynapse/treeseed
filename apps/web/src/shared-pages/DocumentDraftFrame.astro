@@ -25,7 +25,7 @@ const { title, account, back, library, showLibraryFallback, isFirstEdition, focu
     {replacementCompareBadge && <span class="draft-status replacement-comparison-status">{replacementCompareBadge}</span>}
     <span class="stale-status">Base changed</span>
   </header>
-  {recordBadge && <p class="strategy-draft-base">Editing from <a href={base?.path ?? back.path}>{recordBadge}</a>.</p>}
+  {recordBadge && <p class="edition-draft-base">Editing from <a href={base?.path ?? back.path}>{recordBadge}</a>.</p>}
   <slot />
 </WorkspaceLayout>
 
@@ -46,11 +46,11 @@ const { title, account, back, library, showLibraryFallback, isFirstEdition, focu
   header:has(~ :global(astro-island .stale-revision)) :is(.resume-title, .stale-subtitle) { display: block; }
   header:has(~ :global(astro-island .stale-revision)) .stale-status { display: inline-flex; min-height: 26px; align-items: center; }
   .stale-status { border-radius: 4px; padding: 3px 8px; color: var(--attention-text); background: var(--attention-tint); font-size: 13px; font-weight: 660; }
-  .strategy-draft-base { margin: -6px 0 15px; }
-  .strategy-draft-base a { display: inline-flex; align-items: center; font-size: 14px; font-weight: 650; text-underline-offset: 4px; }
+  .edition-draft-base { margin: -6px 0 15px; }
+  .edition-draft-base a { display: inline-flex; align-items: center; font-size: 14px; font-weight: 650; text-underline-offset: 4px; }
   header:has(~ :global(astro-island .draft-receipt)) .draft-review-state { display: inline-block; border-radius: 4px; padding: 3px 8px;
     color: var(--link); background: var(--positive-tint); font-weight: 660; font-size: 13px; }
-  .strategy-draft-base:has(~ :global(astro-island :is(.draft-receipt, .draft-full-comparison, .stale-revision))) { display: none; }
+  .edition-draft-base:has(~ :global(astro-island :is(.draft-receipt, .draft-full-comparison, .stale-revision))) { display: none; }
   .replacement-heading:has(~ :global(astro-island .draft-full-comparison)) .replacement-title { display: block; }
   .draft-status { display: inline-flex; align-items: center; min-height: 26px; padding: 3px 8px; border-radius: 4px; background: var(--subtle); color: var(--secondary); font-size: 13px; font-weight: 660; }
   .replacement-comparison-status, .replacement-heading:has(~ :global(astro-island :is(.draft-full-comparison, .stale-revision))) .replacement-draft-status { display: none; }

@@ -1,6 +1,6 @@
 {
   "name": "@fractalsynapse/treeseed",
-  "version": "0.1.0-beta.31",
+  "version": "0.1.0-beta.32",
   "description": "TreeSeed publishing runtime and extension SDK",
   "license": "Apache-2.0",
   "repository": {
@@ -77,6 +77,7 @@
     "./identity/browser-flow": "./dist/packages/access/src/browser-flow.js",
     "./identity/workspace-sign-in": "./dist/packages/access/src/workspace-sign-in.js",
     "./identity/browser": "./dist/packages/access/src/browser-action.js",
+    "./identity/continuation-paths": "./dist/packages/access/src/continuation-paths.js",
     "./identity/browser-continuations": "./dist/packages/access/src/browser-continuations.js",
     "./artifact-archive": "./dist/packages/knowledge/src/archive.js",
     "./working-groups": "./dist/packages/workspace/src/working-groups.js",
@@ -102,6 +103,7 @@
     "./web/draft-frame": "./dist/apps/web/src/shared-pages/DocumentDraftFrame.astro",
     "./edition-history": "./dist/packages/knowledge/src/edition-history.js",
     "./web/release-pages": "./dist/apps/web/src/shared-pages/release-types.js",
+    "./web/export-preview": "./dist/apps/web/src/shared-pages/export-preview.js",
     "./web/shared-pages": "./dist/apps/web/src/shared-pages/context.js",
     "./web/pages/account.astro": "./dist/apps/web/src/shared-pages/account.astro",
     "./web/pages/administration.astro": "./dist/apps/web/src/shared-pages/administration.astro",

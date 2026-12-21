@@ -1,0 +1,15 @@
+---
+import PublishingView from './PublishingView.astro';
+import type { PublishingAccessPage } from '../publishing/access-feature.ts';
+const { publishingAccessPage, publishingAccessProofOrigins } = Astro.locals as {
+  publishingAccessPage: PublishingAccessPage;
+  publishingAccessProofOrigins: string[];
+};
+const page = await publishingAccessPage(Astro.request, Astro.params);
+if (page instanceof Response) return page;
+Astro.response.status = page.status ?? 200;
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+Astro.response.headers.set('Referrer-Policy', 'same-origin');
+Astro.response.headers.set('Content-Security-Policy', `default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self' https:; frame-ancestors 'none'; base-uri 'none'; form-action 'self' ${publishingAccessProofOrigins.join(' ')}`);
+---
+<PublishingView {...page} />

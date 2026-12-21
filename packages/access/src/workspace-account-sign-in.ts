@@ -50,10 +50,6 @@ export type WorkspaceSignInPolicy = {
   setup?: Setup;
 };
 
-declare module 'cordis' {
-  interface Context { workspaceSignInPolicy: WorkspaceSignInPolicy }
-}
-
 type Services = {
   pool: Pool; storage: BrowserSessionStorage; handoffs: OidcHandoffs;
   browserIdentity: typeof createBrowserIdentity;
