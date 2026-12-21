@@ -31,6 +31,18 @@ routes:
     label: Notices
     path: /work/account/notices
     operations: [publishingNotices, markPublishingNoticeRead]
+  publishing-account-access:
+    label: Sign-in access
+    path: /work/account/access
+    operations: []
+  publishing-group-invitations:
+    label: Group invitations
+    path: /work/groups/{group}/invitations
+    operations: []
+  publishing-invitation:
+    label: Working group invitation
+    path: /work/invitations/{invitation}
+    operations: []
   account:
     label: Account
     path: /work/account

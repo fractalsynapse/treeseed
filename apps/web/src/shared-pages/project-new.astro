@@ -23,7 +23,7 @@ const { displayName, capabilities } = entry.account;
   <a class="project-back" slot="before" href={cancelPath}>← {returnPath ? 'Link project' : 'Projects'}</a>
   <p class="subtle" slot="summary">Save a profile for the work your working group tracks elsewhere.</p>
   <div class="project-form-slot">
-    <ProjectForm client:only="react" {teams} {csrf} endpoint={projects.createEndpoint} {cancelPath} {returnPath}>
+    <ProjectForm client:only="react" titlePlaceholder={projects.titlePlaceholder} {teams} {csrf} endpoint={projects.createEndpoint} {cancelPath} {returnPath}>
       <p slot="fallback" role="status">Loading project form…</p>
     </ProjectForm>
   </div>

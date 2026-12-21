@@ -1,4 +1,4 @@
-/* Project profiles share the report and form controls with Strategy progress. */
+/* Project profiles share the report and form controls with related project views. */
 .workspace > #main:has(> .project-workspace):not(:has(.project-form-slot)) { padding: 40px 43px 51px; }
 #main .project-workspace:not(:has(.project-form-slot)) .project-back {
   display: inline-block;

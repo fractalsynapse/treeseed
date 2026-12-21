@@ -15,7 +15,7 @@ async function fixture(t: TestContext) {
   await mkdir(dirname(filename), { recursive: true });
   await writeFile(filename, '{}');
   async function plugin(
-    metadata: Pick<PluginManifest, 'id' | 'requires' | 'provides' | 'routes' | 'webComponents' | 'configSchema' | 'migrations' | 'catalogScoped'> & { sdk?: number },
+    metadata: Pick<PluginManifest, 'id' | 'requires' | 'provides' | 'routes' | 'webComponents' | 'configSchema' | 'migrations' | 'catalogScoped' | 'defaultProvider'> & { sdk?: number },
     apply: string, imports = '',
   ) {
     const { id, requires: inject, sdk = 3, ...contributions } = metadata;
@@ -57,6 +57,31 @@ test('explicit replacements select the provider and page without mounting the su
   const root = await mountProfile(plan);
   assert.equal(root.get('result'), 43);
   await root.fiber.dispose();
+});
+
+test('a default service mounts only when the profile supplies no standard provider', async t => {
+  const { filename, plugin } = await fixture(t);
+  const fallback = await plugin({ id: 'default-reader', provides: ['reader'], defaultProvider: true, catalogScoped: true },
+    'apply(ctx) { ctx.provide("reader", "stock") }');
+  const custom = await plugin({ id: 'custom-reader', provides: ['reader'] },
+    'apply(ctx) { ctx.provide("reader", "custom") }');
+  const duplicate = await plugin({ id: 'other-reader', provides: ['reader'] }, 'apply() {}');
+  const consumer = await plugin({ id: 'consumer', requires: ['reader'] },
+    'apply(ctx) { if (!ctx.get("reader")) throw new Error("Missing reader"); }');
+
+  const stock = await resolveProfile(filename, { patches: [{ insert: [consumer, fallback] }] });
+  const stockContext = await mountProfile(stock);
+  assert.equal(stockContext.get('reader'), 'stock');
+  await stockContext.fiber.dispose();
+
+  const extension = await resolveProfile(filename, { patches: [{ insert: [consumer, fallback, custom] }] });
+  assert.deepEqual(extension.plugins.map(({ manifest }) => manifest.id), ['custom-reader', 'consumer']);
+  const extensionContext = await mountProfile(extension);
+  assert.equal(extensionContext.get('reader'), 'custom');
+  await extensionContext.fiber.dispose();
+
+  await assert.rejects(resolveProfile(filename, { patches: [{ insert: [consumer, fallback, custom, duplicate] }] }),
+    /Select one provider for service:reader/);
 });
 
 test('ordered bundles can configure native Cordis modules and disable entries by ID', async t => {

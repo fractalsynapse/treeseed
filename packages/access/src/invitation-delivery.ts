@@ -15,6 +15,7 @@ export type InvitationDeliveryPolicy<Job extends InvitationEnrollment> = {
     accounts: Accounts;
     prepareReturn(): Promise<{ clientId: string; redirect: URL }>;
   }>;
+  notifyExisting?(job: Job): Promise<boolean>;
   recordSubject(job: Job, subject: string): Promise<boolean>;
   complete(job: Job, outcome: InvitationDeliveryResult): Promise<void>;
 };
@@ -25,7 +26,11 @@ export function watchInvitationDelivery<Job extends InvitationEnrollment>(policy
     const user = await accounts.enroll({
       email: job.email, subject: job.enrollment_subject, displayName: job.recipient_display_name,
     });
-    if (!await policy.recordSubject(job, user.id) || user.emailVerified) return 'existing_account';
+    if (!await policy.recordSubject(job, user.id)) return 'existing_account';
+    if (user.emailVerified) {
+      if (!policy.notifyExisting || job.expires_at.getTime() <= Date.now()) return 'existing_account';
+      return await policy.notifyExisting(job) ? 'sent' : 'existing_account';
+    }
     const address = await prepareReturn();
     const seconds = Math.floor((job.expires_at.getTime() - Date.now()) / 1000);
     if (seconds <= 0) return 'existing_account';
@@ -43,6 +48,7 @@ export function watchInvitationDelivery<Job extends InvitationEnrollment>(policy
 
 export type InvitationDeliveryExtension = InvitationQueuePolicy & {
   paused(): Promise<boolean>;
+  notifyExisting?(job: InvitationDeliveryJob): Promise<boolean>;
   recordSubject(job: InvitationDeliveryJob, subject: string): Promise<boolean>;
   returnAddress(job: InvitationDeliveryJob): { clientId: string; allow: URL; redirect: URL };
 };
@@ -62,7 +68,7 @@ export default definePlugin({
     const { installedWorkspaceIdentity: { admin }, invitationDeliveryPolicy: policy } = ctx;
     const queue = ctx.publishingDataAccess.invitationQueue.worker(ctx.publishingDatabase, policy);
     const stop = admin ? watchInvitationDelivery({
-      ...queue, paused: policy.paused, recordSubject: policy.recordSubject,
+      ...queue, paused: policy.paused, recordSubject: policy.recordSubject, notifyExisting: policy.notifyExisting,
       async open(job) {
         const accounts = ctx.identityAccounts(await admin());
         return { accounts, async prepareReturn() {

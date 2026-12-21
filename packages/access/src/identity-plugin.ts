@@ -40,9 +40,18 @@ export default definePlugin({
     ctx.provide('createServiceIdentity', createServiceIdentity);
     ctx.provide('browserSignIn', browserSignIn);
     ctx.provide('accountWorkflows', accountWorkflows);
+    const publishingClients = new Map<string, ReturnType<typeof publishingIdentity>>();
     ctx.provide('publishingIdentity', (origin) => {
+      const existing = publishingClients.get(origin.origin);
+      if (existing) return existing;
       const { issuer, identityOrigin, email } = publishingIdentityConfig();
-      return publishingIdentity(ctx.publishingDatabase, ctx.browserSessionStorage, ctx.oidcHandoffs, origin, issuer, identityOrigin, email);
+      const client = publishingIdentity(ctx.publishingDatabase, ctx.browserSessionStorage, ctx.oidcHandoffs, origin, issuer, identityOrigin, email)
+        .catch(error => {
+          publishingClients.delete(origin.origin);
+          throw error;
+        });
+      publishingClients.set(origin.origin, client);
+      return client;
     });
   },
 });

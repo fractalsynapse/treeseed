@@ -52,3 +52,19 @@ export function workspaceBrandAssets(table: AssetTable) {
     },
   };
 }
+
+
+export async function changeWorkspaceBrand<Revision extends { revision: number }, View>(
+  expectedRevision: number, policy: {
+    lock(): Promise<Revision>;
+    stale(revision: number): Error;
+    write(current: Revision): Promise<{ digest: string | null } | undefined | false>;
+    changed(current: Revision, digest: string | null): Promise<Revision>;
+    project(current: Revision): Promise<View>;
+  },
+) {
+  const current = await policy.lock();
+  if (current.revision !== expectedRevision) throw policy.stale(current.revision);
+  const saved = await policy.write(current);
+  return policy.project(saved ? await policy.changed(current, saved.digest) : current);
+}

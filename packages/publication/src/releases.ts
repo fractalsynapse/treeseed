@@ -178,16 +178,16 @@ export async function confirmRelease<Projection, Result>(options: {
   return options.commit(projection);
 }
 
-export async function readReleaseTimeline<Payload>(db: Database, workspace: string, bodySlug?: string) {
+export async function readReleaseTimeline<Payload>(db: Database, workspace: string, bodySlug?: string, largeFields: readonly string[] = []) {
   const { rows } = await db.query<ReleaseRow<Payload>>(
-    `SELECT id, slug, CASE WHEN slug = $2 AND withdrawn_at IS NULL THEN payload ELSE payload #- '{edition,bodyMarkdown}' END AS payload,
+    `SELECT id, slug, CASE WHEN slug = $2 AND withdrawn_at IS NULL THEN payload ELSE (payload - $3::text[]) #- '{edition,bodyMarkdown}' END AS payload,
       created_at, withdrawn_at FROM (
         SELECT id, slug, payload, created_at, withdrawn_at, publication_sequence AS sequence
           FROM publications WHERE workspace_id = $1
         UNION ALL
         SELECT id, slug, payload, published_at, NULL::timestamptz, NULL::bigint
           FROM imported_public_editions WHERE workspace_id = $1
-      ) records ORDER BY sequence DESC NULLS LAST, id`, [workspace, bodySlug ?? null]);
+      ) records ORDER BY sequence DESC NULLS LAST, id`, [workspace, bodySlug ?? null, largeFields]);
   return rows;
 }
 

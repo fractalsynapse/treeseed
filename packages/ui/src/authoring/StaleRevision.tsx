@@ -2,8 +2,8 @@ import { useId } from 'react';
 import { bookSections, type BookSection } from '../../../knowledge/src/book-sections.ts';
 
 type ReviewedEdition = { id: string; path: string; number: number; bodyMarkdown: string };
-export function StaleRevision({ base, governing, saved, active, continueDraft, strategy }: {
-  base?: ReviewedEdition; governing: ReviewedEdition | null; saved?: ReviewedEdition; active: BookSection; continueDraft: () => void; strategy: boolean;
+export function StaleRevision({ base, governing, saved, active, continueDraft, currentLabel = 'Current edition' }: {
+  base?: ReviewedEdition; governing: ReviewedEdition | null; saved?: ReviewedEdition; active: BookSection; continueDraft: () => void; currentLabel?: string;
 }) {
   const headingId = useId();
   const currentWording = governing && bookSections(governing.bodyMarkdown).find(({ heading }) => heading === active.heading)?.body;
@@ -23,7 +23,7 @@ export function StaleRevision({ base, governing, saved, active, continueDraft, s
       <h2 id={headingId}>Compare before you continue</h2>
       <dl className="record-facts stale-versions">
         {base && <div><dt>Original base</dt><dd><a href={base.path}>v{base.number} · Earlier edition</a></dd></div>}
-        {governing && <div><dt>Edition in force</dt><dd><a href={governing.path}>v{governing.number} · Current {strategy ? 'strategy' : 'edition'}</a></dd></div>}
+        {governing && <div><dt>Edition in force</dt><dd><a href={governing.path}>v{governing.number} · {currentLabel}</a></dd></div>}
         {saved && <div><dt>Your saved work</dt><dd>v{saved.number} draft{base && ` · Based on v${base.number}`}</dd></div>}
       </dl>
       <div className="stale-wording">

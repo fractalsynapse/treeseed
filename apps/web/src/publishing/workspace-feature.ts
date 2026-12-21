@@ -6,14 +6,15 @@ import type {} from '../../../../packages/runtime/src/data-access.ts';
 
 const native: NativeRoute[] = [
   {id: 'publishing-sign-in', path: '/auth/sign-in', method: 'GET', forOperation: 'workspace' },
+  {id: 'publishing-identity-callback', path: '/auth/identity/callback', method: 'GET', forOperation: 'workspace' },
   {id: 'publishing-auth-callback', path: '/auth/callback', method: 'GET', forOperation: 'workspace' },
   {id: 'publishing-sign-out', path: '/auth/sign-out', method: 'POST', forOperation: 'workspace' },
 ];
-const transferAdapter = (ctx: Context) => ({ transfers: ctx.publishingTransfers });
+const workspaceAdapters = (ctx: Context) => ({ transfers: ctx.publishingTransfers, signIn: ctx.workspaceSignIn });
 
 export default definePlugin({
   catalogScoped: true,
-  inject: ['publishingBrowser', 'publishingTransfers'],
+  inject: ['publishingBrowser', 'publishingTransfers', 'workspaceSignIn'],
   prepareRequires: ['publishingDataAccess'],
   async prepare(transaction, ctx) {
     const name = 'TreeSeed';
@@ -32,7 +33,7 @@ export default definePlugin({
     {id: 'publish-publishing-collection', pattern: '/work/collections/[id]/publish', entrypoint: './../pages/publish-publishing-collection.astro'},
     {id: 'withdraw-publishing-collection', pattern: '/work/collections/[id]/withdraw', entrypoint: './../pages/withdraw-publishing-collection.astro'},
   ],
-  operations: publishingPageOperations(['workspace', 'publishingGroup', 'createPublishingGroup', 'setPublishingGroupMember', 'publishingBook', 'savePublishingEdition', 'publishingCollection', 'createPublishingCollection', 'previewPublishingCollection', 'publishPublishingCollection', 'withdrawPublishingCollection'], transferAdapter),
+  operations: publishingPageOperations(['workspace', 'publishingGroup', 'createPublishingGroup', 'setPublishingGroupMember', 'publishingBook', 'savePublishingEdition', 'publishingCollection', 'createPublishingCollection', 'previewPublishingCollection', 'publishPublishingCollection', 'withdrawPublishingCollection'], workspaceAdapters),
   native,
-  nativeHandlers: publishingNativeHandlers(native, transferAdapter),
+  nativeHandlers: publishingNativeHandlers(native, workspaceAdapters),
 });

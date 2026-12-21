@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.1.0-beta.32]
+
+- Run standalone workspace recovery and broker verification, linking, and sign-in through the shared Cordis identity services.
+- Deliver working-group invitations through the shared account delivery queue and apply accepted roles through the working-group service.
+- Run standalone Historical knowledge backups through the shared job, snapshot, and artifact services.
+- Share workspace notices, scoped document search, reader and editor presentation, public exports, and archive record traversal with derivatives.
+
 ## [0.1.0-beta.31]
 
 - Compose installed workspace identity, account presentation, and verified identity recovery through Cordis services.

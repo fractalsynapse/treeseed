@@ -21,9 +21,8 @@ const manifestGroups = snapshot?.manifestGroups ?? [];
 const firstRecord = snapshot?.markdown.split('\n---\n', 1)[0] ?? '';
 const excerptText = excerpt?.bodyMarkdown.split(/\n\s*\n/).slice(0, 4).join('\n\n').slice(0, 520)
   ?? firstRecord.slice(0, 520).replace(/^[\s\S]*?\n(?=## )/, '');
-const targetLines = excerpt?.showMeasureTargets ? /\n### Measure targets\n\n((?:- [^\n]+\n)+)/.exec(firstRecord)?.[1] : undefined;
 const previewHtml = renderBookMarkdown(excerptText).html;
-const previewMeasures = targetLines && renderBookMarkdown(targetLines, 'export-target-').html;
+const additionalPreview = excerpt?.additionalMarkdown && renderBookMarkdown(excerpt.additionalMarkdown).html;
 ---
 <WorkspaceLayout title="Export knowledge">
   <header class="export-heading">
@@ -61,7 +60,7 @@ const previewMeasures = targetLines && renderBookMarkdown(targetLines, 'export-t
           && ` · Effective ${excerpt.effectiveOn}`}</span>
           <h3>{excerpt.title}</h3></>}
         <div set:html={previewHtml} />
-        {previewMeasures && <div set:html={previewMeasures} />}
+        {additionalPreview && <div set:html={additionalPreview} />}
         {firstPath && <a href={firstPath}>Read exact edition</a>}
       </div>
     </section>}

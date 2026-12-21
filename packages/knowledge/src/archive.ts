@@ -37,11 +37,28 @@ const coreTables = {
   xmlBackupRecipe: 'knowledge_xml_backup_recipes',
 } as const;
 
-export type ArchiveBinding = { name: string; resource?: keyof typeof coreTables };
+type ArchiveScope = { workspace: string; byId?: boolean; withinWorkspace?: boolean; restriction?: 'recorded' | 'saved' | 'finished' | 'released' };
+type ArchivePresence = 'configured' | 'recorded';
+
+export type ArchiveRecordStore = {
+  schemaRelation: string;
+  ids(db: PoolClient): Promise<string[]>;
+  read(db: PoolClient, keys: string[], columns: string[], scope: ArchiveScope): AsyncIterable<ArchiveStorageRow[]>;
+  resolve(db: PoolClient, keys: string[], columns: string[], values: (string | null)[][]): Promise<(string[] | null)[]>;
+  hasRows(db: PoolClient, predicate?: ArchivePresence): Promise<boolean>;
+  insert(db: PoolClient, columns: string[], rows: ArchiveStorageRow[], structured: ReadonlySet<string>, overriding: boolean): Promise<void>;
+  advance(db: PoolClient, column: string): Promise<void>;
+};
+
+export type ArchiveBinding = { name: string; resource?: keyof typeof coreTables; records?: ArchiveRecordStore };
 export type ArchiveRelation = ArchiveBinding & {
   keys: string[];
   columns: string[];
-  supplement?: { fields: string[]; join: string };
+  supplement?: {
+    key: string;
+    fields: readonly string[];
+    read(db: PoolClient, ids: readonly string[]): Promise<ReadonlyMap<string, ArchiveStorageRow>>;
+  };
 };
 export type ArchiveReference = { from: string[]; to: string[]; target: ArchiveRelation };
 
@@ -50,22 +67,22 @@ const identifier = (value: string) => {
   return value;
 };
 
-function physicalTable(binding: ArchiveBinding) {
-  if (binding.resource) return coreTables[binding.resource];
-  const name = identifier(binding.name);
-  if ((Object.values(coreTables) as string[]).includes(name)) throw new Error('Use the TreeSeed archive resource contract.');
-  return name;
+const shared = new Map(Object.entries(coreTables).map(([key, name]) => [key, postgresRecords(name)]));
+
+function archiveRecords(binding: ArchiveBinding) {
+  const store = binding.resource ? shared.get(binding.resource) : binding.records;
+  if (!store || (binding.resource && binding.records)) throw new Error('Choose exactly one archive record source.');
+  return store;
 }
 
-function readSource(relation: ArchiveRelation) {
-  const name = physicalTable(relation);
-  if (!relation.supplement) return name;
-  const { fields, join } = relation.supplement;
-  return `(SELECT core.*, ${fields.map(identifier).map(column => `extension.${column}`).join(',')} FROM ${name} core ${join})`;
+/** Bind an extension-owned relation to the logical archive graph. */
+export function postgresArchiveRecords(name: string): ArchiveRecordStore {
+  if ((Object.values(coreTables) as string[]).includes(name)) throw new Error('Use the TreeSeed archive resource contract.');
+  return postgresRecords(name);
 }
 
 export async function inspectArchiveSchema(db: Pick<PoolClient, 'query'>, bindings: readonly ArchiveBinding[], exclusions: ReadonlySet<string>) {
-  const names = new Map(bindings.map(binding => [physicalTable(binding), binding.name]));
+  const names = new Map(bindings.map(binding => [archiveRecords(binding).schemaRelation, binding.name]));
   const { rows: tables } = await db.query<{ tablename: string }>("SELECT tablename FROM pg_tables WHERE schemaname='public'");
   const infrastructure = new Set(['installation_workspace', 'idempotent_writes', 'publication_previews',
     'treeseed_schema_migrations', 'tree_users', 'browser_sessions', 'oidc_handoffs', 'tree_members', 'tree_collections']);
@@ -91,51 +108,37 @@ export async function inspectArchiveSchema(db: Pick<PoolClient, 'query'>, bindin
 
 // Archive descriptors keep logical wire names separate from the storage selected by TreeSeed.
 export async function readArchiveIds(db: PoolClient, table: ArchiveBinding) {
-  const { rows } = await db.query<{ id: string }>(`SELECT id FROM ${physicalTable(table)}`);
-  return rows.map(row => row.id);
+  return archiveRecords(table).ids(db);
 }
 
-export async function* readArchiveTable(db: PoolClient, table: ArchiveRelation, references: readonly ArchiveReference[],
-  scope: { where: string; params: unknown[] },
-) {
-  const name = readSource(table);
-  const refs = references.map(({ from, to, target }) => {
-    const conditions = from.map((column, i) => `p.${identifier(to[i])}=t.${identifier(column)}`).join(' AND ');
-    return `(SELECT json_build_array(${target.keys.map(key => `p.${identifier(key)}::text`).join(',')})
-      FROM ${readSource(target)} p WHERE ${conditions})`;
-  });
-  const columns = table.columns.map(column => `'${identifier(column)}', t.${column}::text`);
-  const select = `SELECT json_build_object(${columns.join(',')}) AS data, json_build_array(${refs.join(',')}) AS targets
-    FROM ${name} t WHERE ${scope.where} ORDER BY ${table.keys.map(key => `t.${identifier(key)}`).join(',')}`;
-  await db.query(`DECLARE historical_rows NO SCROLL CURSOR FOR ${select}`, scope.params);
-  let failed = false;
-  try {
-    for (;;) {
-      const { rows } = await db.query<{ data: ArchiveStorageRow; targets: (string[] | null)[] }>('FETCH FORWARD 200 FROM historical_rows');
-      if (!rows.length) break;
-      yield* rows;
+export async function* readArchiveTable(db: PoolClient, table: ArchiveRelation, references: readonly ArchiveReference[], scope: ArchiveScope) {
+  const supplement = table.supplement;
+  const supplementalFields = new Set(supplement?.fields);
+  const columns = table.columns.filter(column => !supplementalFields.has(column));
+  for await (const rows of archiveRecords(table).read(db, table.keys, columns, scope)) {
+    if (supplement) {
+      const fieldsById = await supplement.read(db, rows.map(row => row[supplement.key]!));
+      for (const row of rows) {
+        const extra = fieldsById.get(row[supplement.key]!);
+        for (const column of supplement.fields) row[column] = extra?.[column] ?? null;
+      }
     }
-  } catch (error) {
-    failed = true;
-    throw error;
-  } finally {
-    const close = db.query('CLOSE historical_rows');
-    if (failed) await close.catch(() => {});
-    else await close;
+
+    const targets = await Promise.all(references.map(({ from, to, target }) =>
+      archiveRecords(target).resolve(db, target.keys, to, rows.map(row => from.map(column => row[column])))));
+    for (const [index, data] of rows.entries()) yield { data, targets: targets.map(matches => matches[index] ?? null) };
   }
 }
 
-export async function archiveHasRows(db: PoolClient, tables: readonly (ArchiveBinding & { predicate?: 'configured' | 'recorded' })[]) {
-  const queries = tables.map(({ predicate, ...binding }) => {
-    const where = predicate === 'configured' ? " WHERE state<>'unconfigured'" : predicate === 'recorded' ? ' WHERE receipt IS NOT NULL' : '';
-    return `EXISTS (SELECT 1 FROM ${physicalTable(binding)}${where})`;
-  });
-  const { rows: [row] } = await db.query<{ exists: boolean }>(`SELECT (${queries.join(' OR ') || 'false'}) AS exists`);
-  return row.exists;
+export async function archiveHasRows(db: PoolClient, tables: readonly (ArchiveBinding & { predicate?: ArchivePresence })[]) {
+  for (const binding of tables) {
+    if (await archiveRecords(binding).hasRows(db, binding.predicate)) return true;
+  }
+  return false;
 }
 
 export async function readArchiveJsonColumns(db: PoolClient, bindings: readonly ArchiveBinding[]) {
-  const names = new Map(bindings.map(binding => [physicalTable(binding), binding.name]));
+  const names = new Map(bindings.map(binding => [archiveRecords(binding).schemaRelation, binding.name]));
   const { rows } = await db.query<{ table_name: string; column_name: string }>(`SELECT table_name,column_name
     FROM information_schema.columns WHERE table_schema='public' AND udt_name IN ('json','jsonb')`);
   return rows.flatMap(row => {
@@ -154,7 +157,7 @@ export function archivedJson(columns: readonly string[], structured: ReadonlySet
 export async function insertArchiveRows(db: PoolClient, table: ArchiveBinding, columns: string[], rows: ArchiveStorageRow[],
   structured: ReadonlySet<string>, overriding = false,
 ) {
-  return writeRows(db, physicalTable(table), columns, rows, structured, overriding);
+  return archiveRecords(table).insert(db, columns, rows, structured, overriding);
 }
 
 async function writeRows(db: PoolClient, name: string, columns: string[], rows: ArchiveStorageRow[],
@@ -168,7 +171,10 @@ async function writeRows(db: PoolClient, name: string, columns: string[], rows: 
 }
 
 export async function advanceArchiveSequence(db: PoolClient, table: ArchiveBinding, column: string) {
-  const name = physicalTable(table);
+  return archiveRecords(table).advance(db, column);
+}
+
+async function advanceSequence(db: PoolClient, name: string, column: string) {
   const key = identifier(column);
   const { rows: [row] } = await db.query<{ next: string; sequence: string }>(
     `SELECT (COALESCE(max(${key}),0)+1)::text AS next, pg_get_serial_sequence('${name}','${key}') AS sequence FROM ${name}`);
@@ -180,4 +186,65 @@ export function stageRestoredPublicationPreviews(db: PoolClient, workspace: stri
   return writeRows(db, 'publication_previews', ['id','workspace_id','creator_id','preview','expires_at'],
     ids.map(id => ({ id, workspace_id: workspace, creator_id: 'restored-history', preview: '{}', expires_at: '1970-01-01T00:00:00Z' })),
     new Set(['preview']));
+}
+
+
+function postgresRecords(name: string): ArchiveRecordStore {
+  identifier(name);
+  return {
+    schemaRelation: name,
+    async ids(db) {
+      const { rows } = await db.query<{ id: string }>(`SELECT id FROM ${name}`);
+      return rows.map(row => row.id);
+    },
+    async *read(db, keys, columns, scope) {
+      const predicates: string[] = [];
+      const params = scope.byId || scope.withinWorkspace ? [scope.workspace] : [];
+      if (scope.byId) predicates.push('t.id=$1');
+      else if (scope.withinWorkspace) predicates.push('t.workspace_id=$1');
+      if (scope.restriction === 'recorded') predicates.push('t.receipt IS NOT NULL');
+      if (scope.restriction === 'saved') predicates.push("t.state='saved'");
+      if (scope.restriction === 'finished') predicates.push("t.state IN ('ready','failed')");
+      if (scope.restriction === 'released') predicates.push(`NOT EXISTS (
+        SELECT 1 FROM ${coreTables.xmlSeries} s WHERE s.id=t.series_id AND s.profile='template' AND s.audience='public'
+        AND NOT EXISTS (SELECT 1 FROM ${coreTables.xmlTemplateRelease} r WHERE r.snapshot_id=t.id))`);
+      const projection = columns.map(column => `'${identifier(column)}', t.${column}::text`).join(',');
+      const select = `SELECT json_build_object(${projection}) AS data FROM ${name} t
+        WHERE ${predicates.join(' AND ') || 'true'} ORDER BY ${keys.map(key => `t.${identifier(key)}`).join(',')}`;
+      await db.query(`DECLARE historical_rows NO SCROLL CURSOR FOR ${select}`, params);
+      let failed = false;
+      try {
+        for (;;) {
+          const { rows } = await db.query<{ data: ArchiveStorageRow }>('FETCH FORWARD 200 FROM historical_rows');
+          if (!rows.length) break;
+          yield rows.map(row => row.data);
+        }
+      } catch (error) {
+        failed = true;
+        throw error;
+      } finally {
+        const close = db.query('CLOSE historical_rows');
+        if (failed) await close.catch(() => {});
+        else await close;
+      }
+    },
+    async resolve(db, keys, columns, values) {
+      const matches = columns.map(column => `p.${identifier(column)}=typed.${column}`).join(' AND ');
+      const key = keys.map(column => `p.${identifier(column)}::text`).join(',');
+      const input = values.map(parts => Object.fromEntries(columns.map((column, index) => [column, parts[index]])));
+      const { rows } = await db.query<{ target: string[] | null }>(`
+        SELECT (SELECT json_build_array(${key}) FROM ${name} p WHERE ${matches}) AS target
+        FROM json_array_elements($1::json) WITH ORDINALITY q(parts, ordinality)
+        CROSS JOIN LATERAL json_populate_record(NULL::${name},q.parts) typed
+        ORDER BY q.ordinality`, [JSON.stringify(input)]);
+      return rows.map(row => row.target);
+    },
+    async hasRows(db, predicate) {
+      const where = predicate === 'configured' ? " WHERE state<>'unconfigured'" : predicate === 'recorded' ? ' WHERE receipt IS NOT NULL' : '';
+      const { rows: [row] } = await db.query<{ exists: boolean }>(`SELECT EXISTS (SELECT 1 FROM ${name}${where})`);
+      return row.exists;
+    },
+    insert: (db, columns, rows, structured, overriding) => writeRows(db, name, columns, rows, structured, overriding),
+    advance: (db, column) => advanceSequence(db, name, column),
+  };
 }

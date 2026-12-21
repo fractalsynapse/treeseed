@@ -1,7 +1,7 @@
 import type { Pool, PoolClient } from 'pg';
 import type { PublishingDataAccess } from '../../runtime/src/data-access.ts';
 import type { Json } from '../../runtime/src/digest.ts';
-import { brandDigest, type BrandSlot } from './branding.ts';
+import { brandDigest, changeWorkspaceBrand, type BrandSlot } from './branding.ts';
 import { normalizeOrganizationName, type PublicReaderMode, type WorkspaceRecord } from './workspaces.ts';
 
 type Query = Pick<Pool, 'query'>;
@@ -72,17 +72,22 @@ export function workspaceAdministration<Principal extends Actor, Settings extend
         targetId: asset, idempotencyKey: key, normalizedInput: { revision, digest: bytes ? brandDigest(bytes) : null },
       }, {
         authorize: authorize(actor),
-        async execute(db) {
-          const workspace = await data.workspaces.readWorkspace(db, actor.workspaceId, true);
-          if (!workspace) throw policy.unavailable();
-          if (workspace.revision !== revision) throw policy.conflict('Organization settings changed. Review the current settings.', workspace.revision);
-          const change = await data.workspaces.brandAssets.write(db, workspace.id, asset, bytes,
-            () => policy.invalid('Choose a readable PNG up to 2048 pixels per side.'));
-          if (!change) return policy.project(db, workspace);
-          const saved = await data.workspaces.advanceWorkspaceRevision(db, workspace.id);
-          await policy.brandChanged(db, actor, saved, asset, change.digest);
-          return policy.project(db, saved);
-        },
+        execute: db => changeWorkspaceBrand(revision, {
+          async lock() {
+            const workspace = await data.workspaces.readWorkspace(db, actor.workspaceId, true);
+            if (!workspace) throw policy.unavailable();
+            return workspace;
+          },
+          stale: current => policy.conflict('Organization settings changed. Review the current settings.', current),
+          write: workspace => data.workspaces.brandAssets.write(db, workspace.id, asset, bytes,
+            () => policy.invalid('Choose a readable PNG up to 2048 pixels per side.')),
+          async changed(workspace, digest) {
+            const saved = await data.workspaces.advanceWorkspaceRevision(db, workspace.id);
+            await policy.brandChanged(db, actor, saved, asset, digest);
+            return saved;
+          },
+          project: workspace => policy.project(db, workspace),
+        }),
       }, policy.idempotencyConflict);
     },
   };

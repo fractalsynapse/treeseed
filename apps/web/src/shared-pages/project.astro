@@ -42,7 +42,7 @@ const overview = project?.overviewMarkdown ? renderBookMarkdown(project.overview
     <p>Check the address or return to Projects to find a record you can read.</p>
     <a class="primary-action editorial-button" href={dir}>Browse projects</a>
   </section> : edit ? <div class="project-form-slot">
-    <ProjectForm client:only="react" initial={project} {teams} {csrf} endpoint={update} cancelPath={project.path}
+    <ProjectForm client:only="react" titlePlaceholder={projects.titlePlaceholder} initial={project} {teams} {csrf} endpoint={update} cancelPath={project.path}
       readEndpoint={projects.readEndpoint(id)}>
       <p slot="fallback" role="status">Loading project form…</p>
     </ProjectForm>

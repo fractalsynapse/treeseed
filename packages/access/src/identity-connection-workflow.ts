@@ -15,7 +15,7 @@ export type IdentityConnectionChange =
   | { operation: 'disableIdentityConnection'; settings: Revision & { reason: string } };
 
 export type BrokerPolicy = {
-  providers: Readonly<Record<string, BrokerReference & { label: string }>>;
+  providers: Readonly<Record<string, BrokerReference & { label: string; alias?: string }>>;
   credentialLabel: string;
   pageErrors: PageErrors;
   unavailable(): Error;

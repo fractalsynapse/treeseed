@@ -7,12 +7,12 @@ type Entry = { id: string; publishedAt: string; withdrawn: boolean; edition: Edi
 type Timeline = Parameters<typeof readReleaseTimeline>[0];
 
 export async function loadPublicationSnapshot<Payload, Snapshot>(
-  db: Timeline, workspace: string, buildSnapshot: (entries: (Payload & Omit<Entry, 'edition'>)[]) => Snapshot,
-  bodySlug?: string,
+  db: Timeline, workspace: string, buildSnapshot: (entries: (Payload & Omit<Entry, 'edition'> & { slug: string })[]) => Snapshot,
+  bodySlug?: string, largeFields?: readonly string[],
 ) {
-  const rows = await readReleaseTimeline<Payload>(db, workspace, bodySlug);
+  const rows = await readReleaseTimeline<Payload>(db, workspace, bodySlug, largeFields);
   return buildSnapshot(rows.map(row => ({
-    ...row.payload, id: row.id, publishedAt: row.created_at.toISOString(), withdrawn: row.withdrawn_at !== null,
+    ...row.payload, id: row.id, slug: row.slug, publishedAt: row.created_at.toISOString(), withdrawn: row.withdrawn_at !== null,
   })));
 }
 

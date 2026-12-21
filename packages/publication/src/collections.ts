@@ -1,9 +1,10 @@
 import { definePlugin } from '../../sdk/src/sdk.ts';
 import type {} from '../../runtime/src/database.ts';
+import type {} from './public-record-operations.ts';
 import type { PublishingPolicy } from './policy.ts';
 import { randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
-import type { ReleaseRow, Series } from './releases.ts';
+import type { Series } from './releases.ts';
 import type { ReleaseService } from './release-service.ts';
 import { inTransaction } from '../../runtime/src/postgres.ts';
 import type { PublishingBooks, Edition } from '../../knowledge/src/publishing-editions.ts';
@@ -21,6 +22,7 @@ export type Release = { id: string; title: string; manifest: Edition[]; markdown
 
 export function publishingCollections(
   pool: Pool, policy: PublishingPolicy, releases: ReleaseService, groups: WorkingGroups, books: PublishingBooks,
+  publicRecords: Pick<import('cordis').Context['workspacePublicRecords'], 'get' | 'current'>,
 ) {
   async function collections(actor: Actor) {
     const visibleGroups = (await groups.groups(actor)).map(group => group.id);
@@ -62,9 +64,7 @@ export function publishingCollections(
 
   const scope = (actor: Actor) => ({ workspaceId, actorId: actor.id });
   type CollectionReview = { collectionId: string; pins: string[]; digest: string; canPublish: boolean };
-  type CollectionPublication = Pick<Release, 'title' | 'manifest' | 'markdown'>;
   const series = ({ id, slug }: Collection, versionId: string | null): Series => ({ kind: 'collection', id, slug, versionId });
-  const release = ({ id, payload, created_at, withdrawn_at }: ReleaseRow<CollectionPublication>) => ({ id, ...payload, created_at, withdrawn_at });
 
   async function stageRelease(actor: Actor, id: string, pins: string[]) {
     return inTransaction(pool, db => releases.stageReleaseReview(db, scope(actor), randomUUID(), undefined, async ({ id: reviewId }) => {
@@ -117,17 +117,14 @@ export function publishingCollections(
   }
 
   async function publicRelease(slug: string, id?: string) {
-    const saved = await releases.findPublicRelease<CollectionPublication>(pool, workspaceId, slug, id ? recordId(id) : undefined);
-    if (!saved) throw new PublishingError(404, 'Release unavailable.');
-    return release(saved);
+    const saved = await publicRecords.get(slug, id && recordId(id));
+    const { id: releaseId, title, manifest, bodyMarkdown, publishedAt } = saved as typeof saved & { id: string; manifest: Edition[] };
+    return { id: releaseId, title, manifest, markdown: bodyMarkdown, created_at: new Date(publishedAt), withdrawn_at: null };
   }
 
   async function publicLibrary() {
-    const { rows } = await pool.query<{ slug: string; title: string }>(`SELECT slug, title FROM (
-      SELECT DISTINCT ON (slug) slug, payload->>'title' AS title, withdrawn_at
-      FROM publications WHERE workspace_id = $1 ORDER BY slug, publication_sequence DESC
-    ) latest WHERE withdrawn_at IS NULL ORDER BY title`, [workspaceId]);
-    return rows;
+    return (await publicRecords.current()).map(({ slug, title }) => ({ slug, title }))
+      .sort((left, right) => left.title < right.title ? -1 : left.title > right.title ? 1 : 0);
   }
 
   return { collections, createCollection,
@@ -144,10 +141,10 @@ declare module 'cordis' {
 
 export default definePlugin({
   provides: ['publishingCollections'],
-  inject: ['publishingDatabase','publishingPolicy','publishingReleaseService','publishingWorkingGroups','publishingBooks'],
+  inject: ['publishingDatabase','publishingPolicy','publishingReleaseService','publishingWorkingGroups','publishingBooks','workspacePublicRecords'],
   apply(ctx) {
     ctx.provide('publishingCollections', publishingCollections(
       ctx.publishingDatabase, ctx.publishingPolicy, ctx.publishingReleaseService,
-      ctx.publishingWorkingGroups, ctx.publishingBooks));
+      ctx.publishingWorkingGroups, ctx.publishingBooks, ctx.workspacePublicRecords));
   },
 });

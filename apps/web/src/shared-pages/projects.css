@@ -113,12 +113,12 @@ body > .mdxeditor-popup-container.project-overview-editor { border-top: 0; }
 .project-link-form form[data-mode=link] > label { font-size: 15px; }
 .project-link-form .project-select > p { padding-block: 12px 3px; }
 .project-link-form form.project-fields[data-mode=unlink] { margin-top: 4px; gap: 0; }
-.strategy-project-list .progress-rows { margin-top: 11px; }
-.strategy-project-manage { padding-top: 20px; line-height: 1.55; }
-.strategy-project-manage .progress-rows > .project-row { padding-block: 13px; }
-.strategy-project-manage .progress-rows > .project-row + .project-row { margin-top: 0; }
-.strategy-project-manage .project-row p { margin-top: 4px; }
-.strategy-project-manage .progress-rows > .project-row:last-child { padding-bottom: 0; }
+.related-project-list .progress-rows { margin-top: 11px; }
+.related-project-manage { padding-top: 20px; line-height: 1.55; }
+.related-project-manage .progress-rows > .project-row { padding-block: 13px; }
+.related-project-manage .progress-rows > .project-row + .project-row { margin-top: 0; }
+.related-project-manage .project-row p { margin-top: 4px; }
+.related-project-manage .progress-rows > .project-row:last-child { padding-bottom: 0; }
 @media (min-width: 761px) {
   .project-columns > div > .progress-panel:last-child { margin-bottom: 0; }
   .project-directory-panel select { padding-block: 8px 10px; }
@@ -135,11 +135,11 @@ body > .mdxeditor-popup-container.project-overview-editor { border-top: 0; }
   .project-title-row { flex-direction: column; }
   .project-title-row .subtle { margin-top: 3px; font-size: 14px; }
   .project-row > .project-text-button { min-height: 36px; font-size: 14px; }
-  .strategy-project-list .project-row > .project-text-button { position: relative; }
-  .strategy-project-list .project-row > .project-text-button::before { position: absolute; inset: -4px 0; content: ''; }
-  .strategy-project-list:not(.strategy-project-manage) .project-row > .project-text-button { min-height: 24px; }
-  .strategy-project-list:not(.strategy-project-manage) .project-row > .project-text-button::before { inset: -10px 0; }
-  .strategy-project-manage .project-row > .project-text-button { min-height: 44px; }
+  .related-project-list .project-row > .project-text-button { position: relative; }
+  .related-project-list .project-row > .project-text-button::before { position: absolute; inset: -4px 0; content: ''; }
+  .related-project-list:not(.related-project-manage) .project-row > .project-text-button { min-height: 24px; }
+  .related-project-list:not(.related-project-manage) .project-row > .project-text-button::before { inset: -10px 0; }
+  .related-project-manage .project-row > .project-text-button { min-height: 44px; }
 }
 
 .workspace > #main:has(.project-form-slot) { padding: 40px 43px 52px; }

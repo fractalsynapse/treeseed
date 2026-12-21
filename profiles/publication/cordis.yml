@@ -24,6 +24,8 @@ patches:
         name: ../../packages/access/src/browser-sessions.js
       - id: publishing-identity
         name: ../../packages/access/src/identity-plugin.js
+      - id: default-workspace-sign-in
+        name: ../../packages/access/src/default-workspace-sign-in.js
       - id: workspace-sign-in
         name: ../../packages/access/src/workspace-sign-in.js
       - id: publishing-presentation
@@ -40,8 +42,12 @@ patches:
         name: ../../packages/runtime/src/application-plugin.js
       - id: identity-accounts
         name: ../../packages/access/src/keycloak-accounts.js
+      - id: default-installed-identity
+        name: ../../packages/access/src/default-installed-identity.js
       - id: installed-workspace-identity
         name: ../../packages/access/src/installed-identity.js
+      - id: default-invitation-delivery
+        name: ../../packages/access/src/default-invitation-delivery.js
       - id: invitation-account-delivery
         name: ../../packages/access/src/invitation-delivery.js
       - id: publishing-transfers
@@ -53,6 +59,8 @@ patches:
       - id: publishing-search
         name: ../../packages/knowledge/src/publishing-search.js
       - id: publishing-notices
+        name: ../../packages/workspace/src/default-notice-policy.js
+      - id: publishing-notice-browser
         name: ../../packages/workspace/src/publishing-notices.js
       - id: workspace-schema
         name: ../../packages/workspace/src/workspace-schema.js
@@ -72,6 +80,8 @@ patches:
         name: ../../apps/web/src/publishing/reader-feature.js
       - id: publishing-workspace-web
         name: ../../apps/web/src/publishing/workspace-feature.js
+      - id: publishing-access-web
+        name: ../../apps/web/src/publishing/access-feature.js
       - id: publishing-account-web
         name: ../../apps/web/src/publishing/account-feature.js
       - id: publishing-branding-web
@@ -94,12 +104,20 @@ patches:
         name: ../../apps/web/src/shared-pages/projects-routes.js
       - id: shared-identity-pages
         name: ../../apps/web/src/shared-pages/identity-routes.js
+      - id: publishing-access
+        name: ../../packages/access/src/publishing-access.js
+      - id: default-workspace-access
+        name: ../../packages/access/src/default-workspace-access.js
+      - id: default-broker-administration
+        name: ../../packages/access/src/default-broker-administration.js
       - id: workspace-account-assembly
         name: ../../packages/access/src/workspace-account-assembly.js
       - id: account-operations
         name: ../../packages/access/src/account-operations-plugin.js
       - id: workspace-markdown-operations
         name: ../../packages/publication/src/markdown-operations-plugin.js
+      - id: default-historical-knowledge
+        name: ../../packages/publication/src/default-historical-knowledge.js
       - id: historical-knowledge
         name: ../../packages/knowledge/src/xml/historical-plugin.js
       - id: workspace-administration
@@ -116,6 +134,8 @@ patches:
         name: ../../packages/knowledge/src/document-operations.js
       - id: record-publication-operations
         name: ../../packages/publication/src/record-publication-operations.js
+      - id: default-public-record-policy
+        name: ../../packages/publication/src/default-public-record-policy.js
       - id: public-record-operations
         name: ../../packages/publication/src/public-record-operations.js
       - id: workspace-session-operations
@@ -136,3 +156,5 @@ patches:
         name: ../../packages/workspace/src/capability-grant-operations.js
       - id: sponsored-grant-operations
         name: ../../packages/access/src/sponsored-grant-operations.js
+      - id: publishing-invitations
+        name: ../../packages/workspace/src/publishing-invitations.js

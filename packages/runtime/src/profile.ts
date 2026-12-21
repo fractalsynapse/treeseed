@@ -54,6 +54,7 @@ async function resolvePlugin(selection: Parameters<typeof pluginFile>[0]): Promi
   const config = row.config === undefined ? {} : row.config;
   const manifest: PluginManifest = {
     id: row.id, sdk: sdkVersion, requires, provides: plugin?.provides ?? (typeof provided === 'string' ? [provided] : provided),
+    defaultProvider: plugin?.defaultProvider,
     configSchema: plugin?.configSchema, routes: plugin?.routes, webComponents: plugin?.webComponents,
     operations: plugin?.operations?.ids,
     commands: plugin?.commands?.ids, commandRequires: plugin?.commandRequires, migrations: plugin?.migrations,
@@ -62,6 +63,7 @@ async function resolvePlugin(selection: Parameters<typeof pluginFile>[0]): Promi
     requestContext: plugin?.requestContext ? true : undefined, readiness: plugin?.readiness ? true : undefined,
     native: plugin?.native,
   };
+  if (manifest.defaultProvider && !manifest.provides?.length) throw new Error(`Default provider ${row.id} must declare a service.`);
   if (plugin?.configSchema !== undefined) {
     const validate = ajv.compile(plugin.configSchema);
     if (!validate(config)) throw new Error(`Invalid config for ${row.id}: ${ajv.errorsText(validate.errors)}`);
@@ -86,7 +88,12 @@ function select(plugins: ResolvedPlugin[], kind: string, keys: (manifest: Plugin
   for (const { manifest } of plugins) {
     for (const key of keys(manifest)) candidates.set(key, [...candidates.get(key) ?? [], manifest.id]);
   }
-  return new Map([...candidates].map(([key, owners]) => [key, selectOwner(owners, `${kind}:${key}`, replace, used)!]));
+  const defaults = new Set(plugins.filter(plugin => plugin.manifest.defaultProvider).map(plugin => plugin.manifest.id));
+  return new Map([...candidates].map(([key, owners]) => {
+    const slot = `${kind}:${key}`;
+    const regular = kind === 'service' ? owners.filter(owner => !defaults.has(owner)) : owners;
+    return [key, selectOwner(Object.hasOwn(replace, slot) || !regular.length ? owners : regular, slot, replace, used)!];
+  }));
 }
 
 function providesSelectedServices({ manifest }: ResolvedPlugin, services: Map<string, string>) {

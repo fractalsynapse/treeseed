@@ -6,28 +6,30 @@ import type { WorkingGroups } from '../../workspace/src/working-groups.ts';
 import type { PublishingBooks } from './publishing-editions.ts';
 import { PublishingError } from '../../runtime/src/record-input.ts';
 import type {} from '../../runtime/src/database.ts';
-import { keysetPage, listCursor, matchesQuery, titlePositionOrder } from './scoped-query.ts';
+import { listCursor } from './scoped-query.ts';
+import { loadWorkspaceSearchSources, pageWorkspaceTitles, workspaceSearchMatcher } from './workspace-search.ts';
 
 const invalid = () => new PublishingError(400, 'This page link does not match the current filters.');
 
 function publishingSearch(secret: string, groups: WorkingGroups, books: PublishingBooks, collections: PublishingCollections) {
   function paginate<T extends { id: string; title: string }>(rows: T[], scope: unknown[], cursor?: string) {
     const codec = listCursor(secret, JSON.stringify(scope), invalid);
-    return keysetPage(rows, { limit: 20, position: ({ id, title }) => ({ id, title }), compare: titlePositionOrder,
-      encode: codec.encode, after: cursor ? codec.decode(cursor) : undefined });
+    return pageWorkspaceTitles(rows, 20, codec, cursor);
   }
   return {
     async workspace(actor: Actor, query: string, group?: string, cursor?: string) {
       const visible = await groups.groups(actor);
       if (group && !visible.some(item => item.id === group)) throw new PublishingError(404, 'Working group unavailable.');
       const scoped = visible.filter(item => !group || item.id === group);
-      const entries = (await Promise.all(scoped.map(async item =>
-        (await books.groupEditions(actor, item.id)).map(edition => ({ ...edition, group: item.name }))))).flat();
-      const matches = entries.filter(item => matchesQuery(query, item.title + '\n' + item.markdown, 'en'));
+      const entries = await loadWorkspaceSearchSources(scoped.map(item => async () =>
+        (await books.groupEditions(actor, item.id)).map(edition => ({ ...edition, group: item.name }))));
+      const matchesQuery = workspaceSearchMatcher(query);
+      const matches = entries.filter(item => matchesQuery(item.title, item.markdown));
       return { ...paginate(matches, [actor.id, scoped.map(item => [item.id, item.role]), query], cursor), groups: visible };
     },
     async library(query: string, cursor?: string) {
-      const entries = (await collections.publicLibrary()).filter(item => matchesQuery(query, item.title, 'en'));
+      const matchesQuery = workspaceSearchMatcher(query);
+      const entries = (await collections.publicLibrary()).filter(item => matchesQuery(item.title));
       return paginate(entries.map(item => ({ ...item, id: item.slug })), ['public', query], cursor);
     },
   };

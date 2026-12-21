@@ -40,7 +40,7 @@ export async function holdBackupWorker<T>(work: () => Promise<T>) {
       });
       worker.on('error', reject);
       worker.on('exit', () => reject(new Error('The backup fixture could not pause its worker.')));
-      worker.stdin.write("SELECT pg_advisory_lock(hashtext('treeseed-publishing-backup'));\n\\echo fixture-lock-held\n");
+      worker.stdin.write("SELECT pg_advisory_lock(hashtext('historical-worker:standalone'));\n\\echo fixture-lock-held\n");
     });
     return await work();
   } finally {

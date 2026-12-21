@@ -173,6 +173,8 @@ test('publishing XML import, export, backup and transactional restore', { skip: 
     await form(admin, locator, { action: 'backup' });
     await expect.poll(async () => (await admin.request.get(locator + '?latest=backup', { maxRedirects: 0 })).status(), { timeout: 15_000 }).toBe(303);
     await admin.goto(locator);
+    assert.equal(fixtureSql(`SELECT count(*) FROM knowledge_xml_backup_jobs j JOIN knowledge_xml_series s ON s.id=j.series_id
+      JOIN knowledge_xml_snapshots x ON x.id=j.snapshot_id WHERE j.workspace_id='standalone' AND j.state='ready' AND s.profile='historical_knowledge'`), '1');
     await captureMockup(admin, 'backup-history');
     const download = (await admin.locator('a[href*="?download="]').first().getAttribute('href'))!;
     if (reviewing) {

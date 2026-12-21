@@ -57,7 +57,12 @@ export function workingGroups(pool: Pool) {
     return rows;
   }
 
-  return { groups, createGroup, setMember, roster, requireRole: requireGroupRole, directory: persistedWorkspaceDirectory, save: saveWorkspaceGroup };
+  async function acceptInvitation(db: Database, actor: Actor, group: string, role: GroupRole) {
+    await db.query(`INSERT INTO tree_members (group_id,user_id,role) SELECT id,$2,$3 FROM tree_groups WHERE id=$1 AND workspace_id=$4
+      ON CONFLICT (group_id,user_id) DO NOTHING`, [group, actor.id, role, standaloneWorkspaceId]);
+  }
+
+  return { acceptInvitation, groups, createGroup, setMember, roster, requireRole: requireGroupRole, directory: persistedWorkspaceDirectory, save: saveWorkspaceGroup };
 }
 
 export type WorkingGroups = ReturnType<typeof workingGroups>;

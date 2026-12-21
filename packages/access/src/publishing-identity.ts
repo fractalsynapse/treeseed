@@ -8,6 +8,14 @@ import { issueSession } from './session-workflow.ts';
 import { authenticatedAt } from './sign-in-changes.ts';
 import type { OidcHandoffs } from './oidc-handoffs.ts';
 import { PublishingError } from '../../runtime/src/record-input.ts';
+import { standaloneWorkspaceId } from '../../workspace/src/working-groups.ts';
+import { participantIdentities } from './participant-identities.ts';
+
+export const publishingBrokerClaim = 'treeseed_provider';
+
+export function publishingIdentityDestination(value?: string) {
+  return value && /^\/work\/invitations\/[0-9a-f-]{36}$/.test(value) ? value : '/work';
+}
 
 export type Actor = { id: string; email: string; administrator: boolean };
 
@@ -15,13 +23,14 @@ export async function publishingIdentity(pool: Pool, sessions: BrowserSessionSto
   const callback = new URL('/auth/callback', origin);
   const browser = await createBrowserIdentity({ issuer, backchannel: identityOrigin, clientId: 'treeseed-web', callback });
 
-  const browserFlow = oidcBrowserFlow<{ account?: { subject: string; session: string; editor: 'email' | 'password' } }>(browser, handoffs, 'publication');
+  const browserFlow = oidcBrowserFlow<{ account?: { subject: string; identity: string; session: string; editor: 'email' | 'password' }; destination?: string }>(browser, handoffs, 'publication');
 
-  async function begin(account?: { session: string; editor: 'email' | 'password' }) {
+  async function begin(account?: { session: string; editor: 'email' | 'password' }, destination?: string) {
     const existing = account && await sessions.read(pool, digest(account.session));
-    if (account && !existing) throw new PublishingError(403, 'Sign in before verifying your account.');
-    return browserFlow.begin(account && existing
-      ? { account: { subject: existing.principalId, session: digest(account.session), editor: account.editor } } : {},
+    if (account && !existing?.identityId) throw new PublishingError(403, 'Sign in before verifying your account.');
+    return browserFlow.begin(account && existing?.identityId
+      ? { account: { subject: existing.principalId, identity: existing.identityId, session: digest(account.session), editor: account.editor } }
+      : { destination: publishingIdentityDestination(destination) },
     { scope: 'openid email', max_age: account ? '0' : '28800', ...(account ? { prompt: 'login' } : {}) });
   }
 
@@ -33,10 +42,10 @@ export async function publishingIdentity(pool: Pool, sessions: BrowserSessionSto
         if (stage === 'exchange') throw new PublishingError(400, 'Sign-in could not be verified. Start again.');
         throw error;
       },
-      async verified({ payload: { account } }, response) {
+      async verified({ payload: { account, destination: resume } }, response) {
         const claims = response.claims();
         const subject = verifiedSubject(claims);
-        if (typeof claims?.email !== 'string' || subject === undefined) {
+        if (typeof claims?.email !== 'string' || subject === undefined || claims[publishingBrokerClaim] !== undefined) {
           throw new PublishingError(403, 'Verify your email with the identity provider before signing in.');
         }
         const email = claims.email;
@@ -47,7 +56,7 @@ export async function publishingIdentity(pool: Pool, sessions: BrowserSessionSto
             return { session: existingSession, destination: destination + '&verification=failed' };
           }
           const session = token();
-          const rotated = await sessions.rotate(pool, account.session, subject, digest(session), loginTime, response.id_token!, new Date());
+          const rotated = await sessions.rotate(pool, account.session, account.identity, digest(session), loginTime, response.id_token!, new Date());
           return rotated ? { session, destination } : { session: undefined, destination: '/auth/sign-in' };
         }
         const session = await inTransaction(pool, async db => {
@@ -55,12 +64,17 @@ export async function publishingIdentity(pool: Pool, sessions: BrowserSessionSto
           await db.query(`INSERT INTO tree_users (id, email, administrator)
             SELECT $1, $2, $3 AND NOT EXISTS (SELECT 1 FROM tree_users WHERE administrator)
             ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email`, [subject, email, email.toLowerCase() === administratorEmail]);
+          const binding = { issuer: issuer.href, provider: 'local', subject };
+          const name = typeof claims.name === 'string' && claims.name.trim() ? claims.name : email;
+          const identity = await participantIdentities.enroll(db, standaloneWorkspaceId, subject, name.slice(0, 240), binding);
+          if (!identity || identity.participantId !== subject) throw new PublishingError(403, 'The sign-in identity is unavailable.');
+          await participantIdentities.saveVerifiedAddress(db, identity.id, standaloneWorkspaceId, email);
           const now = new Date();
           await sessions.expire(db, now);
           return issueSession(db, sessions, subject, new Date(now.getTime() + 8 * 60 * 60 * 1000),
-            { id: subject, authenticatedAt: loginTime }, now);
+            { id: identity.id, authenticatedAt: loginTime, logoutHint: response.id_token }, now);
         });
-        return { session, destination: '/work' };
+        return { session, destination: publishingIdentityDestination(resume) };
       },
     });
   }

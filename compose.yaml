@@ -57,6 +57,9 @@ services:
       TREESEED_ISSUER: http://127.0.0.1:${TREESEED_IDENTITY_PORT:-18181}/realms/treeseed
       TREESEED_IDENTITY_ORIGIN: http://identity:8080
       TREESEED_LOCAL_ACCOUNT_ADMIN_PASSWORD: ${TREESEED_KEYCLOAK_ADMIN_PASSWORD:-local-keycloak-admin}
+      TREESEED_OIDC_BROKERS:
+      TREESEED_INVITATION_SMTP_URL: smtp://mail:1025
+      TREESEED_INVITATION_MAIL_FROM: invitations@treeseed.local
       TREESEED_ACCOUNT_MAIL_ORIGIN: http://mail:8025
       TREESEED_ADMIN_EMAIL: ${TREESEED_ADMIN_EMAIL:-admin@treeseed.local}
       TREESEED_EXPORT_DIRECTORY: /var/lib/treeseed/exports
