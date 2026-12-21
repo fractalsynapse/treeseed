@@ -52,6 +52,7 @@ jobs:
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
+      - run: npm ci
       - name: Pull and boot the staged image
         env:
           GHCR_TOKEN: ${{ github.token }}

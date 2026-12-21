@@ -16,7 +16,7 @@ export default definePlugin({
   catalogScoped: true,
   inject: ['publishingBrowser', 'publishingAccounts', 'publishingNotices'],
   routes: [
-    {id: 'account', forOperation: 'workspace', pattern: '/work/account', entrypoint: './../pages/publishing-account.astro'},
+    {id: 'account', fallback: true, forOperation: 'workspace', pattern: '/work/account', entrypoint: './../pages/publishing-account.astro'},
   ],
   native,
   nativeHandlers: publishingNativeHandlers(native, accountAdapters),

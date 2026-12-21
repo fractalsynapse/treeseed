@@ -1,28 +1,38 @@
-<#import "treeseed-page.ftl" as theme>
+<#import "product-page.ftl" as theme>
 <#import "field.ftl" as field>
 <#import "buttons.ftl" as buttons>
 <#import "passkeys.ftl" as passkeys>
 
+<#macro credentialError>
+  <p id="credential-error" class="${theme.cssPrefix}-error" role="alert">${messagesPerField.getFirstError("username", "password")} Try again or reset your password.</p>
+</#macro>
+
 <#assign resetSent = message?has_content && message.type == "success" && message.summary == msg("emailSentMessage")>
-<#assign expired = message?has_content && message.summary == msg("expiredActionTokenSessionExistsMessage")>
+<#assign expired = theme.useProductRecovery && message?has_content && message.summary == msg("expiredActionTokenSessionExistsMessage")>
 <#if resetSent>
-  <@theme.page title="Check your email" intro="If the address matches a TreeSeed account, we’ll send a password reset link." displayMessage=false mailIcon=true>
+  <#assign accountName = theme.accountName>
+  <@theme.page title="Check your email" intro="If the address matches a " + accountName + " account, we’ll send a password reset link." displayMessage=false mailIcon=true>
     <@theme.action href=url.loginRestartFlowUrl label="Back to sign in" arrow=false />
-    <p class="treeseed-help">If the email doesn’t arrive, check spam or
+    <p class="${theme.cssPrefix}-help">If the email doesn’t arrive, check spam or
       <a href="${url.loginResetCredentialsUrl}">try entering your address again</a>.
     </p>
   </@theme.page>
 <#elseif expired>
-  <@theme.expiredResetPage resetUrl=theme.signIn />
+  <@theme.expiredResetPage resetUrl=theme.resetFromLogin?then(url.loginResetCredentialsUrl, theme.signIn) />
 <#else>
+  <#assign title = theme.signInTitle>
+  <#assign intro = theme.signInIntro>
   <#assign invalidCredentials = messagesPerField.existsError("username", "password")>
-  <@theme.page title="Sign in to your TreeSeed account" intro="Use your TreeSeed account to open your publishing workspace." displayMessage=!invalidCredentials>
+  <@theme.page title=title intro=intro displayMessage=!invalidCredentials>
     <#if realm.password>
-      <#if invalidCredentials>
-        <p id="credential-error" class="treeseed-error" role="alert">${messagesPerField.getFirstError("username", "password")} Try again or reset your password.</p>
+      <#if invalidCredentials && theme.credentialErrorBeforeForm>
+        <@credentialError />
       </#if>
       <form id="kc-form-login" class="${properties.kcFormClass!}" action="${url.loginAction}" method="post" onsubmit="login.disabled = true; return true;"
         <#if invalidCredentials>aria-describedby="credential-error"</#if>>
+        <#if invalidCredentials && !theme.credentialErrorBeforeForm>
+          <@credentialError />
+        </#if>
         <#if !usernameHidden??>
           <#assign label = realm.loginWithEmailAllowed?then(realm.registrationEmailAsUsername?then(msg("email"), msg("usernameOrEmail")), msg("username"))>
           <@field.input name="username" label=label error="" value=login.username!'' autofocus=false
@@ -34,10 +44,14 @@
           </#if>
         </@field.password>
         <#if realm.resetPasswordAllowed>
-          <div class="treeseed-forgot-password"><a href="${url.loginResetCredentialsUrl}">${msg("doForgotPassword")}</a></div>
+          <div class="${theme.cssPrefix}-forgot-password"><a href="${url.loginResetCredentialsUrl}">${msg("doForgotPassword")}</a></div>
         </#if>
         <input type="hidden" name="credentialId" value="${auth.selectedCredential!''}" />
-        <@buttons.button id="kc-login" name="login" label="treeseedProviderSignIn" />
+        <#if theme.useProviderButton>
+          <@buttons.button id="kc-login" name="login" label=theme.cssPrefix + "ProviderSignIn" />
+        <#else>
+          <@buttons.loginButton />
+        </#if>
       </form>
     </#if>
     <@passkeys.conditionalUIData />

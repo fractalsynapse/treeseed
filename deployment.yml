@@ -1,0 +1,44 @@
+product: treeseed
+displayName: TreeSeed
+local:
+  port: 4322
+  identityPort: 18181
+  mailPort: 18184
+  databaseVolume: database
+  postgresPassword: ${TREESEED_POSTGRES_PASSWORD:-local-postgres-admin}
+  identityPassword: ${TREESEED_KEYCLOAK_PASSWORD:-local-keycloak-database}
+  accountAdminPassword: ${TREESEED_KEYCLOAK_ADMIN_PASSWORD:-local-keycloak-admin}
+  identityImage: ${TREESEED_IDENTITY_IMAGE:-treeseed-identity:local}
+  identity: {}
+  app:
+    TREESEED_ISSUER: http://127.0.0.1:${TREESEED_IDENTITY_PORT:-18181}/realms/treeseed
+    TREESEED_IDENTITY_ORIGIN: http://identity:8080
+    TREESEED_LOCAL_ACCOUNT_ADMIN_PASSWORD: ${TREESEED_KEYCLOAK_ADMIN_PASSWORD:-local-keycloak-admin}
+    TREESEED_OIDC_BROKERS: null
+    TREESEED_INVITATION_SMTP_URL: smtp://mail:1025
+    TREESEED_INVITATION_MAIL_FROM: invitations@treeseed.local
+    TREESEED_ACCOUNT_MAIL_ORIGIN: http://mail:8025
+    TREESEED_ADMIN_EMAIL: ${TREESEED_ADMIN_EMAIL:-admin@treeseed.local}
+keycloak:
+  smtpFrom: accounts@treeseed.local
+  redirectPaths:
+    - /auth/callback
+    - /auth/identity/callback
+  logoutPath: /auth/identity/callback
+  realmOptions:
+    editUsernameAllowed: true
+    verifyEmail: true
+hosted:
+  app:
+    TREESEED_ISSUER: null
+    TREESEED_IDENTITY_ORIGIN: ""
+    TREESEED_KEYCLOAK_ADMIN_CLIENT_ID: null
+    TREESEED_KEYCLOAK_ADMIN_CLIENT_SECRET: null
+    TREESEED_OIDC_BROKERS: null
+    TREESEED_INVITATION_SMTP_URL: null
+    TREESEED_INVITATION_MAIL_FROM: null
+    TREESEED_ACCOUNT_SMTP_URL: null
+    TREESEED_ACCOUNT_MAIL_FROM: null
+    TREESEED_ACCOUNT_CODE_SECRET: null
+    TREESEED_PUBLIC_READER_ORIGIN: null
+    TREESEED_ADMIN_EMAIL: null

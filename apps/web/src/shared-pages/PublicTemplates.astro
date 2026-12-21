@@ -1,0 +1,46 @@
+---
+import SnapshotPreview from '../../../../packages/ui/src/exports/SnapshotPreview.astro';
+import type { PublicTemplatePages } from './public-library-types.js';
+
+interface Props { root: string; templateId: string | null; cursor: string | null; templates: PublicTemplatePages; }
+const { root, templateId, cursor, templates } = Astro.props;
+const listPath = root + '?export=templates';
+const cursors = new Set<string | undefined>();
+let after = cursor ?? undefined;
+let page: Awaited<ReturnType<PublicTemplatePages['read']>> = null;
+while (!cursors.has(after)) {
+  cursors.add(after);
+  page = await templates.read(Astro.request, after).catch(() => null);
+  if (!page || !templateId || page.items.some(item => item.templateId === templateId) || !page.nextCursor) break;
+  after = page.nextCursor;
+}
+const selected = templateId ? page?.items.find(item => item.templateId === templateId) : undefined;
+const missing = Boolean(templateId && !selected);
+if (!page) Astro.response.status = 503;
+else if (missing) Astro.response.status = 404;
+---
+{page ? selected?.publicSeries.head ?
+  <SnapshotPreview snapshot={selected.publicSeries.head} xmlUrl={selected.publicSeries.xmlUrl}
+    scope={templates.scope} countLabels={templates.countLabels} downloadPrefix={templates.downloadPrefix} access="Public · No sign-in required." />
+  : <div class="xml-preview public-template-list">
+    <section class="xml-card">
+      <h2>{missing ? 'Template unavailable' : templates.title}</h2>
+      {missing ? <>
+        <p role="status">This template is no longer published.</p>
+        <div class="xml-actions"><a class="primary-action" href={listPath}>View available templates</a></div>
+      </> : <>
+        {page.items.length ? <ul class="public-xml-records">{page.items.map(template => <li>
+          <strong>{template.title}</strong>
+          <small>Published</small>
+          <div class="xml-actions"><a class="primary-action" aria-label={'Open template: ' + template.title} href={root + '?' + new URLSearchParams({
+            export: 'templates', template: template.templateId,
+          })}>Open template</a></div>
+        </li>)}</ul> : <p>{templates.empty}</p>}
+        {page.nextCursor && <a href={listPath + '&cursor=' + encodeURIComponent(page.nextCursor)}>More templates</a>}
+      </>}
+    </section>
+    <slot />
+  </div> : <div class="xml-preview"><div class="public-xml-notice" role="status">
+  <strong>The public template catalog is unavailable.</strong>
+  <p><a href={Astro.url.pathname + Astro.url.search}>Try again</a></p>
+</div></div>}

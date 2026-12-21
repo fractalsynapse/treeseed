@@ -300,7 +300,7 @@ Start each state with its documented role and fixture. Capture desktop at 1440 �
 
 The runtime has a generic browser problem presentation for many invalid inputs. The catalog uses the distinct operational states that change the user's recovery step. A generic 503 or an unbranded text-only response has a response contract. A new screen for those failures would require a separate design and implementation decision. Likewise, authoring autosave, an in-app discovery-and-invitation flow, and self-registration are outside the current standalone workflow.
 
-[Mockup and capture catalog](mockups/README.md) · [Test entry point](../scripts/audit-publishing.sh)
+[Mockup and capture catalog](mockups/README.md) · [Test entry point](../tests/publishing/audit.sh)
 
 
 ## Workspace sign-in access and invitations

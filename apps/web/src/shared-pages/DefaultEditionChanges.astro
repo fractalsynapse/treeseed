@@ -1,0 +1,8 @@
+---
+import { SectionDiff } from '../../../../packages/ui/src/authoring/SectionDiff.js';
+import type { ComponentProps } from 'react';
+
+const { data }: { data: ComponentProps<typeof SectionDiff> } = Astro.props;
+---
+<slot name="controls" />
+<SectionDiff {...data} />

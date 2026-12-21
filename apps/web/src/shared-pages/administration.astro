@@ -18,7 +18,7 @@ const priority = await administration.priority(Astro.request, account);
 <WorkspaceLayout mainClass="administration-home" title="Administration" profileLayout displayName={account.displayName} capabilities={account.capabilities}>
   <h1 class="admin-index-title">Administration</h1>
   <p class="summary">{administration.summary}</p>
-  {priority && <div class="admission-priority">
+  {priority && <div class="workspace-priority">
     <ActionCallout title={priority.title} path={priority.path} action={priority.action} layout="directory" arrow>
       <p>{priority.caption}</p>
     </ActionCallout>

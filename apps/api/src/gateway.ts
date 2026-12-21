@@ -87,6 +87,7 @@ export type HttpPolicy<Actor> = {
   actor?(context: HttpContext, id: string, path: Record<string, string>): Promise<Actor | null>;
   input?(context: HttpContext, id: string, input: Input): void;
   problem(error: Error): WireProblem | undefined;
+  operationPath?(method: ContractMethod): string;
   notFound: object;
   xmlError?: string;
 };
@@ -110,8 +111,13 @@ export function createHttpGateway<Actor>(operations: OperationRegistry<Actor>, p
     console.error('The HTTP operation failed.', error);
     return context.json({ code: 'unavailable', message: 'This capability is unavailable.' }, 503);
   });
+  const mounted = new Set<string>();
   for (const [id, { method }] of operations.entries()) {
-    app.on(method.method, method.path.replace(/\{([^}]+)\}/g, ':$1'), async context => {
+    const path = policy.operationPath?.(method) ?? method.path;
+    const key = `${method.method} ${path.replace(/\{[^}]+\}/g, '{}')}`;
+    if (mounted.has(key)) throw new Error(`HTTP operation ${id} collides with another route at ${key}.`);
+    mounted.add(key);
+    app.on(method.method, path.replace(/\{([^}]+)\}/g, ':$1'), async context => {
       const path: Record<string, string> = context.req.param();
       const principal = await policy.actor?.(context, id, path) ?? null;
       const input = decode(context.req.raw, path, method, policy.xmlError ?? 'Choose an XML file.');

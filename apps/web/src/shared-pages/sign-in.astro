@@ -29,7 +29,9 @@ const recoveryPath = `${auth.recoveryPath}${recovery.size ? `?${recovery}` : ''}
     <h1>{brokerLabel ? `${brokerLabel} sign-in is unavailable` : auth.heading ?? 'Sign in'}</h1>
     <p class="auth-intro">{brokerLabel ? `If you usually sign in with ${brokerLabel}, return when it’s available or use account recovery.`
       : auth.introduction}</p>
-    <SignInChoices client:load signInPath={entry.signIn} {resume} {intent} csrf={browserCsrf(proof)} endpoint={auth.continueEndpoint}
-      choices={auth.choices} compact={Boolean(brokerLabel)} />
+    {auth.directSignIn ? <a class="primary-action editorial-button" href={auth.directSignIn + (resume ? '?' + new URLSearchParams({ continue: resume }) : '')}>
+      {auth.choices[0]?.label ?? 'Sign in'}
+    </a> : <SignInChoices client:load signInPath={entry.signIn} {resume} {intent} csrf={browserCsrf(proof)} endpoint={auth.continueEndpoint}
+      choices={auth.choices} compact={Boolean(brokerLabel)} />}
     <div class="auth-support"><a href={recoveryPath}>{brokerLabel ? 'Get help with account access' : 'Trouble signing in?'}</a></div>
 </AuthLayout>

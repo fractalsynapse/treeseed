@@ -1,19 +1,19 @@
 ---
 type Link = { href: string; current?: 'page' | 'location' };
 interface Props {
-  mainClass?: string; displayName?: string; limited?: boolean; admission?: boolean; profileLayout?: boolean; editorial?: boolean;
+  mainClass?: string; displayName?: string; limited?: boolean; shellClass?: string; fillViewport?: boolean; profileLayout?: boolean; editorial?: boolean;
   knowledgeExportLayout?: boolean; showExport?: boolean;
   search?: Link;
   notices?: Link & { unreadCount: number; sessionPath?: string; refreshEvent: string };
   account: Link;
   links: (Link & { label: string; className?: string })[];
 }
-const { mainClass, displayName, limited, admission, profileLayout, editorial, knowledgeExportLayout, search, notices, account, links, showExport } = Astro.props;
+const { mainClass, displayName, limited, shellClass, fillViewport = true, profileLayout, editorial, knowledgeExportLayout, search, notices, account, links, showExport } = Astro.props;
 const unreadNoticeCount = notices?.unreadCount ?? 0;
 const initials = displayName?.split(/\s+/).slice(0, 2).map(word => word[0]).join('');
 ---
-  <header class:list={['work-header', { admission, 'knowledge-export-layout': knowledgeExportLayout, 'profile-layout': profileLayout && !editorial, 'editorial-layout': editorial }]}>
-    <div class="workspace-brand">
+  <header data-workspace-shell data-fill-viewport={fillViewport ? '' : undefined} class:list={['work-header', shellClass, { 'knowledge-export-layout': knowledgeExportLayout, 'profile-layout': profileLayout && !editorial, 'editorial-layout': editorial }]}>
+    <div data-workspace-shell class="workspace-brand">
       <slot name="brand" />
     </div>
     <nav class="work-utilities" aria-label="Workspace tools">
@@ -25,20 +25,20 @@ const initials = displayName?.split(/\s+/).slice(0, 2).map(word => word[0]).join
         data-session={notices.sessionPath} data-refresh-event={notices.refreshEvent} aria-label={unreadNoticeCount ? `Notices, ${unreadNoticeCount} unread` : 'Notices'}>
         Notices<span class="notice-count" aria-hidden="true" hidden={unreadNoticeCount === 0}>{unreadNoticeCount}</span>
       </a>}
-      <a class="account-link" href={account.href} aria-current={account.current} aria-label={displayName ? `Account for ${displayName}` : 'Account'}>
-        {displayName ? <><span class="member" aria-hidden="true">{initials}</span>{editorial ? <strong class="member-name">{displayName}</strong> : <span class="member-name">{displayName}</span>}</> : 'Account'}
+      <a data-workspace-shell class="account-link" href={account.href} aria-current={account.current} aria-label={displayName ? `Account for ${displayName}` : 'Account'}>
+        {displayName ? <><span data-workspace-shell class="member" aria-hidden="true">{initials}</span>{editorial ? <strong data-workspace-shell class="member-name">{displayName}</strong> : <span data-workspace-shell class="member-name">{displayName}</span>}</> : 'Account'}
       </a>
     </nav>
-    <div class="work-controls">
-      <details class="work-menu" hidden><summary role="button" aria-controls="work-nav" aria-expanded="false">{editorial && <span class="editorial-menu-marker" aria-hidden="true">▸ </span>}Menu</summary></details>
+    <div data-workspace-shell class="work-controls">
+      <details data-workspace-shell class="work-menu" hidden><summary data-workspace-shell role="button" aria-controls="work-nav" aria-expanded="false">{editorial && <span class="editorial-menu-marker" aria-hidden="true">▸ </span>}Menu</summary></details>
       {showExport && <div class="work-export"><slot name="export" /></div>}
     </div>
   </header>
-  <div class:list={['workspace', { limited, 'knowledge-export-layout': knowledgeExportLayout, admission, 'profile-layout': profileLayout && !editorial, 'editorial-layout': editorial }]}>
-    <nav id="work-nav" aria-label="Workspace" class="work-nav">
-      {links.map(link => <a href={link.href} aria-current={link.current} class={link.className}>{link.label}</a>)}
+  <div data-workspace-shell class:list={['workspace', shellClass, { limited, 'knowledge-export-layout': knowledgeExportLayout, 'profile-layout': profileLayout && !editorial, 'editorial-layout': editorial }]}>
+    <nav data-workspace-shell id="work-nav" aria-label="Workspace" class="work-nav">
+      {links.map(link => <a data-workspace-shell href={link.href} aria-current={link.current} class={link.className}>{link.label}</a>)}
     </nav>
-    <main id="main" class={mainClass}><slot /></main>
+    <main data-workspace-shell id="main" class={mainClass}><slot /></main>
   </div>
 
 <script>
@@ -79,7 +79,7 @@ const initials = displayName?.split(/\s+/).slice(0, 2).map(word => word[0]).join
 </script>
 
 <style>
-  :global(body:has(> .work-header:not(.admission))) { display: flex; flex-direction: column; min-height: 100vh; }
+  :global(body:has(> .work-header[data-fill-viewport])) { display: flex; flex-direction: column; min-height: 100vh; }
   .work-header, .workspace { font-size: 15px; line-height: 1.55; }
   .work-header { display: flex; gap: 16px; align-items: center; min-height: 64px; padding: 0 27px; background: var(--surface); border-bottom: 1px solid var(--divider); }
   .workspace-brand, .work-utilities { display: flex; align-items: center; gap: 15px; }
@@ -131,33 +131,6 @@ const initials = displayName?.split(/\s+/).slice(0, 2).map(word => word[0]).join
     .work-utilities .work-notices { gap: 4px; }
     .search-label { display: none; }
     main { padding: 22px 15px 32px; }
-  }
-
-  .work-header.admission, .workspace.admission { font-size: inherit; line-height: normal; }
-  .work-header.admission { padding-inline: 24px 40px; }
-  .admission .workspace-brand { gap: 16px; }
-  .admission .account-link { gap: 8px; color: var(--link); padding: 0; border: 0; }
-  .admission .member { display: inline; height: auto; min-width: auto; padding: 8px; background: var(--subtle); font-size: inherit; font-weight: 650; }
-  .workspace.admission { grid-template-columns: 214px minmax(0, 1fr); min-height: calc(100svh - 64px); }
-  .admission .work-nav { gap: 8px; padding: 24px 16px; }
-  .admission .work-nav a { display: block; min-height: 0; padding: 12px; color: var(--link); font-size: .875rem; font-weight: 650; }
-  .admission .work-nav a.public-site-link { margin-top: 0; border-radius: 6px; }
-  .admission main { width: min(100%, 1440px); margin-inline: auto; padding: clamp(24px, 3.2vw, 48px); padding-block-start: clamp(12px, 1.6vw, 24px); }
-  .admission main :global(:where(h1)) { font-size: clamp(2.15rem, 3.65vw, 3.4rem); letter-spacing: -.04em; font-weight: 700; }
-  .admission main > :global(h1) { margin-block: 10px 8px; }
-  @media (max-width: 800px) {
-    .workspace.admission { display: block; }
-    .work-header.admission { display: flex; min-height: 48px; padding-inline: 16px; flex-wrap: wrap; gap: 0 12px; }
-    .admission .work-controls { display: flex; flex-basis: calc(100% + 32px); flex-shrink: 0; align-items: center;
-      margin-inline: -16px; padding: 2px 16px; border-top: 1px solid var(--divider); }
-    .admission .work-menu:not([hidden]) { display: block; border: 0; }
-    .admission .work-menu summary { display: flex; align-items: center; gap: 6px; padding: 0; list-style: none; font: inherit; font-weight: 650; }
-    .admission .work-menu summary::before { content: ''; border-block: 5px solid transparent; border-left: 7px solid currentColor; }
-    .admission .work-menu[open] summary::before { transform: rotate(90deg); }
-    .admission .workspace-name, .admission .member-name { display: none; }
-    .admission .work-nav { gap: 4px; padding: 8px 16px; border-right: 0; border-bottom: 1px solid var(--divider); }
-    .work-header.admission:has(.work-menu:not([hidden]):not([open])) + .workspace .work-nav { display: none; }
-    .admission main { padding-inline: 16px; padding-block-end: 24px; }
   }
 
   .profile-layout .workspace-brand, .profile-layout .work-utilities { gap: 16px; }

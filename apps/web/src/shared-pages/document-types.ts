@@ -12,7 +12,7 @@ export type EditionHistory = {
 };
 type Comparison = {
   base: DocumentEdition | null; candidate: DocumentEdition; history?: EditionHistory; data: unknown;
-  progress?: Link; decision?: Link;
+  progress?: Link; evidence?: Link[];
 };
 type ReadResult = { signIn?: string; edition?: DocumentEdition; documentType?: string; data?: unknown };
 export type ReadingPages = {

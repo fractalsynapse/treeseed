@@ -4,7 +4,7 @@ import EditionChanges from 'virtual:treeseed/web-components/editionChanges';
 import './book-actions.css';
 
 const { reading, documentId, documentType, comparison, account } = Astro.props;
-const { base, candidate, history, progress, decision } = comparison;
+const { base, candidate, history, progress, evidence = [] } = comparison;
 const { displayName, capabilities } = account ?? {};
 const choices = history?.items.filter(({ number }) => number < candidate.number) ?? [];
 if (base && base.id !== candidate.id && !choices.some(({ id }) => id === base.id)) choices.unshift(base);
@@ -43,7 +43,7 @@ const context = effective && candidate.effectiveAt
         {next && <a href={`${candidate.path}?${next}`}>More comparison editions</a>}
         {base && <a href={base.path}>Read version {base.number}</a>}
         <a href={candidate.path}>Read version {candidate.number}</a>
-        {decision && <a href={decision.path}>{decision.label}</a>}
+        {evidence.map(({ path, label }) => <a href={path}>{label}</a>)}
       </div>
     </EditionChanges>
   </section>

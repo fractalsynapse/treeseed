@@ -120,23 +120,27 @@ export async function withdrawRelease<Payload>(db: Database, scope: PublicationS
   return row;
 }
 
-export async function listReleases<Payload>(db: Database, workspace: string, options: { after?: string; limit?: number; slug?: string } = {}) {
+export async function listReleases<Payload>(db: Database, workspace: string, options: { after?: string; limit?: number; slug?: string; sourceKind?: string; groupIds?: readonly string[] } = {}) {
   const { rows } = await db.query<ReleaseRow<Payload>>(`SELECT p.* FROM publications p
     LEFT JOIN publications previous ON previous.id = $2 AND previous.workspace_id = $1
+    JOIN publication_series s ON s.workspace_id = p.workspace_id AND s.slug = p.slug
     WHERE p.workspace_id = $1 AND (previous.id IS NULL OR p.publication_sequence < previous.publication_sequence)
-      AND ($4::text IS NULL OR p.slug = $4)
-    ORDER BY p.publication_sequence DESC LIMIT $3`, [workspace, options.after ?? null, options.limit ?? null, options.slug ?? null]);
+      AND ($4::text IS NULL OR p.slug = $4) AND ($5::text IS NULL OR s.source_kind = $5)
+      AND ($6::text[] IS NULL OR p.payload->>'groupId' = ANY($6))
+    ORDER BY p.publication_sequence DESC LIMIT $3`, [workspace, options.after ?? null, options.limit ?? null, options.slug ?? null,
+      options.sourceKind ?? null, options.groupIds ?? null]);
   return rows;
 }
 
 export function pageReleaseHistory<Payload, Item extends { id: string }>(
   pool: Pool, actor: PublicationScope, page: { cursor?: string; limit?: number }, errors: PageErrors,
   project: (db: PoolClient, rows: ReleaseRow<Payload>[]) => Promise<Item[]>,
+  scope?: { sourceKind?: string; groupIds?: readonly string[] },
 ) {
   return inTransaction(pool, async db => {
     await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
-    return pageWorkspaceRecords(db, { workspaceId: actor.workspaceId, id: actor.actorId }, page, ['publications'], errors,
-      async (after, limit) => project(db, await listReleases<Payload>(db, actor.workspaceId, { after, limit })));
+    return pageWorkspaceRecords(db, { workspaceId: actor.workspaceId, id: actor.actorId }, page, ['publications', ...(scope ? [scope] : [])], errors,
+      async (after, limit) => project(db, await listReleases<Payload>(db, actor.workspaceId, { after, limit, ...scope })));
   });
 }
 

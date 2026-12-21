@@ -30,13 +30,16 @@ const renewed = review === 'again' || review === 'projection';
 const caption = book ? releases.caption(book) : expired?.title;
 const sourceTitle = [caption, edition,
   review === 'projection' && preview?.canPublish && 'Public links refreshed'].filter(Boolean).join(' · ');
-const effectiveAt = sourceDetails?.effectiveAt;
-const waiting = preview?.source.kind === 'document' && !preview.canPublish && effectiveAt && Date.parse(effectiveAt) > (releases.now().getTime());
-const openedSinceReview = preview?.source.kind === 'document' && !preview.canPublish && !waiting &&
-  preview.blockers.some((blocker) => blocker.startsWith('This edition takes effect at '));
-const effectiveDate = waiting ? releases.date(effectiveAt).replace(/, \d{4}$/, '') : '';
+const presentation = preview && (releases.previewPresentation?.(preview, renewed) ?? {
+  readyState: 'Ready', readyTitle: 'Ready to publish', publishLabel: 'Publish edition',
+  reviewMessage: 'Review the exact text and links that visitors will see.', blockers: preview.blockers,
+  waitUntil: sourceDetails?.effectiveAt && !preview.canPublish && Date.parse(sourceDetails.effectiveAt) > releases.now().getTime()
+    ? sourceDetails.effectiveAt : undefined, needsRefresh: false,
+});
+const waiting = presentation?.waitUntil;
+const effectiveDate = waiting ? releases.date(waiting).replace(/, \d{4}$/, '') : '';
 const state = expired ? 'Review again' : preview?.publication ? preview.publicSeriesState === 'earlier' ? 'Earlier public edition' : 'Published'
-  : waiting ? 'Waiting for effective date' : preview?.canPublish ? preview.source.kind === 'document' ? 'In force' : 'Ready' : null;
+  : waiting ? 'Waiting for effective date' : preview?.canPublish ? presentation?.readyState : null;
 ---
 <WorkspaceLayout mainClass="publication-preview-page" title="Publication preview" displayName={entry.account.displayName} capabilities={entry.account.capabilities}>
   <div class:list={['publication-preview-view', { 'profile-publication': compactReader }]}>
@@ -50,23 +53,22 @@ const state = expired ? 'Review again' : preview?.publication ? preview.publicSe
   {expired ? <PreviewRecovery title="This preview expired" message="Generate a fresh preview of the exact source before publishing."
     {fresh} source={{ label: sourceTitle, path: expired.sourceDetails.path, address: publicationAddress(expired.editionPath, externalOrigin) }}
     blocker="Preview deadline passed" />
-  : preview && book ? <>
+  : preview && book && presentation ? <>
     {preview.publication ? <>
       <PublishedConfirmation client:load unnumberedLabel={releases.unnumberedLabel} record={preview.publication} {externalOrigin} />
       <PublicationPreviewBody {preview} {externalOrigin} {compactReader} />
     </> : preview.canPublish ? <PublishConfirmation client:load csrf={releases.csrf(Astro.request)}
       endpoint={releases.publishEndpoint(previewId)} digest={preview.digest} {fresh}
-      {renewed} readyTitle={source?.kind === 'decision' ? 'Ready to publish decision' : 'Ready to publish'} publishLabel={source?.kind === 'decision' ? 'Publish decision' : 'Publish edition'}
-      reviewMessage={renewed || source?.kind === 'decision' ? 'Review the exact text and links that visitors will see.' : `Version ${book.editionNumber} is in force. Review the exact text and links below before publishing.`} reviewedSource={{ label: sourceTitle, path: preview.sourceDetails.path, address: publicationAddress(book.editionPath, externalOrigin) }}>
+      {renewed} readyTitle={presentation.readyTitle} publishLabel={presentation.publishLabel}
+      reviewMessage={presentation.reviewMessage} reviewedSource={{ label: sourceTitle, path: preview.sourceDetails.path, address: publicationAddress(book.editionPath, externalOrigin) }}>
       <PublicationPreviewBody {preview} {renewed} {externalOrigin} />
     </PublishConfirmation> : <>
     <section class="preview-status waiting" aria-label="Publication is waiting">
       <div>
-        <h2>{waiting ? `Publication opens ${effectiveDate}` : openedSinceReview ? 'Review a fresh preview' : 'Publication is waiting'}</h2>
+        <h2>{waiting ? `Publication opens ${effectiveDate}` : presentation.needsRefresh ? 'Review a fresh preview' : 'Publication is waiting'}</h2>
         {waiting && <p>Version {book.editionNumber} must be in force. Reopen the preview on or after {effectiveDate} to publish.</p>}
-        {openedSinceReview && <p>Create a fresh preview to review the edition before publishing.</p>}
-        {preview.blockers.some((blocker) => !blocker.startsWith('This edition takes effect at ')) &&
-          <ul>{preview.blockers.filter((blocker) => !blocker.startsWith('This edition takes effect at ')).map((blocker) => <li>{blocker}</li>)}</ul>}
+        {presentation.needsRefresh && <p>Create a fresh preview to review the edition before publishing.</p>}
+        {presentation.blockers.length > 0 && <ul>{presentation.blockers.map((blocker) => <li>{blocker}</li>)}</ul>}
       </div>
       {waiting ? <button class="secondary-action editorial-button" disabled>Publish edition</button> : <a href={fresh} class="primary-action editorial-button">Create fresh preview</a>}
     </section>

@@ -1,0 +1,12 @@
+---
+import { renderBookMarkdown } from '../../../../packages/knowledge/src/reader.js';
+
+const { preview }: { preview: { edition: { title: string; editionNumber: number | null; bodyMarkdown: string } } } = Astro.props;
+const { edition } = preview;
+const body = renderBookMarkdown(edition.bodyMarkdown);
+---
+<section aria-labelledby="preview-book">
+  <h2 id="preview-book">{edition.title}</h2>
+  {edition.editionNumber !== null && <p>Edition {edition.editionNumber}</p>}
+  <article class="reading-content" set:html={body.html} />
+</section>

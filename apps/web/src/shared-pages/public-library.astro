@@ -1,7 +1,7 @@
 ---
 import PublicLayout from 'virtual:treeseed/web-components/publicLayout';
 import PublicBrand from 'virtual:treeseed/web-components/publicBrand';
-import PublicTemplates from 'virtual:treeseed/web-components/publicTemplates';
+import PublicTemplates from './PublicTemplates.astro';
 import PublicXmlFrame from './PublicXmlFrame.astro';
 import PublicXmlShelves from './PublicXmlShelves.astro';
 import PublicXmlDocuments from './PublicXmlDocuments.astro';
@@ -23,7 +23,7 @@ for (const key of library.filters) {
 const root = library.path;
 const exportState = Astro.url.searchParams.get('export');
 const selectedShelves = Astro.url.searchParams.getAll('shelves');
-const templateMode = Boolean(library.templateLabel && exportState === 'templates');
+const templateMode = Boolean(library.templates && exportState === 'templates');
 const separateShelfChooser = exportState === 'choose' && query.size === 0;
 const xmlScreen = separateShelfChooser || exportState === 'preview' || templateMode;
 const templateId = Astro.url.searchParams.get('template');
@@ -65,7 +65,7 @@ changeScope.set('export', 'choose');
 ---
 {xmlScreen ? <PublicXmlFrame home={library.home} library={root} signIn={library.signIn} title={library.title} introduction={library.xmlIntroduction}>
   <PublicBrand slot="brand" href={library.home} />
-  {templateMode ? <PublicTemplates {root} {templateId} cursor={requestedCursor}>
+  {templateMode ? <PublicTemplates {root} {templateId} cursor={requestedCursor} templates={library.templates!}>
       <PublicXmlDocuments items={documents} empty={library.emptyPublishedLabel} />
     </PublicTemplates> : xml?.head ?
     <SnapshotPreview snapshot={xml.head} xmlUrl={xml.xmlUrl} {scope} access="Public · No sign-in required."
@@ -79,7 +79,7 @@ changeScope.set('export', 'choose');
       <h1>{library.title}</h1>
       <p>{library.introduction}</p>
     </PublicExport>
-    {library.templateLabel && <p><a href={root + '?export=templates'}>{library.templateLabel}</a></p>}
+    {library.templates && <p><a href={root + '?export=templates'}>{library.templates.title}</a></p>}
     <form class="public-search" action={root} role="search" aria-label={library.searchLabel}>
       <div class="search-book"><label for="record-search">Find a book</label>
         <input id="record-search" type="search" name="q" maxlength="200" value={query.get('q') ?? ''} placeholder="Search by title or keyword" />

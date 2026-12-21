@@ -1,16 +1,13 @@
-import { readFileSync } from 'node:fs';
 
-import { parse } from 'yaml';
-import type { SitemapCatalog } from './catalog.ts';
 import { profileIntegration } from './astro.ts';
-import type { PluginPlan } from '../../../packages/runtime/src/profile.ts';
+import { readProductContracts, type PluginPlan } from '../../../packages/runtime/src/profile.ts';
 
 export async function buildWeb(plan: PluginPlan) {
   if (!plan.catalogs) return;
   const [{ build }, { default: node }, { default: react }] = await Promise.all([
     import('astro'), import('@astrojs/node'), import('@astrojs/react'),
   ]);
-  const { routes } = parse(readFileSync(plan.catalogs.sitemap, 'utf8')) as SitemapCatalog;
+  const { routes } = readProductContracts(plan.catalogs, plan.catalogFragments);
   await build({
     configFile: false,
     root: plan.root,
