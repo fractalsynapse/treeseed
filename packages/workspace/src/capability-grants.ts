@@ -32,6 +32,12 @@ export function withCapabilityGrants<Actor extends ScopedCapabilities>(principal
 
 export function capabilityGrantStore() {
   return {
+    async directory(db: Query, workspace: string, ids: readonly string[]) {
+      if (!ids.length) return new Map<string, Pick<CapabilityGrant, 'id' | 'participant_id' | 'team_id'>>();
+      const { rows } = await db.query<Pick<CapabilityGrant, 'id' | 'participant_id' | 'team_id'>>(
+        'SELECT id, participant_id, team_id FROM authority_grants WHERE workspace_id = $1 AND id = ANY($2::text[])', [workspace, ids]);
+      return new Map(rows.map(row => [row.id, row]));
+    },
     async active(db: Query, workspace: string, participant: string) {
       const { rows } = await db.query<Pick<CapabilityGrant, 'capabilities' | 'team_id'>>(`SELECT capabilities, team_id FROM authority_grants
         WHERE workspace_id=$1 AND participant_id=$2 AND revoked_at IS NULL`, [workspace, participant]);

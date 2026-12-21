@@ -70,6 +70,98 @@ export function indexDocumentVersions<Book extends { id: string }, Stored, Editi
   return { books, ...versions };
 }
 
+export async function readDocumentSnapshot<Book extends { id: string }, Stored extends { id: string }, Edition extends { id: string }, Evidence>(
+  db: Database, scope: DocumentScope, at: Date, cutoff: Date | string,
+  policy: {
+    readEvidence?(ids: string[]): Promise<ReadonlyMap<string, Evidence>>;
+    allowBook?(book: Book): boolean;
+    projectEdition(row: EditionRow<Book, Stored> & { edition: Stored }, evidence: Evidence | undefined): Edition | undefined;
+    unavailable(): Error;
+  },
+  readRows: typeof readEditionRows = readEditionRows,
+) {
+  const rows = await readRows<Book, Stored>(db, scope, cutoff);
+  const evidence = await policy.readEvidence?.(rows.flatMap(({ edition }) => edition ? [edition.id] : []));
+  const index = indexDocumentVersions(rows, {
+    allowBook: book => policy.allowBook?.(book) ?? true,
+    projectEdition: row => policy.projectEdition(row, evidence?.get(row.edition.id)),
+  });
+  return { at, ...index, book(id: string) {
+    const book = index.books.get(id);
+    if (!book) throw policy.unavailable();
+    return book;
+  } };
+}
+
+export async function targetsVisible(db: Database, workspace: string, teams: readonly string[], team: string | null, ids: readonly string[]) {
+  if (!ids.length) return true;
+  const { rowCount } = await db.query(`SELECT id FROM documents WHERE workspace_id = $1 AND id = ANY($2::text[])
+    AND ($3::text IS NULL OR team_id = $3) AND (visibility = 'organization' OR team_id = ANY($4::text[]))`,
+  [workspace, ids, team, teams]);
+  return rowCount === ids.length;
+}
+
+export async function effectiveVersionIds(db: Database, documents: readonly string[], cutoff: Date) {
+  if (!documents.length) return [];
+  const { rows } = await db.query<{ version_id: string }>(`SELECT version_id FROM effective_editions
+    WHERE document_id = ANY($1::text[]) AND effective_at <= $2`, [documents, cutoff]);
+  return rows.map(row => row.version_id);
+}
+
+export async function workspaceDocumentIds(db: Database, workspace: string, ids?: readonly string[]) {
+  const { rows } = await db.query<{ id: string }>(`SELECT id FROM documents WHERE workspace_id = $1
+    AND ($2::text[] IS NULL OR id = ANY($2::text[]))`, [workspace, ids ?? null]);
+  return rows.map(row => row.id);
+}
+
+type ScopedEdition<Content> = { id: string; document_id: string; number: number; content: Content;
+  team_id: string | null; visibility: DocumentVisibility; effective_at: Date | null };
+
+export async function workspaceEditions<Content>(db: Database, workspace: string, versions: readonly string[]) {
+  if (!versions.length) return new Map<string, ScopedEdition<Content>>();
+  const { rows } = await db.query<ScopedEdition<Content>>(`SELECT e.id, e.document_id, e.number, e.content, d.team_id, d.visibility, a.effective_at
+    FROM document_editions e JOIN documents d ON d.id = e.document_id
+    LEFT JOIN effective_editions a ON a.document_id = d.id AND a.version_id = e.id
+    WHERE d.workspace_id = $1 AND e.id = ANY($2::text[])`, [workspace, versions]);
+  return new Map(rows.map(row => [row.id, row]));
+}
+
+export async function scheduledDocumentEditions<Content>(db: Database, workspace: string, documents: readonly string[], at: Date) {
+  if (!documents.length) return [];
+  const { rows } = await db.query<ScopedEdition<Content> & { effective_at: Date }>(`SELECT e.id, e.document_id, e.number, e.content,
+      d.team_id, d.visibility, a.effective_at
+    FROM documents d JOIN effective_editions a ON a.document_id = d.id JOIN document_editions e ON e.id = a.version_id
+    WHERE d.workspace_id = $1 AND d.id = ANY($2::text[]) AND (a.effective_at > $3 OR a.effective_at = (
+      SELECT max(previous.effective_at) FROM effective_editions previous WHERE previous.document_id = d.id AND previous.effective_at <= $3))
+    ORDER BY a.effective_at, e.id`, [workspace, documents, at]);
+  return rows;
+}
+
+export async function authoredEditionsPresent(db: Database, workspace: string, participants: readonly string[]) {
+  const { rowCount } = await db.query(`SELECT 1 FROM document_editions e JOIN documents d ON d.id = e.document_id
+    WHERE d.workspace_id = $1 AND e.author_id = ANY($2::text[]) LIMIT 1`, [workspace, participants]);
+  return Boolean(rowCount);
+}
+
+export function selectEffectiveEditions<Book, Edition>(
+  snapshot: { books: ReadonlyMap<string, Book>; book(id: string): Book; effective(id: string): Edition | undefined },
+  requested: readonly string[] | undefined, missing: () => Error, requireBook = false,
+) {
+  return (requested ?? [...snapshot.books.keys()]).flatMap(id => {
+    const book = requireBook ? snapshot.book(id) : undefined;
+    const edition = snapshot.effective(id);
+    if (edition) return [{ book: book ?? snapshot.book(id), edition }];
+    if (requested) throw missing();
+    return [];
+  });
+}
+
+export function exactEditionsVisible(snapshot: { exact(documentId: string, versionId: string): unknown },
+  pins: readonly { documentId: string; versionId: string }[],
+) {
+  return pins.every(({ documentId, versionId }) => Boolean(snapshot.exact(documentId, versionId)));
+}
+
 export function pageDocumentVersions<Edition extends { number: number }>(
   history: readonly Edition[], limit: number, after: number,
 ) {
@@ -196,7 +288,7 @@ export async function saveDocumentVersion<Row extends QueryResultRow>(transactio
 export const documentVersions = {
   insertDocument, importEdition, lockDocument, lockWorkspaceDocument, shareWorkspaceDocument, lockDocuments, hasFutureEffectiveEdition,
   shareEditionForReview,
-  readEditionRows, indexDocumentVersions, pageDocumentVersions, readVersionComparison,
+  readEditionRows, readDocumentSnapshot, selectEffectiveEditions, exactEditionsVisible, targetsVisible, effectiveVersionIds, workspaceDocumentIds, workspaceEditions, scheduledDocumentEditions, authoredEditionsPresent, indexDocumentVersions, pageDocumentVersions, readVersionComparison,
   listStoredEditions, readHeadEditionId, readStoredEdition, insertEdition, saveDocumentVersion, recordEffectiveEdition,
 };
 

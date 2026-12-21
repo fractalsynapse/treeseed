@@ -21,6 +21,13 @@ export async function participantChoices(db: Query, workspace: string, grantedOn
   return rows;
 }
 
+export async function participantDisplayNames(db: Query, workspace: string, ids: readonly string[]) {
+  if (!ids.length) return new Map<string, string>();
+  const { rows } = await db.query<{ id: string; display_name: string }>(
+    'SELECT id, display_name FROM workspace_participants WHERE workspace_id = $1 AND id = ANY($2::text[])', [workspace, ids]);
+  return new Map(rows.map(row => [row.id, row.display_name]));
+}
+
 export async function findWorkspaceParticipant(db: Query, workspace: string, participant: string) {
   const { rows: [row] } = await db.query<{ display_name: string }>(
     'SELECT display_name FROM workspace_participants WHERE workspace_id = $1 AND id = $2', [workspace, participant]);

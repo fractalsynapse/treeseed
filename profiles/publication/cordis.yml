@@ -40,6 +40,8 @@ patches:
         name: ../../packages/runtime/src/application-plugin.js
       - id: identity-accounts
         name: ../../packages/access/src/keycloak-accounts.js
+      - id: installed-workspace-identity
+        name: ../../packages/access/src/installed-identity.js
       - id: invitation-account-delivery
         name: ../../packages/access/src/invitation-delivery.js
       - id: publishing-transfers
@@ -92,6 +94,8 @@ patches:
         name: ../../apps/web/src/shared-pages/projects-routes.js
       - id: shared-identity-pages
         name: ../../apps/web/src/shared-pages/identity-routes.js
+      - id: workspace-account-assembly
+        name: ../../packages/access/src/workspace-account-assembly.js
       - id: account-operations
         name: ../../packages/access/src/account-operations-plugin.js
       - id: workspace-markdown-operations

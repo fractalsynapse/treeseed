@@ -1,3 +1,4 @@
+import { matchesBroker } from './identity-connections.ts';
 import type { Pool, PoolClient } from 'pg';
 import type { PublishingDataAccess } from '../../runtime/src/data-access.ts';
 import { readWorkspace } from '../../workspace/src/workspaces.ts';
@@ -79,4 +80,30 @@ export function workspaceSignInSettings<Actor extends { workspaceId: string; id:
       }, policy.idempotencyConflict);
     },
   };
+}
+
+export type SignInProviderChoice = import('./identity-connections.ts').BrokerReference & { label: string };
+
+export async function workspaceSignInPresentation(data: Pick<PublishingDataAccess, 'identityConnections'>, db: Query, workspace: string,
+  primary: SignInChoice, brokers: Readonly<Record<string, SignInProviderChoice>>,
+) {
+  const [settings, connections] = await Promise.all([readSignInSettings(db, workspace), data.identityConnections.enabled(db, workspace)]);
+  const choices = [primary];
+  for (const row of connections) {
+    const registered = brokers[row.provider];
+    if (registered && row.state === 'verified' && matchesBroker(registered, row)) {
+      choices.push({ provider: row.provider, label: `Continue with ${registered.label}` });
+    }
+  }
+  return { ...(settings.heading ? { signInHeading: settings.heading } : {}),
+    signInOptions: orderSignInChoices(settings.choices, choices, primary.provider) };
+}
+
+export async function workspaceBrokerAvailable(data: Pick<PublishingDataAccess, 'workspaces' | 'identityConnections'>,
+  db: Query, brokers: Readonly<Record<string, import('./identity-connections.ts').BrokerReference>>, provider: string,
+) {
+  if (!Object.hasOwn(brokers, provider)) return false;
+  const workspace = await data.workspaces.installedWorkspace(db);
+  const row = workspace && await data.identityConnections.provider(db, workspace.id, provider);
+  return Boolean(row?.enabled && row.state === 'verified' && matchesBroker(brokers[provider], row));
 }

@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.1.0-beta.31]
+
+- Compose installed workspace identity, account presentation, and verified identity recovery through Cordis services.
+- Run capability grants, sponsored grants, and invitation delivery through the owning workspace and identity providers.
+- Share document queries, publication audit records, Markdown export assembly, and XML template controls.
+- Bind operations after the selected Cordis providers have mounted.
+
 ## [0.1.0-beta.30]
 
 - Assemble document editing, release review, public reading, Markdown, and XML workflows through selected Cordis policies.

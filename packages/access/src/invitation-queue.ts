@@ -5,7 +5,7 @@ import type { InvitationDeliveryResult, InvitationEnrollment } from './invitatio
 type Executor = Pick<Pool, 'query'>;
 export type InvitationDeliveryJob = InvitationEnrollment & { invitation_id: string; revision: number };
 
-type InvitationQueuePolicy = {
+export type InvitationQueuePolicy = {
   /** Reviewed plugin SQL selecting eligible enrollment fields, including invitation_id. */
   eligibleEnrollments: string;
   recordOutcome(db: PoolClient, invitations: string[], outcome: InvitationDeliveryResult): Promise<void>;
