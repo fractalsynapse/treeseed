@@ -6,17 +6,19 @@ export type PublicShelf = { id: string; title: string; types: readonly string[] 
 type EditionSummary = {
   kind: string; documentType: string | null; versionId: string | null;
   slug: string; publicPath: string; editionPath: string;
-  bodyMarkdown?: string; successCriterion?: string | null;
+  bodyMarkdown?: string;
 };
 export type PublicPackEntry = { edition: EditionSummary; publishedAt: string };
 type ShelfEntries<T extends PublicPackEntry> = { shelf: PublicShelf; books: T[] };
 export type PackReference = { path: string; title: string };
-type PackBook = { title: string; versionId: string | null; editionPath: string; successCriterion?: string | null; references: PackReference[]; bodyMarkdown?: string };
+type PackBook = { title: string; versionId: string | null; editionPath: string; introMarkdown?: string; references: PackReference[]; bodyMarkdown?: string };
 
 export function workspacePublicPack<Book extends PublicPackEntry & { id: string; withdrawn: boolean }>(options: {
   load(client: PoolClient): Promise<{ current: Map<string, Book>; eligible: Book[]; project(entry: Book, exact: boolean): PackBook }>;
   read(client: PoolClient, entry: Book): Promise<string>;
+  omitManifestFields?: readonly string[];
   shelves: readonly PublicShelf[];
+  kinds?: readonly string[];
   referenceTime?(): Date | undefined;
 }) {
   function selection(pool: Pool, shelves?: readonly string[]) {
@@ -25,13 +27,13 @@ export function workspacePublicPack<Book extends PublicPackEntry & { id: string;
         ?? (await client.query<{ cutoff: Date }>('SELECT statement_timestamp() AS cutoff')).rows[0].cutoff;
       const snapshot = await options.load(client);
       const entries = livePublicEditions(snapshot);
-      return { asOf: cutoff.toISOString(), snapshot, entries, groups: selectPublicPack(entries, options.shelves, shelves) };
+      return { asOf: cutoff.toISOString(), snapshot, entries, groups: selectPublicPack(entries, options.shelves, shelves, options.kinds) };
     });
   }
   return {
     async preview(pool: Pool, shelves?: readonly string[]) {
       for await (const { selection: { asOf, groups } } of selection(pool, shelves)) {
-        return publicPackManifest<Book['edition'], Book>(asOf, groups);
+        return publicPackManifest(asOf, groups, options.omitManifestFields);
       }
       throw new Error('Public export selection is unavailable.');
     },
@@ -50,11 +52,11 @@ export function workspacePublicPack<Book extends PublicPackEntry & { id: string;
   };
 }
 
-export function selectPublicPack<T extends PublicPackEntry>(entries: T[], shelves: readonly PublicShelf[], selected?: readonly string[]) {
+export function selectPublicPack<T extends PublicPackEntry>(entries: T[], shelves: readonly PublicShelf[], selected?: readonly string[], kinds: readonly string[] = ['document']) {
   const byType = new Map<string, T[]>();
   for (const entry of entries) {
     const { kind, documentType, versionId } = entry.edition;
-    if (kind !== 'document' || !documentType || !versionId) continue;
+    if (!kinds.includes(kind) || !documentType || !versionId) continue;
     const books = byType.get(documentType) ?? [];
     books.push(entry);
     byType.set(documentType, books);
@@ -64,10 +66,10 @@ export function selectPublicPack<T extends PublicPackEntry>(entries: T[], shelve
       .sort((left, right) => left.edition.slug.localeCompare(right.edition.slug, 'en')) }));
 }
 
-export function publicPackManifest<Summary extends EditionSummary, T extends PublicPackEntry & { edition: Summary }>(asOf: string, groups: ShelfEntries<T>[]) {
+export function publicPackManifest<T extends PublicPackEntry>(asOf: string, groups: ShelfEntries<T>[], omitFields: readonly string[] = []) {
   const editions = groups.flatMap(({ books }) => books.map(({ edition, publishedAt }) => {
-    const { bodyMarkdown: _text, successCriterion: _criterion, ...summary } = edition as Summary;
-    return { ...summary, publishedAt };
+    const summary = Object.fromEntries(Object.entries(edition).filter(([key]) => key !== 'bodyMarkdown' && !omitFields.includes(key)));
+    return { ...summary, publishedAt } as Omit<T['edition'], 'bodyMarkdown'> & { publishedAt: string };
   }));
   return { asOf, shelves: groups.map(({ shelf }) => shelf.id), documentCount: editions.length, editions };
 }
@@ -88,7 +90,7 @@ export async function* publicPackMarkdown<T extends PublicPackEntry>({ name, ori
       const book = project(entry);
       const related = new Map(book.references.map(({ path, title }) => [exactPaths.get(path) ?? path, title]));
       yield `### ${oneLine(book.title)}\n\nEdition ${book.versionId} · Published ${entry.publishedAt}\n\nCitation: <${new URL(book.editionPath, origin).href}>\n\n`;
-      if (book.successCriterion) yield `**Success criterion**\n\n${book.successCriterion}\n\n`;
+      if (book.introMarkdown) yield `${book.introMarkdown}\n\n`;
       if (related.size) {
         yield '**Related public records**\n\n';
         for (const [path, title] of related) yield `- ${oneLine(title)} · <${new URL(path, origin).href}>\n`;

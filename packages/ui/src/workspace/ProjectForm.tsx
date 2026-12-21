@@ -3,9 +3,9 @@ import type { Project } from '../../../../apps/web/src/shared-pages/project-type
 import { useBrowserOperation } from '../account/useBrowserOperation.ts';
 import { ProjectOverviewEditor } from './ProjectOverviewEditor.tsx';
 
-export function ProjectForm({ initial, teams, endpoint, readEndpoint, csrf, cancelPath, returnPath }: {
+export function ProjectForm({ initial, teams, endpoint, readEndpoint, csrf, cancelPath, returnPath, titlePlaceholder }: {
   initial?: Project; teams: { id: string; name: string }[]; endpoint: string; readEndpoint?: string; csrf: string;
-  cancelPath: string; returnPath?: string;
+  cancelPath: string; returnPath?: string; titlePlaceholder?: string;
 }) {
   const [revision, setRevision] = useState(initial?.revision);
   const [markdown, setMarkdown] = useState(initial?.overviewMarkdown ?? '');
@@ -87,7 +87,7 @@ export function ProjectForm({ initial, teams, endpoint, readEndpoint, csrf, canc
     <section className="progress-panel" aria-labelledby="project-details-heading">
       <h2 id="project-details-heading">Project details</h2>
       <div className="project-fields">
-        <label>Project name<input name="title" defaultValue={initial?.title} placeholder="Supplier guide refresh" maxLength={240} required /></label>
+        <label>Project name<input name="title" defaultValue={initial?.title} placeholder={titlePlaceholder} maxLength={240} required /></label>
         <label>What does this project deliver?<textarea name="summary" rows={3} maxLength={8000} defaultValue={initial?.summary} required /></label>
         <label>Project tracker URL<input type="url" name="trackerUrl" onChange={() => setTrackerError('')} aria-invalid={Boolean(trackerError)}
           aria-describedby={trackerError ? 'tracker-error' : undefined} defaultValue={initial?.trackerUrl}

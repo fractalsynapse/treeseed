@@ -27,8 +27,8 @@ export function noticeBrowser(origin: URL, notices: Context['publishingNotices']
       return Response.json({ title: 'Notices', body: '', signedIn: true, unread,
         items: feed.map(item => ({
           id: item.id, title: item.title, topicLabel: item.topic === 'published' ? 'Published' : 'Withdrawn',
-          createdAt: item.recorded_at.toISOString(), timeLabel: item.recorded_at.toLocaleDateString('en-US'),
-          readAt: item.read_at?.toISOString() ?? null,
+          createdAt: item.recorded_at, timeLabel: new Date(item.recorded_at).toLocaleDateString('en-US'),
+          readAt: item.read_at,
         })),
       }, { headers: { 'X-Treeseed-View': 'publishing', 'Cache-Control': 'private, no-store' } });
     } };

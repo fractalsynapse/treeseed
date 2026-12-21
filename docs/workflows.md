@@ -162,3 +162,22 @@ The page catalog names each actor, entry, action, result, and browser or machine
 - The disposable audit exercised sign-in, bad credentials, password reset by email, group access and denied actions, linked editions, comparison, review, publication, exact public reads, Markdown, HTTP and MCP, and withdrawal. The in-app account and branding workflows use the dedicated browser audit against a disposable realm.
 
 [Browser audit and assertions](../tests/publishing/standalone.test.mts) · [Responsive references](mockups/README.md)
+
+
+## Recover workspace sign-in access
+
+A workspace administrator opens a recovery case between two verified participant records. Each participant opens **Account → Sign-in access and recovery** and verifies the recorded identity through the configured provider. The administrator reviews both current proofs, checks the effect on group access, workspace administration, and sign-in methods, and records the reason to keep the two accounts separate. Existing permissions and ownership stay attached to their records.
+
+## Administer identity brokers
+
+The installation operator provisions an OIDC identity provider in Keycloak. Set `TREESEED_OIDC_BROKERS` to a YAML map keyed by provider ID. Each entry takes the canonical HTTPS `issuer`, `clientId`, `credentialRef`, `label`, and optionally the Keycloak provider `alias`. Keep the provider secret in Keycloak. Configure Keycloak to emit the trusted provider ID as the `treeseed_provider` ID-token claim for broker-issued sessions. Restrict the claim’s source to an administrator-managed mapper so participants cannot set it. Leave the claim absent for local accounts. Register `/auth/identity/callback` for both sign-in and post-logout redirects on the TreeSeed client. Use an isolated broker flow that requires proof before linking an account.
+
+A workspace administrator opens **Sign-in access and recovery**, saves the provisioned reference, and tests the exact revision through the broker. After a successful test, the administrator verifies and enables it. Participants can explicitly link an enabled provider and then use it as a sign-in method. Disabling a broker removes it from sign-in options. Broker sign-in uses the linked account’s existing access.
+
+## Invite someone to a working group
+
+Open **Manage invitations** in the group as a workspace administrator. Select a role and send an invitation to a verified email address. The delivery worker provisions a new account and sends its setup link through Keycloak. For an existing verified account, TreeSeed delivers the invitation through SMTP when configured. The administrator can also share the invitation link listed in the group. Configure `TREESEED_INVITATION_SMTP_URL` and `TREESEED_INVITATION_MAIL_FROM` for hosted delivery, or use the installation’s account mail settings. The intended recipient signs in and accepts the displayed role. The administrator can retry delivery failures or cancel pending invitations. Invitations expire after 48 hours and preserve any previously assigned role.
+
+## Save and recover Historical knowledge
+
+Use **Import and export → Backup and restore** to queue an installation backup. The Historical knowledge worker resolves the workspace snapshot through Cordis, saves its XML and checksum, and exposes the completed artifact in the transfer history. Restore the saved XML through the existing review flow in a fresh installation. The archive includes publishing records, group grants, and saved publication artifacts. Identity credentials, open invitations, and browser sessions belong to the running installation.

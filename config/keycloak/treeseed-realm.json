@@ -14,9 +14,9 @@
       "publicClient": true,
       "standardFlowEnabled": true,
       "directAccessGrantsEnabled": false,
-      "redirectUris": ["${TREESEED_ORIGIN}/auth/callback"],
+      "redirectUris": ["${TREESEED_ORIGIN}/auth/callback", "${TREESEED_ORIGIN}/auth/identity/callback"],
       "webOrigins": ["${TREESEED_ORIGIN}"],
-      "attributes": {"pkce.code.challenge.method": "S256"}
+      "attributes": {"pkce.code.challenge.method": "S256", "post.logout.redirect.uris": "${TREESEED_ORIGIN}/auth/identity/callback"}
     }
   ],
   "smtpServer": {"host": "mail", "port": "1025", "from": "accounts@treeseed.local"}

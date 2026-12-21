@@ -16,9 +16,22 @@ export type HistoricalKnowledgePolicy<Principal> = {
   origin: URL;
   base: string;
   format: XmlFormat;
-  records(db: PoolClient, workspace: string, logicalId: string): Promise<AsyncIterable<XmlRecord>>;
   publicTemplateSnapshots(db: PoolClient): Promise<string[]>;
-};
+} & ({
+  records(db: PoolClient, workspace: string, logicalId: string): Promise<AsyncIterable<XmlRecord>>;
+  archive?: never;
+} | {
+  records?: never;
+  archive: {
+    sourceName?: string;
+    stableUrl?: string;
+    exactUrl?(id: string): string;
+    snapshotId(): string;
+    capture(db: PoolClient, workspace: string, logicalId: string): Promise<{ records: Iterable<XmlRecord> | AsyncIterable<XmlRecord>; blobs: BlobRef[] }>;
+    saved(db: PoolClient, snapshot: XmlSnapshot): Promise<unknown>;
+    maximumBytes?: number;
+  };
+});
 
 export type HistoricalKnowledgeBackups<Principal extends Actor> = ReturnType<typeof historicalWorkspaceBackups<Principal>>;
 
@@ -32,6 +45,7 @@ export function historicalWorkspaceBackups<Principal extends Actor>(
   const snapshot = (db: Pick<Pool, 'query'>, id: string) => xml.fetchSnapshot(unavailable, db, workspace, id);
   const series = (db: Pick<Pool, 'query'>, id: string, lock = false) => xml.fetchSeries(unavailable, db, workspace, id, lock);
   const cleanup = backups.expiredArchiveCleanup(pool, workspace, files);
+  if (!policy.records && !policy.archive) throw new Error('Historical knowledge needs an archive record source.');
 
   async function head(actor: Principal, series: XmlSeries) {
     authorize(actor, 'read');
@@ -44,7 +58,8 @@ export function historicalWorkspaceBackups<Principal extends Actor>(
     const job = await backups.readBackupJob(pool, workspace, id);
     if (!job) throw unavailable();
     const saved = job.snapshot_id && policy.canRead(actor)
-      ? snapshotMetadata(format.version, base, await series(pool, job.series_id), await snapshot(pool, job.snapshot_id), origin)
+      ? snapshotMetadata(format.version, base, await series(pool, job.series_id), await snapshot(pool, job.snapshot_id),
+        origin, policy.archive?.exactUrl?.(job.snapshot_id))
       : null;
     return { backupId: job.id, seriesId: job.series_id, requestedAt: job.requested_at.toISOString(), state: job.state, snapshot: saved, problem: job.problem };
   }
@@ -82,26 +97,31 @@ export function historicalWorkspaceBackups<Principal extends Actor>(
         FROM ${data.readProjection('installation')} i JOIN ${data.readProjection('workspace')} w ON w.id=i.workspace_id
         LEFT JOIN ${data.readProjection('xmlRestoration')} r ON r.workspace_id=w.id WHERE i.workspace_id=$1`, [workspace]);
       if (!installation || installation.total !== '1') throw new Error('Historical knowledge requires a single installed workspace.');
-      const records = await policy.records(db, workspace, installation.logical_id);
+      const adapter = policy.archive;
+      const captured = adapter && await adapter.capture(db, workspace, installation.logical_id);
+      const records = captured?.records ?? await policy.records!(db, workspace, installation.logical_id);
       const saved = await series(db, job.series_id, true);
-      const id = xmlId('snapshot');
+      const id = adapter?.snapshotId() ?? xmlId('snapshot');
       const counts = new Map<string, number>();
       const archive: XmlRecord = { kind: 'backup', id: job.id, key: xmlKey('backup', job.id),
         fields: [{ name: 'series_id', value: job.series_id }, { name: 'requested_at', value: job.requested_at.toISOString() },
           { name: 'workspace_id', value: installation.logical_id }] };
       async function* prefix() {
-        yield* xmlHeader(format, { id, profile: 'historical_knowledge', asOf: installation.cutoff.toISOString() }, installation.name);
-        yield* xmlRecords([archive]);
+        yield* xmlHeader(format, { id, profile: 'historical_knowledge', asOf: installation.cutoff.toISOString() }, adapter?.sourceName ?? installation.name);
+        if (!adapter) yield* xmlRecords([archive]);
         for await (const row of records) {
           counts.set(row.kind, (counts.get(row.kind) ?? 0) + 1);
           if (row.links?.length) counts.set('relationship', (counts.get('relationship') ?? 0) + row.links.length);
           yield* xmlRecords([row]);
         }
       }
-      const { recipe, sha256, bytes } = await storeArchiveBackup(files, id, prefix(), () => attachments(db));
-      await backups.saveBackupSnapshot(db, { id, workspace_id: workspace, series_id: saved.id, snapshot_at: installation.cutoff,
+      const { recipe, sha256, bytes } = await storeArchiveBackup(files, id, prefix(),
+        () => captured ? Promise.resolve(captured.blobs) : attachments(db), adapter?.maximumBytes);
+      const metadata: XmlSnapshot = { id, workspace_id: workspace, series_id: saved.id, snapshot_at: installation.cutoff,
         content_digest: recipe.prefixDigest, sha256, bytes, pins: [],
-        counts: [...counts].sort(([a], [b]) => a.localeCompare(b, 'en')).map(([kind, count]) => ({ kind, count })) }, recipe, { id: job.id });
+        counts: [...counts].sort(([a], [b]) => a.localeCompare(b, 'en')).map(([kind, count]) => ({ kind, count })) };
+      await backups.saveBackupSnapshot(db, metadata, recipe, { id: job.id });
+      await adapter?.saved(db, metadata);
     });
   }
 
@@ -130,14 +150,18 @@ export function historicalWorkspaceBackups<Principal extends Actor>(
       authorize(actor, 'read');
       const found = await existingSeries(pool);
       const row = found && (!cursor || found.id > cursor) ? found : undefined;
-      return { items: row ? [seriesMetadata(format.version, base, row, await head(actor, row), origin)] : [], nextCursor: null };
+      if (!row) return { items: [], nextCursor: null };
+      const current = await head(actor, row);
+      const stable = policy.archive?.stableUrl;
+      const links = stable ? { stable, exact: current ? policy.archive?.exactUrl?.(current.id) : undefined } : undefined;
+      return { items: [seriesMetadata(format.version, base, row, current, origin, links)], nextCursor: null };
     },
     async history(actor: Principal, series: XmlSeries, cursor?: string) {
       authorize(actor, 'read');
       const after = cursor ? await snapshot(pool, cursor) : null;
       if (after && after.series_id !== series.id) throw unavailable();
       const rows = await xml.listSnapshots(pool, workspace, series.id, cursor, 26);
-      return { items: rows.slice(0, 25).map(row => snapshotMetadata(format.version, base, series, row, origin)),
+      return { items: rows.slice(0, 25).map(row => snapshotMetadata(format.version, base, series, row, origin, policy.archive?.exactUrl?.(row.id))),
         nextCursor: rows.length > 25 ? rows[24].id : null };
     },
     watch() {

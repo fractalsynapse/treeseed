@@ -2,9 +2,6 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import type { Actor } from '../../access/src/publishing-identity.ts';
 import type { ExportStorage } from '../../knowledge/src/export-storage.ts';
-import { storeArchiveBackup } from '../../knowledge/src/xml/archive-files.ts';
-import { xmlHeader, xmlRecords } from '../../knowledge/src/xml/format.ts';
-import { finishInstallationBackup, installationBackupJobs, queueInstallationBackup, runInstallationBackup } from '../../knowledge/src/xml/workspace-backups.ts';
 import type { PublishingBooks } from '../../knowledge/src/publishing-editions.ts';
 import { knowledgeFileLimits, readKnowledgeFile, KnowledgeFileError } from '../../knowledge/src/xml/read.ts';
 import { archiveRestore, isArchiveDataError } from '../../knowledge/src/xml/review.ts';
@@ -14,9 +11,11 @@ import { definePlugin } from '../../sdk/src/sdk.ts';
 import { inTransaction } from '../../runtime/src/postgres.ts';
 import { PublishingError, recordId } from '../../runtime/src/record-input.ts';
 import { editionRecords, importEditions, markdownImport, readEditionImport, type EditionImport } from './edition-transfer.ts';
-import { capturePublishingArchive, finishPublishingRestore, readPublishingArchive, restorePublishingArchive, type PublishingArchive } from './publishing-archive.ts';
+import { finishPublishingRestore, readPublishingArchive, restorePublishingArchive, type PublishingArchive } from './publishing-archive.ts';
 import type {} from '../../knowledge/src/export-storage.ts';
 import type {} from '../../runtime/src/database.ts';
+import type {} from '../../knowledge/src/xml/historical-plugin.ts';
+import { installationBackupJobs } from '../../knowledge/src/xml/workspace-backups.ts';
 
 type Export = { id: string; group_id: string | null; profile: 'current_edition' | 'historical_knowledge'; created_at: Date; sha256: string; bytes: string };
 type Payload = ({ kind: 'import' } & EditionImport) | { kind: 'restore'; archive: PublishingArchive; source: string; snapshot: string; asOf: string };
@@ -27,7 +26,8 @@ export function requirePublishingAdministrator(actor: Actor) {
   if (!actor.administrator) throw new PublishingError(403, 'Only the installation administrator can back up or restore TreeSeed.');
 }
 
-export function publishingTransfers(pool: Pool, storage: ExportStorage, groups: WorkingGroups, books: PublishingBooks) {
+export function publishingTransfers(pool: Pool, storage: ExportStorage, groups: WorkingGroups, books: PublishingBooks,
+  backups: import('cordis').Context['historicalKnowledgeBackups']) {
   const artifacts = storage.xml;
 
   async function history(actor: Actor, group: string | null) {
@@ -46,17 +46,15 @@ export function publishingTransfers(pool: Pool, storage: ExportStorage, groups: 
     return { entry, ...await artifacts.download(id) };
   }
 
-  async function saveExport(actor: { id: string }, group: string | null, id: string,
+  async function saveExport(actor: { id: string }, group: string, id: string,
     make: (db: PoolClient, time: string) => Promise<{ bytes: number; sha256: string }>) {
     try {
       await inTransaction(pool, async db => {
         await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
-        const profile = group ? 'current_edition' : 'historical_knowledge';
         const time = new Date().toISOString();
         const { bytes, sha256 } = await make(db, time);
         await db.query(`INSERT INTO tree_transfer_exports (id, group_id, profile, owner_id, created_at, sha256, bytes)
-          VALUES ($1,$2,$3,$4,$5,$6,$7)`, [id, group, profile, actor.id, time, sha256, bytes]);
-        if (!group) await finishInstallationBackup(db, id);
+          VALUES ($1,$2,'current_edition',$3,$4,$5,$6)`, [id, group, actor.id, time, sha256, bytes]);
       });
     } catch (error) {
       await removeUnregistered(id);
@@ -98,31 +96,12 @@ export function publishingTransfers(pool: Pool, storage: ExportStorage, groups: 
   }
 
   async function backUp(actor: Actor) {
-    requirePublishingAdministrator(actor);
-    const id = randomUUID();
-    await queueInstallationBackup(pool, id, actor.id);
-    return id;
+    return (await backups.start(actor as never, randomUUID())).backupId;
   }
 
   async function backupJobs(actor: Actor) {
     requirePublishingAdministrator(actor);
     return installationBackupJobs(pool);
-  }
-
-  function tick() {
-    return runInstallationBackup(pool, async job => {
-      await removeUnregistered(job.id);
-      await saveExport({ id: job.owner_id }, null, job.id, async (db, time) => {
-        const { archive, blobs } = await capturePublishingArchive(db, storage.archive);
-        function* prefix() {
-          yield* xmlHeader(publishingXmlFormat, { id: job.id, profile: 'historical_knowledge', asOf: time }, 'TreeSeed installation');
-          yield* xmlRecords(archive);
-        }
-        const output = await storeArchiveBackup(storage.archive, job.id, prefix(), async () => blobs);
-        if (output.bytes > knowledgeFileLimits.archive) throw new KnowledgeFileError(413, 'The archive exceeds the restore size limit.');
-        return output;
-      });
-    }, error => console.error('Publishing backup failed', error instanceof Error ? error.message : 'Unknown error'));
   }
 
   function restoreWorkflow(owner: string) {
@@ -223,7 +202,7 @@ export function publishingTransfers(pool: Pool, storage: ExportStorage, groups: 
     return row?.editions ?? [];
   }
 
-  return { collectionOrder, history, download, preview, exportEditions, backUp, backupJobs, tick, review, getReview: getReview.bind(null, pool), confirm, claimGrants };
+  return { collectionOrder, history, download, preview, exportEditions, backUp, backupJobs, review, getReview: getReview.bind(null, pool), confirm, claimGrants };
 }
 
 async function withTransferDataErrors<Result>(work: () => Promise<Result>) {
@@ -240,18 +219,10 @@ declare module 'cordis' { interface Context { publishingTransfers: PublishingTra
 export default definePlugin({
   catalogScoped: true,
   provides: ['publishingTransfers'],
-  inject: ['publishingDatabase','publishingExportStorage','publishingWorkingGroups','publishingBooks'],
+  inject: ['publishingDatabase','publishingExportStorage','publishingWorkingGroups','publishingBooks','historicalKnowledgeBackups'],
   migrations: ['./../../../config/postgres/migrations/002_publishing_transfers.sql'],
   apply(ctx) {
-    const transfers = publishingTransfers(ctx.publishingDatabase, ctx.publishingExportStorage, ctx.publishingWorkingGroups, ctx.publishingBooks);
+    const transfers = publishingTransfers(ctx.publishingDatabase, ctx.publishingExportStorage, ctx.publishingWorkingGroups, ctx.publishingBooks, ctx.historicalKnowledgeBackups);
     ctx.provide('publishingTransfers', transfers);
-    ctx.effect(() => {
-      let current: Promise<unknown> | undefined;
-      const timer = setInterval(() => {
-        if (current) return;
-        current = transfers.tick().catch(error => console.error('Publishing backup runner failed', error)).finally(() => { current = undefined; });
-      }, 1_000);
-      return async () => { clearInterval(timer); await current; };
-    });
   },
 });

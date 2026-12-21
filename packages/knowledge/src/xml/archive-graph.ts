@@ -1,4 +1,3 @@
-import { readProjection } from '../../../runtime/src/read-projections.ts';
 import type { PublishingDataAccess } from '../../../runtime/src/data-access.ts';
 import type { PoolClient } from 'pg';
 import { digestJson } from '../../../runtime/src/digest.ts';
@@ -24,17 +23,13 @@ export async function inspectHistoricalGraph(publishing: Pick<PublishingDataAcce
 }
 
 function scope(table: ArchiveTable, workspace: string) {
-  if (table.resource === 'workspace') return { where: 't.id=$1', params: [workspace] };
-  const predicates: string[] = [];
-  const params: unknown[] = [];
-  if (table.columns.includes('workspace_id')) { predicates.push('t.workspace_id=$1'); params.push(workspace); }
-  if (table.resource === 'xmlImport') predicates.push('t.receipt IS NOT NULL');
-  if (table.resource === 'accountSignInChange') predicates.push("t.state='saved'");
-  if (table.resource === 'xmlBackupJob') predicates.push("t.state IN ('ready','failed')");
-  if (table.resource === 'xmlSnapshot') predicates.push(`NOT EXISTS (
-    SELECT 1 FROM ${readProjection('xmlSeries')} s WHERE s.id=t.series_id AND s.profile='template' AND s.audience='public'
-      AND NOT EXISTS (SELECT 1 FROM ${readProjection('xmlTemplateRelease')} r WHERE r.snapshot_id=t.id))`);
-  return { where: predicates.length ? predicates.join(' AND ') : 'true', params };
+  const restrictions = {
+    xmlImport: 'recorded', accountSignInChange: 'saved', xmlBackupJob: 'finished', xmlSnapshot: 'released',
+  } as const;
+  return {
+    workspace, byId: table.resource === 'workspace', withinWorkspace: table.columns.includes('workspace_id'),
+    restriction: table.resource && restrictions[table.resource as keyof typeof restrictions],
+  };
 }
 
 const identity = (table: ArchiveTable, row: ArchiveRow) => xmlKey(table.name, recordId(table, row));

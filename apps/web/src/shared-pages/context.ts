@@ -23,7 +23,7 @@ export type MarkdownExportPresentation = {
     cutoff: string; selection: string; markdown: string; editions: ExportEdition[];
     manifestGroups: { label: string; editions: ExportEdition[] }[];
   };
-  excerpt?: { type: string; title: string; number: number; effectiveOn?: string; bodyMarkdown: string; showMeasureTargets?: boolean };
+  excerpt?: { type: string; title: string; number: number; effectiveOn?: string; bodyMarkdown: string; additionalMarkdown?: string };
 };
 type LibraryView = {
   signIn?: string; unavailable?: boolean; filters?: URLSearchParams; error?: string; nextCursor?: string | null;
@@ -34,7 +34,7 @@ type LibraryView = {
 type Link = { path: string; title: string };
 type Book = {
   slug: string; title: string; summary: string; editionNumber: number | null; versionId: string | null;
-  publishedAt: string; editionPath: string; publicPath: string; bodyMarkdown: string; successCriterion?: string;
+  publishedAt: string; editionPath: string; publicPath: string; bodyMarkdown: string;
 };
 type Reader<BookProjection extends Book> = {
   profile: { publicReaderMode?: string; publicRecordOrigin: string };
@@ -42,7 +42,7 @@ type Reader<BookProjection extends Book> = {
   read(request: Request, slug: string, versionId?: string): Promise<BookProjection | null | undefined>;
   present(request: Request, book: BookProjection, exact: boolean): Promise<{
     productName: string; typeLabel: string; quoteTitle: boolean; citationTitle: string;
-    currentEditionArrow?: boolean; library: { href: string; label: string }; editionLinks: Link[];
+    currentEditionArrow?: boolean; featuredSection?: { id: string; title: string; text: string }; library: { href: string; label: string }; editionLinks: Link[];
     relations: { relationsFirst: boolean; relatedLabel: string; related: { title: string; links: Link[]; compactSpacing?: boolean }[] };
   }>;
 };
@@ -122,7 +122,7 @@ export type SharedPageContext<BookProjection extends Book = Book, Releases = Rel
   };
   projects: {
     parameter: string; directory: string; createPath: string; introduction: string; emptyHint: string; storageKey: string;
-    createEndpoint: string; archiveConsequences: string[]; restoredMessage: string;
+    createEndpoint: string; titlePlaceholder?: string; archiveConsequences: string[]; restoredMessage: string;
     canRead(account: Account): boolean; canCreate(account: Account): boolean;
     csrf(request: Request): string;
     referenceTime(): Date;

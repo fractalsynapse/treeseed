@@ -32,6 +32,15 @@ export const participantIdentities = {
       VALUES ($1,$2,$3,$4,$5,COALESCE($6,now())) ${conflict} RETURNING id, participant_id AS "participantId"`, [id, participantId, provider, issuer, subject, linkedAt]);
     return row;
   },
+  async enroll(db: Query, workspace: string, participantId: string, displayName: string, binding: ProviderProof) {
+    const enrolled = await db.query(`INSERT INTO workspace_participants (id, workspace_id, display_name) VALUES ($1,$2,$3)
+      ON CONFLICT (id) DO UPDATE SET display_name=EXCLUDED.display_name WHERE workspace_participants.workspace_id=EXCLUDED.workspace_id`,
+    [participantId, workspace, displayName]);
+    if (!enrolled.rowCount) return;
+    await participantIdentities.lockLinks(db, participantId);
+    return await participantIdentities.find(db, binding, workspace)
+      ?? await participantIdentities.insert(db, { ...binding, participantId }, 'fixture');
+  },
   async createParticipant(db: Query, workspace: string, displayName: string, binding: ProviderProof, linkedAt?: Date) {
     const participantId = `participant_${randomUUID()}`;
     await db.query('INSERT INTO workspace_participants (id, workspace_id, display_name) VALUES ($1,$2,$3)', [participantId, workspace, displayName]);

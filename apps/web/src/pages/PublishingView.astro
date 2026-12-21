@@ -46,6 +46,7 @@ const onLibrary = path === '/';
         ) : (
           <nav class="masthead-actions" aria-label="Main navigation">
             <a class="nav-link" href="/" aria-current={onLibrary ? 'page' : undefined}>Library</a>
+            {!signedIn && <a class="nav-link" href="/work/account/access">Sign-in options</a>}
             <a class="secondary-action" href={signedIn ? '/work' : '/auth/sign-in'}>{signedIn ? 'Workspace' : 'Sign in'}</a>
           </nav>
         )}

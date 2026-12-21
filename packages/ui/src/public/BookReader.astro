@@ -4,7 +4,7 @@ import { renderBookMarkdown } from '@fractalsynapse/treeseed/reader';
 type Link = { path: string; title: string };
 interface Props {
   markdown: string;
-  successCriterion?: string;
+  featuredSection?: { id: string; title: string; text: string };
   preview?: boolean;
   compactReader?: boolean;
   reader?: boolean;
@@ -14,7 +14,7 @@ interface Props {
   related?: { title: string; links: Link[]; compactSpacing?: boolean }[];
 }
 const {
-  markdown, successCriterion, preview = false, compactReader, reader = Astro.slots.has('header'),
+  markdown, featuredSection, preview = false, compactReader, reader = Astro.slots.has('header'),
   hasReference = Astro.slots.has('reference'), relationsFirst = false, relatedLabel = 'Related records', related = [],
 } = Astro.props;
 const { html, headings } = renderBookMarkdown(markdown);
@@ -27,19 +27,19 @@ const published = reader && !preview;
     <nav aria-label="Contents" class="book-contents">
       {published ? <h2>Contents</h2> : <strong aria-hidden="true">Contents</strong>}
       <ol role="list">
-        {published && successCriterion && <li><a href="#book-success-criterion">Success criterion</a></li>}
+        {published && featuredSection && <li><a href={`#${featuredSection.id}`}>{featuredSection.title}</a></li>}
         {headings.map((heading) => <li><a href={`#${heading.id}`}>{heading.title}</a></li>)}
-        {!published && successCriterion && <li><a href="#book-success-criterion">Success criterion</a></li>}
+        {!published && featuredSection && <li><a href={`#${featuredSection.id}`}>{featuredSection.title}</a></li>}
       </ol>
     </nav>
   </details>
   <div class="book-reading">
-    {published && successCriterion && <section id="book-success-criterion" class="book-text book-criterion">
-      <h2>Success criterion</h2><p>{successCriterion}</p>
+    {published && featuredSection && <section id={featuredSection.id} class="book-text book-featured">
+      <h2>{featuredSection.title}</h2><p>{featuredSection.text}</p>
     </section>}
     <article class="book-text" set:html={html} />
-    {!published && successCriterion && <section id="book-success-criterion" class="book-text book-criterion">
-      <h2>Success criterion</h2><p>{successCriterion}</p>
+    {!published && featuredSection && <section id={featuredSection.id} class="book-text book-featured">
+      <h2>{featuredSection.title}</h2><p>{featuredSection.text}</p>
     </section>}
   </div>
   {(related.length > 0 || hasReference) && <aside class="book-aside" aria-label="Edition details">
@@ -78,7 +78,7 @@ const published = reader && !preview;
   .book-text :global(h2:first-child) { margin-block-start: 0; }
   .reader .book-text :global(h2:not(:first-child)) { border-top: 1px solid var(--divider); padding-top: 20px; }
   .reader .book-text :global(p) { color: var(--secondary); margin-block: 0 14px; }
-  .book-criterion { border-top: 1px solid var(--divider); padding-top: 20px; margin-top: 24px; }
+  .book-featured { border-top: 1px solid var(--divider); padding-top: 20px; margin-top: 24px; }
   .book-aside { grid-column: 2; display: grid; align-content: start; gap: 12px; }
   .book-relations { display: grid; gap: 12px; }
   .book-related { border: 1px solid var(--divider); border-radius: 8px; padding: 16px; background: var(--surface); }
@@ -149,7 +149,7 @@ const published = reader && !preview;
   .published .book-text :global(h2:not(:first-child)) { margin-top: 26px; border-top: 1px solid var(--divider); padding-top: 23px; }
   .published .book-text :global(p) { max-width: 67ch; margin: 9px 0 0; font-size: 17px; line-height: 1.63; }
   .published .book-text :global(a) { text-underline-offset: 4px; }
-  .published .book-criterion { border: 0; padding: 0 0 26px; margin: 0 0 23px; border-bottom: 1px solid var(--divider); }
+  .published .book-featured { border: 0; padding: 0 0 26px; margin: 0 0 23px; border-bottom: 1px solid var(--divider); }
   .published .book-relations { gap: 10px; }
   .published .book-related { padding: 19px; border-radius: 9px; }
   .published .book-related h2 { margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -.038em; }

@@ -26,10 +26,10 @@ export async function runBackupJob<Job>(pool: Pool, lockKey: string, operations:
 
 type Query = Pick<PoolClient, 'query'>;
 
-export async function claimBackup<Job extends QueryResultRow>(db: Query, workspace: string, installation = false) {
+export async function claimBackup<Job extends QueryResultRow>(db: Query, workspace: string) {
   const { rows: [job] } = await db.query<Job>(`UPDATE knowledge_xml_backup_jobs SET state='creating',started_at=clock_timestamp() WHERE id=(
-    SELECT id FROM knowledge_xml_backup_jobs WHERE workspace_id=$1 AND (series_id IS NULL)=$2 AND state IN ('creating','queued')
+    SELECT id FROM knowledge_xml_backup_jobs WHERE workspace_id=$1 AND series_id IS NOT NULL AND state IN ('creating','queued')
       ORDER BY (state='creating') DESC,requested_at,id LIMIT 1
-  ) RETURNING *`, [workspace, installation]);
+  ) RETURNING *`, [workspace]);
   return job;
 }

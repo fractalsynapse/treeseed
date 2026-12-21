@@ -8,7 +8,7 @@ type Fact = { label: string; value: string; href?: string; datetime?: string };
 type Link = { title: string; path: string };
 interface Props {
   facts: Fact[]; address: string; addressLabel: string; published: boolean; intro?: string; compactReader?: boolean;
-  body: { markdown: string; title: string; summary: string; typeLabel: string; successCriterion?: string };
+  body: { markdown: string; title: string; summary: string; typeLabel: string; featuredSection?: { id: string; title: string; text: string } };
   edition?: string | null; status?: { text: string; earlier: boolean }; publicationDate?: { label: string; value: string; datetime?: string };
   relatedLabel: string; related: { title: string; links: Link[]; compactSpacing?: boolean }[];
 }
@@ -21,7 +21,7 @@ const { facts, address, addressLabel, published, intro, compactReader, body, edi
   <div class="exact-preview-address"><dt>{addressLabel}</dt><dd>{published ? <a href={address}>{address}</a> : <span>{address}</span>}</dd></div>
 </dl>
 <VisitorPreview {intro} {compactReader}>
-  <BookReader markdown={body.markdown} successCriterion={body.successCriterion} {compactReader} preview reader {related} {relatedLabel}>
+  <BookReader markdown={body.markdown} featuredSection={body.featuredSection} {compactReader} preview reader {related} {relatedLabel}>
     <EditionHeading slot="header" title={body.title} summary={body.summary} typeLabel={body.typeLabel} preview {compactReader}>
       <div class:list={['preview-address', { 'profile-preview-address': compactReader }]}>
         {status && <span class:list={['edition-state', { earlier: status.earlier }]}>{status.text}{compactReader && edition && ` · ${edition}`}</span>}

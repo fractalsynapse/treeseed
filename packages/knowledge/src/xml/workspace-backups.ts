@@ -20,30 +20,11 @@ export async function queueBackup(db: Query, workspace: string, series: string, 
 
 type InstallationJob = Pick<Job, 'id' | 'state' | 'requested_at'> & { owner_id: string; export_id: string | null };
 
-export function queueInstallationBackup(db: Query, id: string, owner: string) {
-  return db.query("INSERT INTO knowledge_xml_backup_jobs (id,workspace_id,owner_id,state) VALUES($1,'standalone',$2,'queued')", [id, owner]);
-}
-
 export async function installationBackupJobs(db: Query) {
-  const { rows } = await db.query<InstallationJob>(`SELECT id, owner_id, state, requested_at, CASE WHEN state='ready' THEN id END AS export_id
-    FROM knowledge_xml_backup_jobs WHERE workspace_id='standalone' AND series_id IS NULL ORDER BY requested_at DESC,id LIMIT 10`);
+  const { rows } = await db.query<InstallationJob>(`SELECT id, owner_id, state, requested_at,
+    CASE WHEN state='ready' THEN COALESCE(snapshot_id,id) END AS export_id
+    FROM knowledge_xml_backup_jobs WHERE workspace_id='standalone' ORDER BY requested_at DESC,id LIMIT 10`);
   return rows;
-}
-
-export function finishInstallationBackup(db: Query, id: string) {
-  return db.query("UPDATE knowledge_xml_backup_jobs SET state='ready' WHERE id=$1 AND workspace_id='standalone' AND series_id IS NULL", [id]);
-}
-
-export function runInstallationBackup(pool: Pool, execute: (job: Pick<InstallationJob, 'id' | 'owner_id'>) => Promise<unknown>, report: (error: unknown) => void) {
-  return runBackupJob(pool, 'treeseed-publishing-backup', {
-    claim: worker => claimBackup<InstallationJob>(worker, 'standalone', true),
-    execute,
-    async fail(worker, job, error) {
-      report(error);
-      await worker.query("UPDATE knowledge_xml_backup_jobs SET state='failed',problem=$2 WHERE id=$1 AND state<>'ready'",
-        [job.id, { code: 'backup_failed', message: 'The backup could not be saved.' }]);
-    },
-  });
 }
 
 export function lockBackupSeries(db: Query, workspace: string) {

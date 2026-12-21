@@ -1,6 +1,6 @@
 import type { Pool } from 'pg';
 import { workspaceCursor, type PageErrors } from '../../workspace/src/paging.ts';
-import { keysetPage, titlePositionOrder } from './scoped-query.ts';
+import { keysetPage, matchesQuery, type listCursor, titlePositionOrder } from './scoped-query.ts';
 
 export type EditionFilter = 'effective' | 'draft' | 'historical' | 'any';
 type Edition = { id: string; effectiveAt?: Date | null };
@@ -44,8 +44,18 @@ export async function pageWorkspaceSearch<Item extends { id: string; title: stri
     query.edition ?? 'effective', query.teamId ?? null, ...extensionFilters, limit, scopeName, actor.grants ?? null,
   ]);
   const cursor = await workspaceCursor<{ id: string; title: string }>(db, actor.workspaceId, scope, errors);
-  const after = query.cursor ? cursor.decode(query.cursor) : undefined;
-  return keysetPage(items, { position: ({ id, title }) => ({ id, title }), compare: titlePositionOrder, limit, after, encode: cursor.encode });
+  return pageWorkspaceTitles(items, limit, cursor, query.cursor);
+}
+
+export function pageWorkspaceTitles<Item extends { id: string; title: string }>(
+  items: readonly Item[], limit: number, cursor: ReturnType<typeof listCursor>, after?: string,
+) {
+  return keysetPage(items, { position: ({ id, title }) => ({ id, title }), compare: titlePositionOrder,
+    limit, after: after ? cursor.decode(after) : undefined, encode: cursor.encode });
+}
+
+export async function loadWorkspaceSearchSources<Item>(sources: (() => readonly Item[] | Promise<readonly Item[]>)[]) {
+  return (await Promise.all(sources.map(load => load()))).flat();
 }
 
 type SearchHit = { title: string; target: { type: string; id: string }; id?: string };
@@ -61,15 +71,14 @@ export type WorkspaceSearchPolicy<Principal> = {
 };
 
 export function workspaceSearchMatcher(query?: string) {
-  const text = query?.toLocaleLowerCase('en') ?? '';
-  return (...fields: string[]) => fields.join('\n').toLocaleLowerCase('en').includes(text);
+  return (...fields: string[]) => matchesQuery(query, fields.join('\n'), 'en');
 }
 
 export async function mergeWorkspaceSearch<Item extends { title: string; target: { type: string; id: string }; id?: string }>(
-  sources: (readonly Item[] | Promise<readonly Item[]>)[],
+  sources: (() => readonly Item[] | Promise<readonly Item[]>)[],
   page: (items: (Item & { id: string })[]) => Promise<{ items: (Item & { id: string })[]; nextCursor: string | null }>,
 ) {
-  const items = (await Promise.all(sources)).flat().map(hit => ({ ...hit, id: `${hit.target.type}:${hit.id ?? hit.target.id}` }));
+  const items = (await loadWorkspaceSearchSources(sources)).map(hit => ({ ...hit, id: `${hit.target.type}:${hit.id ?? hit.target.id}` }));
   const result = await page(items);
   return { items: result.items.map(({ id: _position, ...hit }) => hit), nextCursor: result.nextCursor };
 }
@@ -96,6 +105,6 @@ export async function searchWorkspaceSources<Item extends { title: string; targe
   db: Pick<Pool, 'query'>, actor: Actor, query: WorkspaceBookQuery, kind: string | undefined,
   sources: Record<string, () => readonly Item[] | Promise<readonly Item[]>>, errors: PageErrors, filters: readonly unknown[],
 ) {
-  return mergeWorkspaceSearch(Object.entries(sources).filter(([key]) => !kind || key === kind).map(([, load]) => load()),
+  return mergeWorkspaceSearch(Object.entries(sources).filter(([key]) => !kind || key === kind).map(([, load]) => load),
     hits => pageWorkspaceSearch(db, actor, query, hits, `workspace-search:${kind ?? 'all'}`, errors, filters));
 }

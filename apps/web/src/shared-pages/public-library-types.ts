@@ -6,7 +6,7 @@ export type PublicBookCard = {
   variant: string; appearance?: Record<string, string>; label: string; shelfIds: string[]; parent?: { path: string; title: string; label: string };
 };
 type Filter = { name: string; id: string; label: string; empty: string;
-  options: { value: string; label: string; parent?: string }[]; parentFilter?: string };
+  options: { value: string; label: string; parent?: string }[]; parentFilter?: string; compact?: boolean };
 export type PublicLibrary = {
   path: string; home: string; signIn: string; title: string; introduction: string; xmlIntroduction: string; productName: string;
   emptyPublishedLabel: string; pageLabel: string; searchLabel: string; unavailableLabel: string; templateLabel?: string;

@@ -301,3 +301,14 @@ Start each state with its documented role and fixture. Capture desktop at 1440 �
 The runtime has a generic browser problem presentation for many invalid inputs. The catalog uses the distinct operational states that change the user's recovery step. A generic 503 or an unbranded text-only response has a response contract. A new screen for those failures would require a separate design and implementation decision. Likewise, authoring autosave, an in-app discovery-and-invitation flow, and self-registration are outside the current standalone workflow.
 
 [Mockup and capture catalog](mockups/README.md) · [Test entry point](../scripts/audit-publishing.sh)
+
+
+## Workspace sign-in access and invitations
+
+| Surface | Browser path | Entry and acceptance states |
+| --- | --- | --- |
+| Sign-in access | `/work/account/access` | Account settings or the guest sign-in options. Show linked methods and only the current account’s recovery cases. Show broker settings and recovery administration only to the workspace administrator. |
+| Group invitations | `/work/groups/{group}/invitations` | Group access. Issue an invitation, review delivery, retry a failure, or cancel pending access. |
+| Invitation review | `/work/invitations/{invitation}` | Delivered link. Sign in and confirm the group and role. Deny reads and writes for another account or a closed invitation. |
+
+The browser form handlers are `publishing-account-access-submit`, `publishing-group-invitations-submit`, and `publishing-invitation-submit`. Provider proofs return to `/auth/identity/callback` through `publishing-identity-callback`. These browser actions use the existing publication workspace frame, CSRF-bound forms, and private response headers.

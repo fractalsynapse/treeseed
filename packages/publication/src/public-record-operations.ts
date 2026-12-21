@@ -15,39 +15,55 @@ type Snapshot<Record extends Entry, View extends Book> = {
 export type PublicRecordPolicy<Record extends Entry, View extends Book> = {
   workspaceId: string;
   shelves: readonly PublicShelf[];
+  packKinds?: readonly string[];
+  largeFields?: readonly string[];
   pageErrors: PageErrors;
   unavailable(): Error;
   referenceTime?(): Date | undefined;
   profile(db: PoolClient): Promise<{ name: string; publicRecordOrigin: string }>;
-  snapshot(entries: Record[]): Snapshot<Record, View>;
+  snapshot(entries: (Record & { slug: string })[]): Snapshot<Record, View>;
   facets(query: OperationInput['query']): unknown[];
   includes(query: OperationInput['query'], indexed: ReadonlyMap<string, View>): (entry: View) => boolean;
   card(book: View & { publishedAt: string }): object;
   exact(book: View, entry: Record, earlier?: Record): View;
   references(book: View): PackReference[];
+  readMarkdown?(db: PoolClient, id: string): Promise<string>;
+  packIntro?(book: View): string | undefined;
+  omitManifestFields?: readonly string[];
 };
 
 async function mountPublicRecords(ctx: import('cordis').Context) {
   const { publicRecordPolicy: policy, publishingDatabase: pool, publishingDataAccess: { reader, workspaces } } = ctx;
   const workspace = policy.workspaceId;
   const signCursor = await workspaces.workspaceCursorSigner(pool, workspace, policy.pageErrors);
-  const load = (db: Pick<PoolClient, 'query'>, slug?: string) => reader.loadPublicationSnapshot(db, workspace, policy.snapshot, slug);
+  const load = (db: Pick<PoolClient, 'query'>, slug?: string) => reader.loadPublicationSnapshot(db, workspace, policy.snapshot, slug, policy.largeFields);
   const pack = workspacePublicPack({
     shelves: policy.shelves,
+    kinds: policy.packKinds,
     referenceTime: policy.referenceTime,
+    omitManifestFields: policy.omitManifestFields,
     async load(db) {
       const snapshot = await load(db);
       return {
         ...snapshot,
         project(entry, exact) {
           const edition = snapshot.project(entry, exact);
-          return { ...entry.edition, ...edition, references: policy.references(edition) };
+          return { ...entry.edition, ...edition, references: policy.references(edition), introMarkdown: policy.packIntro?.(edition) };
         },
       };
     },
-    read: (db, entry) => reader.readPublishedMarkdown(db, workspace, entry.id),
+    read: (db, entry) => policy.readMarkdown?.(db, entry.id) ?? reader.readPublishedMarkdown(db, workspace, entry.id),
   });
-  return { policy, pool, reader, workspace, signCursor, load, pack };
+  async function get(slug: string, exactAddress?: string) {
+    const snapshot = await load(pool, slug);
+    return reader.projectPublicEdition(snapshot, slug, exactAddress, (entry, exact, earlier) =>
+      policy.exact(snapshot.project(entry, exact), entry, earlier), policy.unavailable);
+  }
+  async function current() {
+    const snapshot = await load(pool);
+    return reader.livePublicEditions(snapshot).map(entry => snapshot.project(entry, false));
+  }
+  return { policy, pool, reader, workspace, signCursor, load, pack, get, current };
 }
 
 declare module 'cordis' {
@@ -73,12 +89,7 @@ export default definePlugin({
     },
     previewPublicKnowledgeExport: ({ pack, pool }) => ({ query }) => pack.preview(pool, query.shelves as string[] | undefined),
     downloadPublicKnowledgeExport: ({ pack, pool, policy }) => ({ query }) => pack.download(pool, policy.profile, query.shelves as string[] | undefined),
-    getPublicRecord: ({ policy, pool, reader, load }) => async ({ path, query }) => {
-      const slug = String(path.slug);
-      const snapshot = await load(pool, slug);
-      const version = typeof query.versionId === 'string' ? query.versionId : undefined;
-      return reader.projectPublicEdition(snapshot, slug, version, (entry, exact, earlier) =>
-        policy.exact(snapshot.project(entry, exact), entry, earlier), policy.unavailable);
-    },
+    getPublicRecord: ({ get }) => ({ path, query }) =>
+      get(String(path.slug), typeof query.versionId === 'string' ? query.versionId : undefined),
   }),
 });

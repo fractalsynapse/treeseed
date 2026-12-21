@@ -21,7 +21,7 @@ export default definePlugin({
   apply(ctx) {
     ctx.provide('workspaceNoticeFeed', workspaceNotices(ctx.publishingDataAccess, ctx.workspaceNoticePolicy));
     const { delivery } = ctx.workspaceNoticePolicy;
-    if (delivery) ctx.effect(() => watchNoticeDelivery(ctx.publishingDataAccess, ctx.publishingDatabase, delivery));
+    if (delivery) ctx.effect(() => watchNoticeDelivery(delivery));
   },
   operations: defineOperations<never>()(ctx => ({
     pool: ctx.publishingDatabase,

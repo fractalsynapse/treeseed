@@ -1,9 +1,14 @@
 import { definePlugin, type NativeHandler } from '../../sdk/src/sdk.ts';
-import { workspaceAccountSignIn } from './workspace-account-sign-in.ts';
+import { workspaceAccountSignIn, type WorkspaceSignInPolicy } from './workspace-account-sign-in.ts';
 import { browserSignInHandlers } from './browser-flow.ts';
 
+type SignIn = Parameters<typeof browserSignInHandlers>[1];
+export type BrowserSignIn = SignIn & { completeIdentity?: SignIn['complete'] };
 declare module 'cordis' {
-  interface Context { workspaceSignIn: Parameters<typeof browserSignInHandlers>[1] }
+  interface Context {
+    workspaceSignIn: BrowserSignIn;
+    workspaceSignInPolicy: WorkspaceSignInPolicy | BrowserSignIn;
+  }
 }
 
 const routes = { signIn: 'workspace-sign-in', signOut: 'workspace-sign-out', callback: 'identity-return' };
@@ -13,8 +18,12 @@ export default definePlugin({
   provides: ['workspaceSignIn'],
   inject: ['workspaceSignInPolicy', 'publishingDatabase', 'browserSessionStorage', 'oidcHandoffs', 'browserIdentity', 'publishingDataAccess'],
   async apply(ctx) {
-    ctx.provide('workspaceSignIn', await workspaceAccountSignIn({ pool: ctx.publishingDatabase, storage: ctx.browserSessionStorage,
-      handoffs: ctx.oidcHandoffs, browserIdentity: ctx.browserIdentity, data: ctx.publishingDataAccess }, ctx.workspaceSignInPolicy));
+    const policy = ctx.workspaceSignInPolicy;
+    const signIn = 'clientId' in policy ? await workspaceAccountSignIn({
+      pool: ctx.publishingDatabase, storage: ctx.browserSessionStorage, handoffs: ctx.oidcHandoffs,
+      browserIdentity: ctx.browserIdentity, data: ctx.publishingDataAccess,
+    }, policy) : policy;
+    ctx.provide('workspaceSignIn', signIn);
   },
   native: [
     { id: routes.signIn, method: 'GET', path: '/sign-in', fallthrough: true, forOperation: 'createContinuation' },

@@ -93,11 +93,12 @@ export async function historicalFiles(directory: string) {
         return size;
       } finally { await artifact.remove(temp); }
     },
-    async writeBackup(id: string, recipe: BackupRecipe) {
+    async writeBackup(id: string, recipe: BackupRecipe, maximumBytes = Infinity) {
       let bytes = 0;
       async function* content() {
         for await (const chunk of render(recipe)) {
           bytes += Buffer.byteLength(chunk);
+          if (bytes > maximumBytes) throw new Error('The archive exceeds the restore size limit.');
           yield chunk;
         }
       }
@@ -125,8 +126,8 @@ export function verifyArchiveBlob(encoded: string, sha256: string, invalid: (mes
 }
 
 export async function storeArchiveBackup(files: HistoricalFiles, id: string,
-  prefix: AsyncIterable<string | Uint8Array> | Iterable<string | Uint8Array>, retain: () => Promise<BlobRef[]>,
+  prefix: AsyncIterable<string | Uint8Array> | Iterable<string | Uint8Array>, retain: () => Promise<BlobRef[]>, maximumBytes?: number,
 ) {
   const recipe = { prefixDigest: await files.storeContent(prefix), blobs: await retain() };
-  return { recipe, ...await files.writeBackup(id, recipe) };
+  return { recipe, ...await files.writeBackup(id, recipe, maximumBytes) };
 }

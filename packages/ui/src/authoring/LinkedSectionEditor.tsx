@@ -2,7 +2,7 @@ import { useEffect, useRef, type ClipboardEvent, type MouseEvent } from 'react';
 
 export type WordingLink = { id: string; start: number; text: string; label: string };
 
-export function LinkedSectionEditor({ value, links, update, editTarget, instructionsId, activeTarget, targetEditorId, disabled }: {
+export function LinkedSectionEditor({ value, links, update, editTarget, instructionsId, activeTarget, targetEditorId, linkLabel, disabled }: {
   value: string;
   links: WordingLink[];
   update: (value: string) => void;
@@ -10,6 +10,7 @@ export function LinkedSectionEditor({ value, links, update, editTarget, instruct
   instructionsId: string;
   activeTarget?: string;
   targetEditorId: string;
+  linkLabel?: (link: WordingLink) => string;
   disabled: boolean;
 }) {
   const content = useRef<HTMLDivElement>(null);
@@ -24,8 +25,8 @@ export function LinkedSectionEditor({ value, links, update, editTarget, instruct
       const button = document.createElement('button');
       button.type = 'button';
       button.contentEditable = 'false';
-      button.dataset.measureTarget = link.id;
-      button.setAttribute('aria-label', `Edit ${link.label} target, ${link.text}`);
+      button.dataset.sectionLink = link.id;
+      button.setAttribute('aria-label', linkLabel?.(link) ?? `Edit ${link.label}, ${link.text}`);
       button.setAttribute('aria-expanded', String(link.id === activeTarget));
       if (link.id === activeTarget) button.setAttribute('aria-controls', targetEditorId);
       const wording = document.createElement('span');
@@ -41,15 +42,15 @@ export function LinkedSectionEditor({ value, links, update, editTarget, instruct
     const editor = content.current;
     if (!editor || editor === document.activeElement && lastInput.current === value) return;
     draw(editor);
-  }, [value, links, activeTarget, targetEditorId]);
+  }, [value, links, activeTarget, targetEditorId, linkLabel]);
 
   useEffect(() => {
     const previous = previousTarget.current;
     previousTarget.current = activeTarget;
     const editor = content.current;
     if (!editor || activeTarget || !previous) return;
-    const target = Array.from(editor.querySelectorAll<HTMLButtonElement>('button[data-measure-target]'))
-      .find((button) => button.dataset.measureTarget === previous);
+    const target = Array.from(editor.querySelectorAll<HTMLButtonElement>('button[data-section-link]'))
+      .find((button) => button.dataset.sectionLink === previous);
     (target ?? editor).focus();
   }, [activeTarget]);
 
@@ -69,8 +70,8 @@ export function LinkedSectionEditor({ value, links, update, editTarget, instruct
   }
 
   function openLink(event: MouseEvent<HTMLDivElement>) {
-    const target = event.target instanceof Element && event.target.closest<HTMLButtonElement>('button[data-measure-target]');
-    if (target && target.dataset.measureTarget) editTarget(target.dataset.measureTarget);
+    const target = event.target instanceof Element && event.target.closest<HTMLButtonElement>('button[data-section-link]');
+    if (target && target.dataset.sectionLink) editTarget(target.dataset.sectionLink);
   }
 
   return <div ref={content} className="linked-section-editor" contentEditable={!disabled} role="textbox"

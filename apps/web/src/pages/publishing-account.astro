@@ -14,7 +14,7 @@ Astro.response.headers.set('Content-Security-Policy', "default-src 'none'; scrip
 ---
 <PublishingView title="Account" body="" signedIn>
   {adminBranding && <a href="/work/branding">Workspace branding</a>}
-  <p><a href="/work/account/notices">Notices</a></p>
+  <p><a href="/work/account/access">Sign-in access and recovery</a> · <a href="/work/account/notices">Notices</a></p>
   <AccountSignInDetails client:load {...account} {initialEditor} verificationFailed={Astro.url.searchParams.get('verification') === 'failed'} />
   <section class="panel" id="notice-preferences"><h2>Notice preferences</h2>
     <NoticePreferences client:load endpoint="/work/account/notice-preferences" csrf="" initial={account.noticePreferences} options={account.noticeOptions} />

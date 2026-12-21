@@ -86,7 +86,7 @@ changeScope.set('export', 'choose');
       </div>
       {facets.map(facet => {
         const parent = facet.parentFilter ? query.get(facet.parentFilter) : undefined;
-        return <div><label for={facet.id}>{facet.label}</label><select id={facet.id} name={facet.name} data-parent-filter={facet.parentFilter}>
+        return <div><label for={facet.id}>{facet.label}</label><select id={facet.id} name={facet.name} data-parent-filter={facet.parentFilter} data-compact-filter={facet.compact || undefined}>
           <option value="">{facet.empty}</option>
           {facet.options.map(option => <option value={option.value} selected={query.get(facet.name) === option.value}
             data-parent={option.parent} hidden={Boolean(parent && option.parent !== parent)}>{option.label}</option>)}

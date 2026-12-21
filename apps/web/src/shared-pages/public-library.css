@@ -36,7 +36,7 @@
 @media (max-width: 760px) {
   .editorial-library.public-library-page .public-search { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 17px; padding: 33px 15px 16px; }
   .editorial-library.public-library-page .public-search button { grid-column: 2; justify-self: stretch; }
-  .editorial-library.public-library-page #record-goal { padding-block: 8px; }
+  .editorial-library.public-library-page select[data-compact-filter] { padding-block: 8px; }
 }
 @media (max-width: 900px) {
   .public-library-page .public-search { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -45,5 +45,5 @@
 }
 @media (max-width: 680px) {
   .public-library-page .public-search { padding: 13px; }
-  .public-library-page #record-goal { padding-block: 7px 9px; }
+  .public-library-page select[data-compact-filter] { padding-block: 7px 9px; }
 }
