@@ -7,6 +7,8 @@ TreeSeed is a publishing workspace for linked books and long-form documents. Wor
 Start the standalone stack with Docker Compose.
 
 ```sh
+npm ci
+npm run deployment -- prepare
 docker compose up --build --wait
 ```
 

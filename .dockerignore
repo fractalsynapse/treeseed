@@ -13,3 +13,5 @@ test-results
 tests
 docs/*
 *.lock.yml.writer.sqlite*
+
+.treeseed-deploy

@@ -105,7 +105,7 @@ test('an independent npm consumer replaces a service and page and adds a contrac
       catalogs: { sitemap: './sitemap.yaml', openapi: './openapi.yaml', mcp: './mcp.yaml' },
       apply(context) { context.provide('greeting', greeting); },
       requestContext() {
-        return async () => ({ sharedPages: {
+        return async request => request.headers.has('x-use-bundled-page-context') ? {} : ({ sharedPages: {
           workspaceEntry: async () => ({ account: { displayName: 'Workspace editor', capabilities: ['greeting:read'] } }),
           administration: {
             links: [{ href: '/api/greeting', label: 'Greeting', title: 'Greeting', capability: 'greeting:read' }],
@@ -199,6 +199,24 @@ import PublicLayout from 'virtual:treeseed/web-components/publicLayout';
   }
   const names = execFileSync(bin('trsd'), ['profile', 'list'], { cwd: project, encoding: 'utf8' });
   assert.deepEqual(names.trim().split('\n'), ['derivative', 'missing-mcp', 'standalone']);
+  await write('search-catalog.ts', `
+    import { definePlugin } from '@fractalsynapse/treeseed/sdk';
+    export default definePlugin({ catalogFragments: { openapi: './search.yaml', mcp: './search-mcp.yaml', sitemap: './search-sitemap.yaml' } });
+  `);
+  await write('search.yaml', { paths: { '/seam-audit/search': { get: {
+    operationId: 'search', 'x-phase': 'publishing',
+    'x-policy': { actor: 'human', scope: 'workspace', capability: 'knowledge:read', effect: 'read' },
+    responses: { 200: { description: 'Search results', content: { 'application/json': { schema: { type: 'object' } } } } },
+  } } } });
+  await write('search-sitemap.yaml', { routes: { administration: { path: '/work/administration', label: 'Administration', operations: [] } } });
+  await write('search-mcp.yaml', { bindings: { browserOnly: ['search'] } });
+  await writeProfile('shared-search', { bundles: [bundle], patches: [{ insert: [entry('search-catalog')] }] });
+  runProfile('shared-search', 'plugin', 'build');
+  runProfile('shared-search', 'build');
+  const searchPlan = JSON.parse(runProfile('shared-search', 'plugin', 'check'));
+  assert.ok(searchPlan.plugins.includes('default-workspace-search'));
+  assert.equal(searchPlan.routes.filter(({ id }: { id: string }) => id === 'search').length, 1);
+  assert.ok(searchPlan.operations.some(({ id, owner }: { id: string; owner: string }) => id === 'search' && owner === 'workspace-search-operations'));
   await write('echo.ts', `
     import { defineCommands, definePlugin } from '@fractalsynapse/treeseed/sdk';
     export default definePlugin({
@@ -314,6 +332,9 @@ import PublicLayout from 'virtual:treeseed/web-components/publicLayout';
   assert.match(adminPage, /<title>Administration · TreeSeed<\/title>/);
   assert.match(adminPage, /aria-label="Account for Workspace editor"/);
   assert.match(adminPage, /Administer the derivative workspace/);
+  const defaultAdmin = await fetch(origin + '/work/admin', { headers: { 'x-use-bundled-page-context': '1' }, redirect: 'manual' });
+  assert.equal(defaultAdmin.status, 302);
+  assert.equal(defaultAdmin.headers.get('location'), '/auth/sign-in?continue=%2Fwork%2Fadmin');
   const greeting = await fetch(origin + '/api/greeting');
   assert.equal(greeting.headers.get('x-fixture-gateway'), 'api');
   assert.equal(await greeting.json(), 'Derived service');

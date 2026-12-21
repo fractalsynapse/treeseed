@@ -36,17 +36,17 @@ if ((withdrawing && selected?.state !== 'published') || (!choosing && query.has(
   return Astro.rewrite(unavailable.path);
 }
 const withdrawalNumber = withdrawal?.edition.editionNumber;
-const currentAddressUnavailable = withdrawal?.source.kind === 'document' &&
+const currentAddressUnavailable = withdrawal && (releases.hasCurrentAddress?.(withdrawal.source) ?? true) &&
   !records.some((record) => record.publicSeriesState === 'current');
 const priority = !choosing && !selected && !manage ? await releases.priority(Astro.request, publications.items) : null;
 const { choices, pinned, nextCursor } = choosing ? await releases.choices(Astro.request, query, publications.items) : { choices: [] };
 const csrf = releases.csrf(Astro.request);
 const { path: root, externalOrigin } = releases;
-const sourceKind = source?.kind ?? (query.get('source') === 'decision' ? 'decision' : 'document');
+const sourceKind = source?.kind ?? releases.sourceTypes.find(({ id }) => id === query.get('source'))?.id ?? releases.sourceTypes[0]?.id ?? '';
 const prior = withdrawing ? records.slice(records.findIndex(({ id }) => id === selection) + 1)
   .find(({ state, edition }) => state === 'published' && edition.editionNumber !== null) : undefined;
 const earlier = prior ? { label: `Earlier edition ${prior.edition.editionNumber}`, path: publicationAddress(prior.edition.editionPath, externalOrigin) } : undefined;
-const officialEdition = withdrawing && selected?.source.kind === 'document' ? await releases.readEdition(Astro.request, selected.source) : undefined;
+const officialEdition = withdrawing && selected ? await releases.readEdition(Astro.request, selected.source) : undefined;
 const official = officialEdition && selected ? {
   heading: releases.officialHeading(selected.edition.documentType),
   label: `Version ${officialEdition.number}${officialEdition.status === 'in_force' ? ' in force' : ''}`,
@@ -55,8 +55,8 @@ const official = officialEdition && selected ? {
 const review = query.get('review');
 const previewLink = releases.previewPath +
   (pinned && (review === 'again' || review === 'projection') ? `?review=${review}` : '');
-const publicPaths = { decision: publicationAddress(releases.publicPaths.decision, externalOrigin),
-  document: publicationAddress(releases.publicPaths.document, externalOrigin) };
+const publicPaths = Object.fromEntries(Object.entries(releases.publicPaths).map(([kind, path]) =>
+  [kind, publicationAddress(path, externalOrigin)]));
 const summary = withdrawing && selected ? [selected.edition.title, publicEditionLabel(selected.edition.editionNumber)].filter(Boolean).join(' · ')
   : !choosing && !selected && !manage && !priority ? 'See which editions are available on the public site.' : undefined;
 ---
@@ -69,7 +69,7 @@ const summary = withdrawing && selected ? [selected.edition.title, publicEdition
   {withdrawal?.withdrawnAt && !choosing ? <div role="status">
     <ActionCallout title={`Public edition${withdrawalNumber == null ? '' : ` ${withdrawalNumber}`} withdrawn`}
       path={releases.sourcePath(withdrawal.source)} layout="callout" outline arrow
-      action={withdrawal.source.kind === 'document' ? `Open official edition${withdrawalNumber == null ? '' : ` v${withdrawalNumber}`}` : 'Open official decision'}>
+      action={releases.withdrawalAction?.(withdrawal.source, withdrawalNumber ?? null) ?? 'Open source record'}>
       <p>Recorded <time datetime={withdrawal.withdrawnAt}>{publicationWithdrawalTime(withdrawal.withdrawnAt)}</time>. {currentAddressUnavailable ? 'The book’s current public address is unavailable.' : 'The exact public link is unavailable.'}</p>
     </ActionCallout>
   </div> : priority &&

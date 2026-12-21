@@ -9,6 +9,7 @@ import { checkProfileLock, describeProfile, lockPath, profileFile, profileLock, 
   resolveLockedProfile, resolveProfile, type Profile } from '../../../packages/runtime/src/profile.ts';
 import { migrateProfile, runPluginCommand, serveProfile } from '../../../packages/runtime/src/runtime.ts';
 import { buildWeb } from '../../web/src/build.ts';
+import { deploymentCommand } from './deployment/main.ts';
 import { cliUsage as usage, isBuiltInCommand, isProfileEdit, type ProfileEdit } from './catalog.ts';
 
 function replaceFile(filename: string, content: unknown) {
@@ -67,6 +68,7 @@ async function main() {
     if (!selection) throw new Error('Choose a TreeSeed profile name.');
   }
   const head = args[0];
+  if (head === 'deployment') return deploymentCommand(args.slice(1), root);
   if (!selection && names.length > 1 && head && !['--help', '-h'].includes(head)) {
     throw new Error(`Select a TreeSeed profile with --profile (${names.join(', ')}).`);
   }

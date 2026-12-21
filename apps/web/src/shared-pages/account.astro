@@ -36,6 +36,7 @@ const [profile, preferences] = profileView ? [await page.readProfile(Astro.reque
       overviewPath={page.overviewPath} recoveryPath={page.recoveryPath} passwordRecoveryPath={page.passwordRecoveryPath} viewEndpoint={page.viewEndpoint}
       {initialEditor} verificationFailed={query.get('verification') === 'failed'} verifyEndpoint={page.verifyEndpoint}
       beginEndpoint={page.beginEndpoint} confirmEndpoint={page.confirmEndpoint} /> : <>
+    {page.sectionLinks?.length && <ul>{page.sectionLinks.map(link => <li><a href={link.href}>{link.title}</a></li>)}</ul>}
     <AccountSections />
     <section id="notice-preferences" class="preferences" aria-labelledby="notice-preferences-title">
       <h2 id="notice-preferences-title">Notice preferences</h2>

@@ -25,6 +25,8 @@ export type RecordReleaseReader<Payload, Page> = {
 export type RecordPublicationPolicy<Actor extends ActorScope, Source, Page extends RecordReleaseEdition, Payload extends { source: Source; edition: RecordReleaseEdition }, Details, Snapshot extends RecordReleaseReader<Payload, Page>> = {
   series(source: Source, slug: string): Series;
   authorize(actor: Actor, action: 'review' | 'withdraw'): void;
+  historyScope?(actor: Actor): Promise<{ sourceKind: string; groupIds?: readonly string[] }>;
+  authorizeWithdrawal?(db: Database, actor: Actor, payload: Payload): Promise<void>;
   render(db: Database, actor: Actor, input: Candidate<Source>, at: Date, preview: boolean): Promise<{ projection: Payload; blockers: string[]; sourceDetails: Details }>;
   reader(db: Database, workspace: string): Promise<Snapshot>;
   sourceDetails(details: Details, snapshot: Snapshot, edition: Page, projection: Payload): Details;
@@ -154,7 +156,7 @@ export function recordPublication<Actor extends ActorScope, Source, Page extends
         },
       }, policy.idempotencyConflict) as Promise<Record>;
     },
-    history(actor: Actor, input: { cursor?: string; limit?: number }) {
+    async history(actor: Actor, input: { cursor?: string; limit?: number }) {
       policy.authorize(actor, 'review');
       return releases.pageReleaseHistory<Payload, Record & { publicSeriesState: 'current' | 'earlier' | 'withdrawn'; withdrawnAt: string | null }>(
         pool, scope(actor), input, policy.pageErrors, async (db, rows) => {
@@ -162,7 +164,7 @@ export function recordPublication<Actor extends ActorScope, Source, Page extends
           return rows.map(row => ({ ...projectRecord(snapshot, row),
             publicSeriesState: row.withdrawn_at ? 'withdrawn' : snapshot.current(row.payload.edition.slug) === row.id ? 'current' : 'earlier',
             withdrawnAt: row.withdrawn_at?.toISOString() ?? null }));
-        });
+        }, await policy.historyScope?.(actor));
     },
     withdraw(actor: Actor, id: string, input: { versionId: string | null; reason: string }, key: string, at?: Date) {
       const reason = policy.requireReason(input.reason);
@@ -171,6 +173,11 @@ export function recordPublication<Actor extends ActorScope, Source, Page extends
         async authorize() { policy.authorize(actor, 'withdraw'); },
         async replay(db, result) {
           const receipt = result as Withdrawal<Source, Page>;
+          if (policy.authorizeWithdrawal) {
+            const saved = await releases.findRelease<Payload>(db, actor.workspaceId, id);
+            if (!saved) throw policy.unavailable();
+            await policy.authorizeWithdrawal(db, actor, saved.payload);
+          }
           if (receipt.withdrawnAt) return result;
           const row = await releases.findRelease(db, actor.workspaceId, id);
           if (!row?.withdrawn_at) throw policy.unavailable();
@@ -180,6 +187,7 @@ export function recordPublication<Actor extends ActorScope, Source, Page extends
           await releases.lockReleases(db, actor.workspaceId);
           const row = await releases.findRelease<Payload>(db, actor.workspaceId, id);
           if (!row) throw policy.unavailable();
+          await policy.authorizeWithdrawal?.(db, actor, row.payload);
           if (row.payload.edition.versionId !== input.versionId || row.withdrawn_at) throw policy.withdrawalConflict();
           const now = await releases.publicationTime(db, time(at));
           const updated = await releases.withdrawRelease<Payload>(db, scope(actor), id, now, reason);

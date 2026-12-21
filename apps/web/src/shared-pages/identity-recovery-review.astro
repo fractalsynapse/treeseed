@@ -1,0 +1,66 @@
+---
+import WorkspaceLayout from 'virtual:treeseed/web-components/workspaceLayout';
+import { RecordCommand } from '../../../../packages/ui/src/workspace/RecordCommand.js';
+import '../../../../packages/ui/src/workspace/record-command.css';
+import './recovery-panel.css';
+import './book-actions.css';
+import './identity-recovery-review.css';
+import { sharedPages } from './context.js';
+
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+const { workspaceEntry, unavailable, recoveryReview: review } = sharedPages(Astro.locals);
+const entry = await workspaceEntry(Astro.request, Astro.url);
+if (entry.redirect) return Astro.redirect(entry.redirect);
+if (!review || !entry.account || !review.allowed(entry.account)) return Astro.rewrite(unavailable.path);
+const recoveryId = Astro.params[review.parameter ?? 'recoveryId'] ?? '';
+const recovery = await review.read(Astro.request, recoveryId);
+if (!recovery) return Astro.rewrite(unavailable.path);
+const csrf = review.csrf(Astro.request) ?? '';
+const states = { present: 'Records present', none: 'No records found', unavailable: 'Review unavailable' };
+const status = { proof_required: 'Account reconciliation needs verification', review_ready: 'Both accounts are verified', resolved: 'Disposition recorded' };
+const awaitingProof = recovery.state === 'proof_required';
+const reviewedAt = review.now();
+---
+<WorkspaceLayout mainClass="identity-recovery-review" title="Identity recovery review" displayName={entry.account.displayName} capabilities={entry.account.capabilities}>
+  {!awaitingProof && <a class="book-back" href={review.connectionsPath}>← Identity connections</a>}
+  <h1 class="book-heading">{awaitingProof ? 'Identity connections' : 'Identity recovery review'}</h1>
+  <div class="review-content">
+  <section class:list={['recovery-summary', { attention: awaitingProof }]} aria-label={status[recovery.state]}>
+    <div><h2>{status[recovery.state]}</h2>
+      {recovery.disposition ? <>
+        <p><strong>{recovery.disposition.label}</strong></p>
+        <p>{recovery.disposition.reason}</p>
+        <p>Recorded by {recovery.disposition.actor} · <time datetime={recovery.disposition.recordedAt}>{review.time(recovery.disposition.recordedAt)}</time></p>
+      </> : <p>Verify control of both sign-in identities. Review affected access and records with an authorized identity administrator.</p>}
+    </div>
+    {awaitingProof && <span class="proof-status">Proof required</span>}
+  </section>
+  <section class="recovery-panel verification">
+    <h2>Identities under review</h2>
+    <ul>{recovery.proofs.map((proof) => {
+      const expired = awaitingProof && proof.expiresAt && Date.parse(proof.expiresAt) <= reviewedAt;
+      return <li class="proof-row">
+      <div><strong>{proof.title}</strong>
+        <p>{proof.displayName && `${proof.displayName} · `}{proof.providerLabel} sign-in</p>
+        {proof.records?.map(record => <p class="verified-holding">{record}</p>)}
+        {proof.verifiedAt ? <p>Verified <time datetime={proof.verifiedAt}>{review.deadline(proof.verifiedAt)}</time>
+          {proof.expiresAt && <> · Expires <time datetime={proof.expiresAt}>{review.deadline(proof.expiresAt)}</time></>}</p>
+          : <p>Confirm the person’s control through {proof.providerLabel}.</p>}</div>
+      <span class:list={['proof-status', { verified: proof.verifiedAt && !expired }]}>
+        {expired ? 'Proof expired' : proof.verifiedAt ? 'Proof recorded' : 'Proof pending'}</span>
+    </li>;
+    })}</ul>
+  </section>
+  <section class="recovery-panel verification">
+    <h2>{awaitingProof ? 'Records to check before resolving' : 'Records to check'}</h2>
+    {awaitingProof ? <ul class="impact-checklist">{recovery.impacts.map(({ kind }) => <li>{review.impactLabel(kind)}</li>)}</ul>
+      : <dl>{recovery.impacts.map(({ kind, state }) => <div><dt>{review.impactLabel(kind)}</dt><dd>{states[state]}</dd></div>)}</dl>}
+    {recovery.state === 'review_ready' && <RecordCommand client:load endpoint={review.endpoint(recoveryId)}
+      csrf={csrf} next={recovery.path} input={{ expectedRevision: recovery.revision }}
+      fields={[{ name: 'reviewedCategories', label: 'Records reviewed', kind: 'checkboxes',
+        choices: recovery.impacts.map(({ kind }) => ({ value: kind, label: review.impactLabel(kind) })) },
+        { name: 'reason', label: 'Reason for disposition', kind: 'textarea' }]}
+      actions={Object.entries(review.dispositions).map(([decision, label]) => ({ label, input: { decision } }))} />}
+  </section>
+  </div>
+</WorkspaceLayout>

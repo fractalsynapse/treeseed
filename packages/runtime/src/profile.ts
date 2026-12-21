@@ -220,7 +220,11 @@ export async function resolveProfile(filename: string, profile = readProfile(fil
   const routesFor = (manifest: PluginManifest) => (manifest.routes ?? [])
     .filter(route => (inCatalog(manifest, 'route', route.id) || (route.id === 'not-found' && route.pattern === '/404'))
       && (!route.forOperation || operationIds.has(route.forOperation)));
-  const owners = select(plugins, 'route', manifest => routesFor(manifest).map(route => route.id), replacements, used);
+  const preferredRoutes = new Set(plugins.flatMap(({ manifest }) =>
+    routesFor(manifest).filter(route => !route.fallback).map(route => route.id)));
+  const owners = select(plugins, 'route', manifest => routesFor(manifest)
+    .filter(route => !route.fallback || !preferredRoutes.has(route.id) || Object.hasOwn(replacements, `route:${route.id}`))
+    .map(route => route.id), replacements, used);
   const natives = providers.flatMap(({ manifest }) => (manifest.native ?? [])
     .filter(route => !route.forPage || owners.get(route.forPage) === manifest.id)
     .filter(route => !route.forOperation || operationIds.has(route.forOperation))

@@ -6,6 +6,8 @@ COPY apps/ apps/
 COPY packages/ packages/
 COPY profiles/ profiles/
 COPY config/postgres/migrations/ config/postgres/migrations/
+COPY config/deployment/ config/deployment/
+COPY config/keycloak/themes/ config/keycloak/themes/
 COPY scripts/prepare-sdk.ts scripts/prepare-sdk.ts
 COPY tsconfig.json tsconfig.build.json ./
 RUN npm run build && cp package-lock.json /tmp/treeseed-reviewed-lock.json \

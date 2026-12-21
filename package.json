@@ -10,12 +10,14 @@
     "build": "npm run build:platform && node packages/sdk/dist/apps/cli/src/main.js build",
     "build:platform": "node scripts/prepare-sdk.ts && tsc -p tsconfig.build.json",
     "start": "node packages/sdk/dist/apps/cli/src/main.js serve",
-    "test": "npm run check:types && npm run check:source && npm run check:design && npm run test:unit",
+    "test": "npm run check:types && npm run check:source && npm run check:deployment && npm run check:design && npm run test:unit",
     "check:types": "tsc -p tsconfig.json",
-    "check:source": "node scripts/check-source-size.ts",
+    "check:source": "npm run deployment -- check-source",
     "test:unit": "node --test packages/*/tests/*.unit.test.ts",
-    "audit:publishing": "sh scripts/audit-publishing.sh",
-    "check:design": "node scripts/check-design.ts"
+    "audit:publishing": "sh config/deployment/audit.sh ./tests/publishing/audit.sh",
+    "check:design": "node scripts/check-design.ts",
+    "deployment": "node apps/cli/src/deployment/main.ts",
+    "check:deployment": "npm run deployment -- check"
   },
   "dependencies": {
     "@astrojs/node": "11.1.15",

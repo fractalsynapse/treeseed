@@ -124,11 +124,14 @@ export function DocumentSectionTools({ editor, first }: { editor: Fields; first:
 }
 
 /** A complete editor for applications exposing the document write contract. */
-export function DocumentEditor({ current, formId, ...paths }: EditorPaths & { current?: EditableEdition & { path: string }; formId?: string }) {
+export function DocumentEditor({ current, formId, record, ...paths }: EditorPaths & {
+  current?: EditableEdition & { path: string }; formId?: string;
+  record?: { type: string; teamId?: string; visibility?: 'organization' | 'team' };
+}) {
   const editor = useDocumentEditor(paths, { starting: current, current });
   return <form id={formId} className="draft-editor" onSubmit={event => editor.submit(event, async () => {
     if (editor.needsRebase) throw new Error('Confirm the new base before saving.');
-    const { edition } = await editor.saveEdition<EditableEdition & { path: string }>({ title: editor.title });
+    const { edition } = await editor.saveEdition<EditableEdition & { path: string }>({ ...record, title: editor.title });
     window.location.assign(edition.path);
   })}>
     <fieldset className="draft-fields" disabled={editor.saving}>

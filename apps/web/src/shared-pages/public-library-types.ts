@@ -7,9 +7,16 @@ export type PublicBookCard = {
 };
 type Filter = { name: string; id: string; label: string; empty: string;
   options: { value: string; label: string; parent?: string }[]; parentFilter?: string; compact?: boolean };
+type PublicTemplate = { templateId: string; title: string; publicSeries: { xmlUrl: string;
+  head: { snapshotId: string; sha256: string; asOf: string; exactXmlUrl: string; counts: { kind: string; count: number }[] } | null } };
+export type PublicTemplatePages = {
+  title: string; scope: string; empty: string; countLabels?: Record<string, string>; downloadPrefix?: string;
+  read(request: Request, cursor?: string): Promise<{ items: PublicTemplate[]; nextCursor: string | null } | null>;
+};
+
 export type PublicLibrary = {
   path: string; home: string; signIn: string; title: string; introduction: string; xmlIntroduction: string; productName: string;
-  emptyPublishedLabel: string; pageLabel: string; searchLabel: string; unavailableLabel: string; templateLabel?: string;
+  emptyPublishedLabel: string; pageLabel: string; searchLabel: string; unavailableLabel: string; templates?: PublicTemplatePages;
   profile: { publicReaderMode?: string; publicRecordOrigin: string }; filters: string[];
   shelves: PublicShelf[];
   read(request: Request, filter: URLSearchParams): Promise<{ status: number; items: PublicBookCard[]; nextCursor: string | null }>;

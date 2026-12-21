@@ -1,0 +1,21 @@
+---
+import PrivateReaderFrame from './PrivateReaderFrame.astro';
+import { renderBookMarkdown } from '../../../../packages/knowledge/src/reader.js';
+import type { DocumentPresentation } from './default-document-pages.js';
+
+const { presentation }: { presentation: DocumentPresentation } = Astro.props;
+const { edition, book, library, displayName, capabilities, exact, editPath } = presentation;
+const body = renderBookMarkdown(edition.bodyMarkdown);
+const actions = editPath ? [{ path: editPath, label: 'New edition' }] : [];
+const navigation = [
+  { path: exact ? book.path : undefined, label: 'Document' },
+  { path: book.path + '?tab=versions', label: 'Versions' },
+  ...(exact ? [{ path: edition.path + '?tab=changes', label: 'Changes' }] : []),
+];
+---
+<PrivateReaderFrame title={edition.title} context={`Book · Edition ${edition.number}`}
+  {displayName} {capabilities} back={{ path: library, label: 'Knowledge' }}
+  citation={new URL(edition.path, Astro.url).href} {actions} {navigation}>
+  {edition.summary && <p>{edition.summary}</p>}
+  <article class="reading-content" set:html={body.html} />
+</PrivateReaderFrame>

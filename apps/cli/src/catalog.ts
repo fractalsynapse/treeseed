@@ -12,6 +12,7 @@ export function isBuiltInCommand(path: readonly string[]) {
 }
 export const cliCommands = {
   init: '',
+  deployment: '<render|check|prepare|check-source>',
   profile: 'list',
   plugin: `<${pluginCommands.join('|')}>`,
   build: '',
