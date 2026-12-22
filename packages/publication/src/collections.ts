@@ -10,6 +10,8 @@ import { inTransaction } from '../../runtime/src/postgres.ts';
 import type { PublishingBooks, Edition } from '../../knowledge/src/publishing-editions.ts';
 import type { Actor } from '../../access/src/publishing-identity.ts';
 import { PublishingError, recordId, titleText } from '../../runtime/src/record-input.ts';
+import { editionRecords } from '../../knowledge/src/xml/edition-records.ts';
+import { transferXml } from '../../knowledge/src/xml/transfer-format.ts';
 import { standaloneWorkspaceId as workspaceId, type WorkingGroups, type GroupRole } from '../../workspace/src/working-groups.ts';
 
 export type { Actor } from '../../access/src/publishing-identity.ts';
@@ -123,13 +125,25 @@ export function publishingCollections(
     return { id: releaseId, title, manifest, markdown: bodyMarkdown, created_at: new Date(publishedAt), withdrawn_at: null };
   }
 
+  async function exportPublicRelease(slug: string, releaseId: string) {
+    const release = await publicRelease(slug, recordId(releaseId));
+    const artifact = transferXml('current_edition', release.id, release.created_at.toISOString(), 'TreeSeed public collection',
+      editionRecords(release.manifest, { id: release.id, title: release.title }));
+    return { release, artifact };
+  }
+
+  async function exportCollectionForPublisher(actor: Actor, collectionId: string, releaseId: string) {
+    const source = await collection(actor, collectionId, 'publisher');
+    return { collectionId: source.id, slug: source.slug, ...await exportPublicRelease(source.slug, releaseId) };
+  }
+
   async function publicLibrary() {
     return (await publicRecords.current()).filter(record => record.kind === 'collection').map(({ slug, title }) => ({ slug, title }))
       .sort((left, right) => left.title < right.title ? -1 : left.title > right.title ? 1 : 0);
   }
 
   return { collections, createCollection,
-    collection, stageRelease, publish, releaseHistory, withdraw, publicRelease, publicLibrary };
+    collection, stageRelease, publish, releaseHistory, withdraw, publicRelease, exportPublicRelease, exportCollectionForPublisher, publicLibrary };
 }
 
 export type PublishingCollections = ReturnType<typeof publishingCollections>;

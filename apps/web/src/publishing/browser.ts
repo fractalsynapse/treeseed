@@ -16,8 +16,6 @@ import type { PublishingBooks } from '../../../../packages/knowledge/src/publish
 import { transferBrowser, xmlResponse } from './transfers.ts';
 import type { PublishingTransfers } from '../../../../packages/publication/src/publishing-transfers.ts';
 import { KnowledgeFileError } from '../../../../packages/knowledge/src/xml/read.ts';
-import { transferXml } from '../../../../packages/knowledge/src/xml/transfer-format.ts';
-import { editionRecords } from '../../../../packages/publication/src/edition-transfer.ts';
 
 import { noticeBrowser } from './notices.ts';
 import { brandBrowser } from './branding.ts';
@@ -110,9 +108,7 @@ export function publishingBrowser(origin: URL, identity: Identity, { groups: gro
     publishingTransfers: ({ request, actor }) => requireAdapter(transferPage, 'transfers')(request, actor!),
     submitPublishingTransfer: ({ request, actor }) => requireAdapter(transferPage, 'transfers')(request, actor!),
     downloadReleaseXml: async ({ params }) => {
-      const release = await collectionService.publicRelease(params.slug!, params.release!);
-      const artifact = transferXml('current_edition', release.id, release.created_at.toISOString(), 'TreeSeed public collection',
-        editionRecords(release.manifest, { id: release.id, title: release.title }));
+      const { release, artifact } = await collectionService.exportPublicRelease(params.slug!, params.release!);
       return xmlResponse(artifact.xml, release.id, artifact.sha256, artifact.bytes);
     },
     publishingNotices: ({ request, actor }) => requireAdapter(notice, 'notices').page(request, actor!),

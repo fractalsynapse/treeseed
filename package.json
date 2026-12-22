@@ -29,6 +29,7 @@
     "@hono/node-server": "2.1.11",
     "@mdxeditor/editor": "4.6.2",
     "@modelcontextprotocol/server": "2.4.0",
+    "@treeseed/treedx": "0.3.0-rc.18",
     "@types/pg": "8.23.1",
     "@zxcvbn-ts/core": "4.3.0",
     "@zxcvbn-ts/language-common": "4.2.0",
