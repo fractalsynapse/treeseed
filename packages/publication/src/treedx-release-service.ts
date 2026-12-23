@@ -7,7 +7,9 @@ import { defineCommands, definePlugin } from '../../sdk/src/sdk.ts';
 import { PublishingError } from '../../runtime/src/record-input.ts';
 import type { ContentPointer, TreeDxContentStorage } from '../../knowledge/src/treedx-content-storage.ts';
 import type {} from '../../knowledge/src/treedx-content-storage.ts';
+import type { PageErrors } from '../../workspace/src/paging.ts';
 import { releaseService, type ReleaseService } from './release-service.ts';
+import type { PublicationScope, ReleaseRow } from './releases.ts';
 
 type Database = Pick<PoolClient, 'query'>;
 const path = 'release.json';
@@ -71,12 +73,27 @@ export function treeDxReleaseService(storage: TreeDxContentStorage, repository: 
       const row = await sql.findReleaseFromReview<Payload>(...args);
       return row && open(row);
     },
+    async reviewRelease<Payload>(...args: Parameters<ReleaseService['reviewRelease']>) {
+      const result = await sql.reviewRelease<Payload>(...args);
+      return result.state === 'unpublished' ? result : { ...result, row: await open(result.row) };
+    },
+    async withdrawRelease<Payload>(...args: Parameters<ReleaseService['withdrawRelease']>) {
+      const row = await sql.withdrawRelease<Payload>(...args);
+      return row && open(row);
+    },
     async findPublicRelease<Payload>(...args: Parameters<ReleaseService['findPublicRelease']>) {
       const row = await sql.findPublicRelease<Payload>(...args);
       return row && open(row);
     },
     async listReleases<Payload>(...args: Parameters<ReleaseService['listReleases']>) {
       return Promise.all((await sql.listReleases<Payload>(...args)).map(open));
+    },
+    pageReleaseHistory<Payload, Item extends { id: string }>(pool: Parameters<ReleaseService['pageReleaseHistory']>[0],
+      actor: PublicationScope, page: { cursor?: string; limit?: number }, errors: PageErrors,
+      project: (db: PoolClient, rows: ReleaseRow<Payload>[]) => Promise<Item[]>,
+      scope?: { sourceKind?: string; groupIds?: readonly string[] }) {
+      return sql.pageReleaseHistory<Payload, Item>(pool, actor, page, errors,
+        async (db, rows) => project(db, await Promise.all(rows.map(open))), scope);
     },
     async readReleaseTimeline<Payload>(...args: Parameters<ReleaseService['readReleaseTimeline']>) {
       const rows = await sql.readReleaseTimeline<Payload>(...args);
