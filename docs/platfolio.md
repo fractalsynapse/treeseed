@@ -13,18 +13,21 @@ a distinct public PKCE client for each installation with
 The pinned TreeDX companion uses a private service and a durable volume.
 Each mode needs a repository and credential scoped to the installation.
 
-Build the `app` service from the reviewed checkout or pin an image built
-with `TREESEED_IMAGE_PROFILE=hosted`. The image selects TreeDX-backed
+Build and pin the `app` and `treedx` services from the reviewed checkout for
+a portable Platforms release. The `app` image uses
+`TREESEED_IMAGE_PROFILE=hosted` and selects TreeDX-backed
 editions, collection releases, and exports through its locked Cordis profile.
 The installer maps dependency outputs to the inputs declared in Compose.
 The administrator supplies `TREESEED_ADMIN_EMAIL`. TreeSeed applies its
 locked PostgreSQL migrations before opening its listener.
 
-The current installer can compile the managed PostgreSQL placement. Shared
-OIDC needs a pre-start public-client grant, and the TreeDX placements need a
-worker that can reconcile repository access. Both requirements block apply.
-Use the hosted image with disposable pre-provisioned dependencies for local
-rehearsals.
+The Railway worker provisions TreeDX before TreeSeed starts. Shared TreeDX
+uses an approved service request and a delegated authority in the worker's
+Vault. The shared service must support repository-scoped writable workspaces.
+For bundled TreeDX, the pinned companion initializes the repository on its
+private data volume before it reports ready. The separate pre-start public
+OIDC grant remains an installer gate. Use a pre-provisioned identity fixture
+for local rehearsals.
 
 The `@platfolio/treeseed` Knowledge adapter is activated separately on the
 Platfolio hub. The Knowledge catalog can share the TreeDX service under its
