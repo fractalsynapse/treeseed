@@ -1,5 +1,35 @@
 # TreeSeed on Platfolio
 
+## Platforms marketplace
+
+Import [compose.marketplace.yaml](../compose.marketplace.yaml) in a private
+Platfolio workspace using the source tag that corresponds to the reviewed
+TreeSeed image in `component-release.json`. Select the exact prebuilt image
+for `app`. Review a public HTTPS mapping on port 4322, the `/readyz` health
+check, the `exports` mount, and startup from the image. Publish the verified
+deployment as a hosted application through the normal Platforms release flow.
+Use the reviewed source tag as the platform release version.
+
+The portable recipe uses a PostgreSQL database and OIDC issuer reachable from
+the selected hosting environment. Set `TREESEED_ORIGIN`, `TREESEED_ISSUER`,
+and `TREESEED_ADMIN_EMAIL`. Set `TREESEED_IDENTITY_ORIGIN` to the issuer’s
+origin without the realm path, or to the issuer’s private backchannel origin.
+Supply `PGHOST`, `PGPORT`, `PGDATABASE`, and `PGUSER` per environment and
+map `PGPASSWORD` through the workspace’s secret store. The image applies its
+locked migrations before opening the listener. Each installation needs its own
+database and identity realm, including the client and redirect settings below.
+
+TreeDX content storage and the TreeSeed exchange are selected through the
+installation’s locked Cordis profile. Package the reviewed profile in the
+installation image and select it with `TREESEED_PROFILE` when reviewing the
+deployment. Map `TREESEED_TREEDX_CONTENT_TOKEN` and
+`TREESEED_PLATFOLIO_KNOWLEDGE_PUBLISHER` as named Vault secrets where required.
+The separate `@platfolio/treeseed` adapter is reviewed and activated on the
+Platfolio hub for Knowledge marketplace access.
+[TreeDX storage](treedx-content-storage.md) · [Knowledge adapter](../apps/platfolio/README.md)
+
+## Private deployment with managed PostgreSQL
+
 Import [compose.platfolio.yaml](../compose.platfolio.yaml) and [.platfolio/hosting.yaml](../.platfolio/hosting.yaml) from a reviewed TreeSeed release with startup migration support. Select its prebuilt `app` image using `component-release.json`, which identifies the source commit and GHCR digest. Give Platfolio read access to the GHCR package. Review the HTTPS port (4322), `/readyz`, and the managed PostgreSQL mappings.
 
 Create a separate PostgreSQL database and identity realm for each environment. Set `TREESEED_ORIGIN` to the public HTTPS origin, `TREESEED_ISSUER` to the exact HTTPS OIDC issuer, and `TREESEED_ADMIN_EMAIL` to the verified address of the initial administrator. If the identity provider has a private backchannel, set `TREESEED_IDENTITY_ORIGIN` to its origin. Configure the `treeseed-web` public OIDC client for authorization code with PKCE and register the public application origin plus `/auth/callback` as its redirect URI. Configure the identity provider’s verification and recovery email before onboarding users. Use [the publication deployment settings](../deployment.yml) as the client reference.

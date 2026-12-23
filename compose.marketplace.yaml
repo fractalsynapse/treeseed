@@ -1,0 +1,31 @@
+services:
+  app:
+    build: .
+    expose:
+      - "4322"
+    volumes:
+      - exports:/var/lib/treeseed/exports
+    environment:
+      HOST: 0.0.0.0
+      PORT: "4322"
+      TREESEED_DEPLOY_PROFILE: hosted
+      TREESEED_ORIGIN: null
+      TREESEED_ISSUER: null
+      TREESEED_IDENTITY_ORIGIN: null
+      TREESEED_ADMIN_EMAIL: null
+      PGHOST: null
+      PGPORT: null
+      PGDATABASE: null
+      PGUSER: null
+      PGPASSWORD: null
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:4322/readyz').then(response => { if (!response.ok) process.exit(1); }).catch(() => process.exit(1));"
+      interval: 5s
+      timeout: 3s
+      retries: 30
+volumes:
+  exports: {}

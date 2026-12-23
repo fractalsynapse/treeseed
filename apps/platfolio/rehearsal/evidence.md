@@ -156,3 +156,26 @@ Admission and the enrolled runner update on the combined host remain open.
 Publication and live cutovers remain on hold. The SDK tarball is unchanged,
 so the TeamSeed beta.35 evidence above applies to the same package bytes.
 [Hosted staging baseline](https://github.com/fractalsynapse/platfolio/actions/runs/51285021314)
+
+## Portable Platforms deployment
+
+The Knowledge release continued through Platfolio's standard hosting interface
+while Server-specific qualification remained in the Server workstream.
+TreeSeed's reviewed marketplace source is
+[`compose.marketplace.yaml`](../../../compose.marketplace.yaml). It declares
+one app container using the image's startup command, a readiness route on
+port 4322, a retained export volume, and environment-specific PostgreSQL and
+OIDC inputs. The PostgreSQL password is supplied by the workspace's secret
+store. The hosting recipe leaves TreeSeed's Knowledge exchange and TreeDX
+provider selection to the installation profile.
+
+At Platfolio `40344318`, the normal hosted deployment compiler produced a
+portable Platforms publication recipe for the exact beta.35 image digest.
+Platfolio accepted the bundle and acquisition receipt, then compiled the
+buyer's placement. The real Cordis Railway adapter used an isolated transport
+to apply the placement, read back the exact retained manifest digest, and
+replay the same placement without a new deployment. The exact local image
+booted with the resulting environment and a disposable PostgreSQL database
+and Keycloak realm. Startup created 60 PostgreSQL tables, `/readyz` returned
+ready, and the export mount was writable. Hosted Knowledge admission,
+publication, and live cutovers remain on hold.
