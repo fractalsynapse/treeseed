@@ -1,3 +1,5 @@
+import { releaseService, type ReleaseService } from './release-service.ts';
+import { documentVersions, type DocumentVersions } from '../../knowledge/src/documents.ts';
 import type { PoolClient } from 'pg';
 import { verifyArchiveBlob, validBlobRef, type BlobRef, type HistoricalFiles } from '../../knowledge/src/xml/archive-files.ts';
 import { advanceArchiveSequence, stageRestoredPublicationPreviews } from '../../knowledge/src/archive.ts';
@@ -28,7 +30,7 @@ type Grant = { group_id: string; email: string; role: string };
 export type PublishingArchive = { rows: Record<Kind, Row[]>; grants: Grant[]; exports: SavedExport[] };
 const kinds = Object.keys(resources) as Kind[];
 
-export async function capturePublishingArchive(db: PoolClient, files: HistoricalFiles) {
+export async function capturePublishingArchive(db: PoolClient, files: HistoricalFiles, versions: DocumentVersions = documentVersions, releases: ReleaseService = releaseService) {
   const archive = [];
   for (const kind of kinds) {
     const { table, keys, order } = resources[kind];
@@ -36,7 +38,11 @@ export async function capturePublishingArchive(db: PoolClient, files: Historical
       ? await db.query<{ id: string; item: Json }>(`SELECT id, jsonb_build_object('id',id,'name',name) AS item
         FROM tree_groups WHERE workspace_id=$1 ORDER BY id`, [workspace])
       : await db.query<{ id: string; item: Json }>(`SELECT ${keys} AS id, to_jsonb(item) AS item FROM ${table} item ORDER BY ${order}`);
-    for (const row of rows) archive.push(transferRecord(kind, row.id, { id: row.id, row: row.item }));
+    for (const row of rows) {
+      const data = kind === 'edition' ? await versions.openedEdition(row.item as Record<string, Json>)
+        : kind === 'release' ? await releases.openedRelease(row.item as Record<string, Json>) : row.item;
+      archive.push(transferRecord(kind, row.id, { id: row.id, row: data }));
+    }
   }
   const { rows: grants } = await db.query<Grant>(`SELECT member.group_id, lower(account.email) AS email, member.role
     FROM tree_members member JOIN tree_users account ON account.id=member.user_id
@@ -86,6 +92,7 @@ export function readPublishingArchive(file: KnowledgeFile): PublishingArchive {
     } else {
       if (!Object.hasOwn(resources, kind) || !payload.row || typeof payload.row !== 'object' || Array.isArray(payload.row)) throw invalidTransfer();
       const row = payload.row as Row;
+      if ((kind === 'edition' && row.content_location !== undefined) || (kind === 'release' && row.payload_location !== undefined)) throw invalidTransfer('Use a portable edition record without a storage locator.');
       if (row[resources[kind as Kind].keys] !== payload.id) throw invalidTransfer();
       rows[kind as Kind].push(row);
     }
@@ -94,7 +101,7 @@ export function readPublishingArchive(file: KnowledgeFile): PublishingArchive {
   return { rows, grants, exports };
 }
 
-export async function restorePublishingArchive(db: PoolClient, archive: PublishingArchive, owner: string) {
+export async function restorePublishingArchive(db: PoolClient, archive: PublishingArchive, owner: string, versions: DocumentVersions = documentVersions, releases: ReleaseService = releaseService) {
   await db.query(`LOCK TABLE ${Object.values(resources).map(({ table }) => table).join(', ')}, tree_members,
     tree_transfer_exports, tree_restored_group_grants IN SHARE ROW EXCLUSIVE MODE`);
   const { rows: [existing] } = await db.query<{ occupied: boolean }>(`SELECT EXISTS (SELECT 1 FROM tree_groups
@@ -115,6 +122,8 @@ export async function restorePublishingArchive(db: PoolClient, archive: Publishi
     const override = kind === 'release' ? 'OVERRIDING SYSTEM VALUE' : '';
     const order = kind === 'edition' ? 'ORDER BY document_id, number' : '';
     await db.query(`INSERT INTO ${table} ${override} SELECT * FROM jsonb_populate_recordset(NULL::${table}, $1) ${order}`, [JSON.stringify(input)]);
+    if (kind === 'edition') for (const row of input) await versions.retainArchivedEdition(db, transferText(row.id));
+    if (kind === 'release') for (const row of input) await releases.retainArchivedRelease(db, transferText(row.id));
   }
 
   const { rows: [validation] } = await db.query<{ broken: boolean }>(`SELECT EXISTS (

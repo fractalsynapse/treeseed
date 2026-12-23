@@ -1,6 +1,9 @@
+import { releaseService, type ReleaseService } from './release-service.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import type { Actor } from '../../access/src/publishing-identity.ts';
+import { documentVersions, type DocumentVersions } from '../../knowledge/src/documents.ts';
+import type {} from '../../knowledge/src/document-versions.ts';
 import type { ExportStorage } from '../../knowledge/src/export-storage.ts';
 import type { PublishingBooks } from '../../knowledge/src/publishing-editions.ts';
 import { knowledgeFileLimits, readKnowledgeFile, KnowledgeFileError } from '../../knowledge/src/xml/read.ts';
@@ -12,7 +15,7 @@ import { commitIntent } from '../../runtime/src/idempotency.ts';
 import { standaloneWorkspaceId } from '../../workspace/src/working-groups.ts';
 import { inTransaction } from '../../runtime/src/postgres.ts';
 import { PublishingError, recordId } from '../../runtime/src/record-input.ts';
-import { editionRecords, importEditions, markdownImport, readEditionImport, type EditionImport } from './edition-transfer.ts';
+import { editionRecords, importEditions, markdownImport, readEditionImport, type EditionImport, type ImportProvenance } from './edition-transfer.ts';
 import { finishPublishingRestore, readPublishingArchive, restorePublishingArchive, type PublishingArchive } from './publishing-archive.ts';
 import type {} from '../../knowledge/src/export-storage.ts';
 import type {} from '../../runtime/src/database.ts';
@@ -21,7 +24,8 @@ import { installationBackupJobs } from '../../knowledge/src/xml/workspace-backup
 
 type Export = { id: string; group_id: string | null; profile: 'current_edition' | 'historical_knowledge'; created_at: Date; sha256: string; bytes: string };
 type Payload = ({ kind: 'import' } & EditionImport) | { kind: 'restore'; archive: PublishingArchive; source: string; snapshot: string; asOf: string };
-type Receipt = ({ kind: 'import' } & Awaited<ReturnType<typeof importEditions>>) | { kind: 'restore'; mode: 'recovery' | 'test-copy'; snapshot: string };
+type EditionReceipt = Omit<Awaited<ReturnType<typeof importEditions>>, 'editions'>;
+type Receipt = ({ kind: 'import' } & EditionReceipt) | { kind: 'restore'; mode: 'recovery' | 'test-copy'; snapshot: string };
 type Review = { id: string; group_id: string | null; sha256: string; expires_at: Date; payload: Payload | null; receipt: Receipt | null };
 
 export function requirePublishingAdministrator(actor: Actor) {
@@ -29,7 +33,7 @@ export function requirePublishingAdministrator(actor: Actor) {
 }
 
 export function publishingTransfers(pool: Pool, storage: ExportStorage, groups: WorkingGroups, books: PublishingBooks,
-  backups: import('cordis').Context['historicalKnowledgeBackups']) {
+  backups: import('cordis').Context['historicalKnowledgeBackups'], versions: DocumentVersions = documentVersions, releases: ReleaseService = releaseService) {
   const artifacts = storage.xml;
 
   async function history(actor: Actor, group: string | null) {
@@ -108,7 +112,7 @@ export function publishingTransfers(pool: Pool, storage: ExportStorage, groups: 
 
   function restoreWorkflow(owner: string) {
     return archiveRestore({
-      write: (db, archive: PublishingArchive) => restorePublishingArchive(db, archive, owner),
+      write: (db, archive: PublishingArchive) => restorePublishingArchive(db, archive, owner, versions, releases),
       async retain(db, archive, written: string[]) {
         for (const artifact of archive.exports) {
           await artifacts.write(artifact.id, [Buffer.from(artifact.base64, 'base64')]);
@@ -176,7 +180,8 @@ export function publishingTransfers(pool: Pool, storage: ExportStorage, groups: 
     return entry;
   }
 
-  async function confirm(actor: Actor, id: string, sha: string, mode: string) {
+  async function commitReview(actor: Actor, id: string, sha: string, mode: string,
+    exchange?: { provenance: ImportProvenance; retain(db: PoolClient, receipt: Awaited<ReturnType<typeof importEditions>>): Promise<void> },) {
     const written: string[] = [];
     try {
       return await withTransferDataErrors(() => inTransaction(pool, async db => {
@@ -185,8 +190,12 @@ export function publishingTransfers(pool: Pool, storage: ExportStorage, groups: 
         if (entry.receipt) return entry.receipt;
         const payload = entry.payload!;
         let receipt: Receipt;
-        if (payload.kind === 'import') receipt = { kind: 'import', ...await importEditions(db, actor, entry.group_id!, payload) };
-        else {
+        if (payload.kind === 'import') {
+          const result = await importEditions(db, actor, entry.group_id!, payload, versions, exchange?.provenance);
+          await exchange?.retain(db, result);
+          receipt = { kind: 'import', books: result.books, collections: result.collections };
+        } else {
+          if (exchange) throw invalidTransfer('Use a reviewed collection export for a marketplace import.');
           if (mode !== 'recovery' && mode !== 'test-copy') throw invalidTransfer('Choose Recovery or Test copy.');
           await restoreWorkflow(actor.id).restore(db, payload.archive, written);
           receipt = { kind: 'restore', mode, snapshot: payload.snapshot };
@@ -199,6 +208,11 @@ export function publishingTransfers(pool: Pool, storage: ExportStorage, groups: 
       throw error;
     }
   }
+
+  const confirm = (actor: Actor, id: string, sha: string, mode: string) => commitReview(actor, id, sha, mode);
+  const confirmExchangeImport = (actor: Actor, id: string, sha: string, provenance: ImportProvenance,
+    retain: (db: PoolClient, receipt: Awaited<ReturnType<typeof importEditions>>) => Promise<void>) =>
+    commitReview(actor, id, sha, '', { provenance, retain });
 
   async function claimGrants(actor: Actor) {
     await pool.query(`WITH grants AS (
@@ -216,7 +230,7 @@ export function publishingTransfers(pool: Pool, storage: ExportStorage, groups: 
     return row?.editions ?? [];
   }
 
-  return { collectionOrder, history, download, preview, exportEditions, backUp, backupJobs, review, getReview: getReview.bind(null, pool), confirm, claimGrants };
+  return { collectionOrder, history, download, preview, exportEditions, backUp, backupJobs, review, getReview: getReview.bind(null, pool), confirm, confirmExchangeImport, claimGrants };
 }
 
 async function withTransferDataErrors<Result>(work: () => Promise<Result>) {
@@ -233,10 +247,10 @@ declare module 'cordis' { interface Context { publishingTransfers: PublishingTra
 export default definePlugin({
   catalogScoped: true,
   provides: ['publishingTransfers'],
-  inject: ['publishingDatabase','publishingExportStorage','publishingWorkingGroups','publishingBooks','historicalKnowledgeBackups'],
+  inject: ['publishingDatabase','publishingExportStorage','publishingWorkingGroups','publishingBooks','historicalKnowledgeBackups','publishingDocumentVersions','publishingReleaseService'],
   migrations: ['./../../../config/postgres/migrations/002_publishing_transfers.sql'],
   apply(ctx) {
-    const transfers = publishingTransfers(ctx.publishingDatabase, ctx.publishingExportStorage, ctx.publishingWorkingGroups, ctx.publishingBooks, ctx.historicalKnowledgeBackups);
+    const transfers = publishingTransfers(ctx.publishingDatabase, ctx.publishingExportStorage, ctx.publishingWorkingGroups, ctx.publishingBooks, ctx.historicalKnowledgeBackups, ctx.publishingDocumentVersions, ctx.publishingReleaseService);
     ctx.provide('publishingTransfers', transfers);
   },
 });

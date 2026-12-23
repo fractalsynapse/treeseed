@@ -10,7 +10,8 @@ import { inTransaction } from '../../runtime/src/postgres.ts';
 import { standaloneWorkspaceId as workspaceId, type WorkingGroups } from '../../workspace/src/working-groups.ts';
 import { insertDocument, lockDocument, type DocumentVersions } from './documents.ts';
 
-export type Edition = { id: string; book_id: string; number: number; title: string; markdown: string; related: string | null };
+import type { Edition } from './edition.ts';
+export type { Edition } from './edition.ts';
 type CollectionBook = { id: string; team_id: string | null };
 export type CollectionEdition = { id: string; document_id: string; number: number; content: { title: string; bodyMarkdown: string; related?: string } };
 export const editionFromRow = (row: CollectionEdition): Edition => ({
@@ -75,11 +76,11 @@ export function publishingEditions(pool: Pool, versions: DocumentVersions, group
   }
 
   async function pinnedEditions(db: Pick<PoolClient, 'query'>, group: string, pins: readonly string[]) {
-    const { rows } = await db.query<CollectionEdition>(`SELECT e.id, e.document_id, e.number, e.content
+    const { rows } = await db.query<CollectionEdition>(`SELECT e.id, e.document_id, e.number, e.content, to_jsonb(e)->'content_location' AS content_location
       FROM unnest($1::text[]) WITH ORDINALITY AS p(id, ord)
       JOIN document_editions e ON e.id = p.id JOIN documents b ON b.id = e.document_id
       WHERE b.team_id = $2 AND b.workspace_id = $3 ORDER BY p.ord`, [pins.map(recordId), group, workspaceId]);
-    return rows.map(editionFromRow);
+    return (await Promise.all(rows.map(row => versions.openedEdition(row)))).map(editionFromRow);
   }
 
   return { groupEditions, editions, saveEdition, pinnedEditions };

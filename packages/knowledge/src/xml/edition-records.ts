@@ -1,4 +1,4 @@
-import type { Edition } from '../publishing-editions.ts';
+import type { Edition } from '../edition.ts';
 import { xmlKey, type XmlRecord } from './format.ts';
 import { transferRecord } from './transfer-format.ts';
 
