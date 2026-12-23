@@ -16,6 +16,11 @@ The approved Platfolio catalogs match exact revision
 
 ## Local acceptance
 
+- Platfolio `pnpm run verify` passed on the assembled backend at `96776b04`
+  with 982 passes and 39 environment-gated skips. The release preparation
+  changes passed `pnpm run check`, `pnpm run lock:check`, the approved contract
+  check, and the packed consumer smoke test. `pnpm run runner:check` passed
+  all 44 checks at `41a7211a`.
 - The assembled Platfolio hub admitted the packed TreeSeed adapter through a
   reviewed Cordis pin and served records through the approved HTTP and MCP
   operations. The disposable PostgreSQL and TreeDX services verified publication
@@ -32,8 +37,9 @@ The approved Platfolio catalogs match exact revision
   local Knowledge artifact for the Knowledge upgrade and rollback. Disabling
   either integration preserved the other revision and started work. The
   production-pinned GitHub CLI verified the published Server 0.13.16 attestation.
-- TreeSeed’s publishing audit covered export, backup, recovery, and test-copy
-  restore on the standalone profile. The packed TreeDX providers staged,
+- TreeSeed `npm test` passed 32 unit checks. The standalone `npm run audit:publishing`
+  passed at `686db8a` with the refreshed publication lock, covering publishing,
+  withdrawal, export, backup, recovery, and test-copy restore. The packed TreeDX providers staged,
   verified, and cut over retained editions and release payloads, retained
   portable export bytes, replayed a rolled-back write, and verified reverse
   transfer.
