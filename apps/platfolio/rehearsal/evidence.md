@@ -90,9 +90,9 @@ new release identity for publication and verify that exact candidate in TeamSeed
 ## SDK release candidate 0.1.0-beta.35
 
 The December 23 release rehearsal used TreeSeed SDK source `c579e2d`,
-Platfolio host source `41a7211a`, and TeamSeed source `62d0da5`. All three
-staging refs still matched the baselines above. All three approved Platfolio
-catalogs still matched `2ea99754e31152918cde3a7a6af9e96b9cf51063`.
+Platfolio host source `41a7211a`, and TeamSeed source `62d0da5`. At build
+time the staging refs matched the baselines above. The tested Platfolio
+catalogs matched `2ea99754e31152918cde3a7a6af9e96b9cf51063`.
 
 TreeSeed assigned `0.1.0-beta.35` and refreshed the publication lock. A clean
 `npm ci` and build reproduced the package byte for byte. Both clean TeamSeed
@@ -126,3 +126,10 @@ The release inputs are local candidates. A hosted rebuild must match the
 reviewed tarball before reusing its TeamSeed evidence. Platfolio's hosted
 Server admission and update rehearsal, protected publication, attested
 Knowledge admission, and per-hub cutover approval remain release gates.
+
+Platfolio staging advanced during verification to `ebd43471` through the
+separate Server workspace sign-in change. The catalog-only draft
+`0ca1a565bdcaa520053e894b719a13c35c6c2e72` preserves the reviewed Knowledge
+operations and MCP tools on that baseline. The draft needs exact-revision
+approval before the combined host is rebuilt and retested. The tested host
+artifacts and their verification record retain source `41a7211a`.
