@@ -41,3 +41,16 @@ publisher grant. The profile controls which authorized operations use
 
 Configure TreeSeed’s storage and migration independently before switching an
 existing hub. [TreeDX content storage](../../docs/treedx-content-storage.md)
+
+## Combined backend rehearsal
+
+Platfolio’s `apps/api/test/knowledge-marketplace.test.ts` exercises the approved
+catalog, exact downloads, MCP and withdrawal when run with its packed
+integration, PostgreSQL, and private TreeDX fixtures. It can also invoke
+`rehearsal/roundtrip.mts` through `PLATFOLIO_KNOWLEDGE_TEST_TREESEED_ROUNDTRIP`.
+Place the fixture alongside an installation of the exact packed TreeSeed SDK
+and supply its absolute path. Set the standard PostgreSQL connection variables
+for a disposable server with empty `tree_source` and `tree_destination`
+databases. The fixture applies migrations and writes rehearsal data to both.
+It serves the original bytes while both TreeSeed service contexts are closed,
+then checks explicit withdrawal and provenance retention.

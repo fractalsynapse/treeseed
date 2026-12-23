@@ -125,7 +125,7 @@ async function transferReleasePage(db: Database, storage: TreeDxContentStorage, 
 
 export default definePlugin({
   provides: ['publishingReleaseService'],
-  inject: ['treeDxContentStorage'],
+  inject: ['treeDxContentStorage', 'publishingDatabase'],
   commandRequires: { 'treedx backfill-releases': ['publishingDatabase', 'treeDxContentStorage'] },
   commands: defineCommands((ctx, config) => ({ db: ctx.publishingDatabase, storage: ctx.treeDxContentStorage,
     repository: (config as { repository: string }).repository }), {
