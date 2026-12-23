@@ -13,7 +13,10 @@ configured TreeDX service to serve the verified bytes.
 Add these plugins to a profile layered on the installation’s existing profile
 and build its lock. Use managed repositories reachable only through the private
 TreeDX service. The storage plugin accepts its service origin as `origin` and
-reads `TREESEED_TREEDX_CONTENT_TOKEN` from the environment.
+reads `TREESEED_TREEDX_CONTENT_TOKEN` from the environment. Supply it to both
+the app and migration command processes. For container deployments, pass the
+secret through the hosting environment or an installation-local Compose
+override. The profile lock contains the service origin and repository IDs.
 
 | TreeSeed SDK entry point | Role |
 | --- | --- |
@@ -47,19 +50,22 @@ trsd --profile maintenance treedx backfill-artifacts --kind xml --mode stage
 ```
 
 Repeat the last command for `md` and `blob`. Record the IDs, counts, and checksum
-verification of the final pages. Pause writes for the final reconciliation and
-run the edition and release commands in `cutover` mode. A page with any absent
-or mismatched object cannot commit its pointer changes. Artifact staging stores
-the new locators while the legacy artifact files remain in place. After
-verification, boot the selected providers and exercise exact reads, new writes
-and export downloads before reopening writes.
+verification of the final pages. Pause writes and background jobs for the final
+reconciliation. Retain a verified PostgreSQL checkpoint at this pause and keep
+the legacy artifact directory intact. Run the edition and release commands in
+`cutover` mode. A page with any absent or mismatched object cannot commit its
+pointer changes. Artifact staging stores the new locators while the legacy
+artifact files remain in place. After verification, boot the selected providers
+and exercise exact reads and export downloads before reopening writes. Exercise
+new writes in the disposable rehearsal before cutting over the live hub.
 
-If the rehearsal fails before reopening writes, reverse the committed edition
-and release pages before selecting the legacy profile. For a rollback after new
-writes, pause writes and run all three commands in `reverse` mode, checking each
-page. Reverse transfer reads checksummed objects from TreeDX before restoring the
-original PostgreSQL payloads or legacy artifact files. Keep the source and
-destination stores until both checks and recovery are complete.
+If cutover fails before reopening writes, reconnect the legacy profile to the
+verified PostgreSQL checkpoint and the retained legacy artifact directory. For
+a rollback after reopening, pause writes and background jobs and run all three
+commands in `reverse` mode, checking each page. Reverse transfer reads
+checksummed objects from TreeDX before restoring the PostgreSQL payloads or
+legacy artifact files. Keep the source and destination stores until both checks
+and recovery are complete.
 
 Historical knowledge backups include the materialized content of stored
 editions and releases. Restoring with the TreeDX providers creates new
