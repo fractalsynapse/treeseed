@@ -101,7 +101,7 @@ export function readPublishingArchive(file: KnowledgeFile): PublishingArchive {
   return { rows, grants, exports };
 }
 
-export async function restorePublishingArchive(db: PoolClient, archive: PublishingArchive, owner: string, versions: DocumentVersions = documentVersions, releases: ReleaseService = releaseService) {
+export async function restorePublishingArchive(db: PoolClient, archive: PublishingArchive, owner: string) {
   await db.query(`LOCK TABLE ${Object.values(resources).map(({ table }) => table).join(', ')}, tree_members,
     tree_transfer_exports, tree_restored_group_grants IN SHARE ROW EXCLUSIVE MODE`);
   const { rows: [existing] } = await db.query<{ occupied: boolean }>(`SELECT EXISTS (SELECT 1 FROM tree_groups
@@ -122,8 +122,6 @@ export async function restorePublishingArchive(db: PoolClient, archive: Publishi
     const override = kind === 'release' ? 'OVERRIDING SYSTEM VALUE' : '';
     const order = kind === 'edition' ? 'ORDER BY document_id, number' : '';
     await db.query(`INSERT INTO ${table} ${override} SELECT * FROM jsonb_populate_recordset(NULL::${table}, $1) ${order}`, [JSON.stringify(input)]);
-    if (kind === 'edition') for (const row of input) await versions.retainArchivedEdition(db, transferText(row.id));
-    if (kind === 'release') for (const row of input) await releases.retainArchivedRelease(db, transferText(row.id));
   }
 
   const { rows: [validation] } = await db.query<{ broken: boolean }>(`SELECT EXISTS (

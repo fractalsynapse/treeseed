@@ -50,9 +50,10 @@ integration, PostgreSQL, and private TreeDX fixtures. It can also invoke
 `rehearsal/roundtrip.mts` through `PLATFOLIO_KNOWLEDGE_TEST_TREESEED_ROUNDTRIP`.
 Place the fixture alongside an installation of the exact packed TreeSeed SDK
 and supply its absolute path. Set the standard PostgreSQL connection variables
-for a disposable server with empty `tree_source` and `tree_destination`
-databases. The fixture applies migrations and writes rehearsal data to both.
+for a disposable server with empty `tree_source`, `tree_destination`, and
+`tree_restore` databases. The fixture applies migrations and writes rehearsal data to them.
 It serves the original bytes while both TreeSeed service contexts are closed,
-then checks explicit withdrawal and provenance retention.
+then checks explicit withdrawal, provenance retention, and an exact archive
+restore into a different TreeDX repository.
 
 [Candidate verification record](rehearsal/evidence.md)

@@ -8,7 +8,7 @@ import type { ExportStorage } from '../../knowledge/src/export-storage.ts';
 import type { PublishingBooks } from '../../knowledge/src/publishing-editions.ts';
 import { knowledgeFileLimits, readKnowledgeFile, KnowledgeFileError } from '../../knowledge/src/xml/read.ts';
 import { archiveRestore, isArchiveDataError } from '../../knowledge/src/xml/review.ts';
-import { invalidTransfer, publishingXmlFormat, transferXml } from '../../knowledge/src/xml/transfer-format.ts';
+import { invalidTransfer, publishingXmlFormat, transferText, transferXml } from '../../knowledge/src/xml/transfer-format.ts';
 import type { WorkingGroups } from '../../workspace/src/working-groups.ts';
 import { definePlugin } from '../../sdk/src/sdk.ts';
 import { commitIntent } from '../../runtime/src/idempotency.ts';
@@ -112,8 +112,10 @@ export function publishingTransfers(pool: Pool, storage: ExportStorage, groups: 
 
   function restoreWorkflow(owner: string) {
     return archiveRestore({
-      write: (db, archive: PublishingArchive) => restorePublishingArchive(db, archive, owner, versions, releases),
+      write: (db, archive: PublishingArchive) => restorePublishingArchive(db, archive, owner),
       async retain(db, archive, written: string[]) {
+        for (const row of archive.rows.edition) await versions.retainArchivedEdition(db, transferText(row.id));
+        for (const row of archive.rows.release) await releases.retainArchivedRelease(db, transferText(row.id));
         for (const artifact of archive.exports) {
           await artifacts.write(artifact.id, [Buffer.from(artifact.base64, 'base64')]);
           written.push(artifact.id);

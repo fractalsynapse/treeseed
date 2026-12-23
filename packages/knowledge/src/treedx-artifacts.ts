@@ -28,6 +28,9 @@ export function treeDxArtifacts(pool: Pool, storage: TreeDxContentStorage, repos
       if (legacy) return legacy.download(id);
       throw unavailable();
     }
+    const first = saved.locators[0];
+    if (!first) throw unavailable();
+    const initialBytes = await storage.read(first);
     const digest = createHash('sha256');
     let offset = 0;
     let size = 0;
@@ -35,11 +38,11 @@ export function treeDxArtifacts(pool: Pool, storage: TreeDxContentStorage, repos
       async pull(controller) {
         const next = saved.locators[offset++];
         if (!next) {
-          if (!saved.locators.length || size !== saved.bytes || digest.digest('hex') !== saved.checksum) throw unavailable();
+          if (size !== saved.bytes || digest.digest('hex') !== saved.checksum) throw unavailable();
           controller.close();
           return;
         }
-        const bytes = await storage.read(next);
+        const bytes = offset === 1 ? initialBytes : await storage.read(next);
         digest.update(bytes);
         size += bytes.length;
         controller.enqueue(Uint8Array.from(bytes));

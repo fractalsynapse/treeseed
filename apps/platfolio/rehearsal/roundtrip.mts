@@ -14,7 +14,7 @@ import type {} from '@fractalsynapse/treeseed/publishing/books';
 import type {} from '@fractalsynapse/treeseed/working-groups';
 import type {} from '@fractalsynapse/treeseed/publishing/database';
 
-type Side = 'source' | 'destination';
+type Side = 'source' | 'destination' | 'restore';
 
 export async function exercise({ origin, teamId, credential }: { origin: string; teamId: string; credential: string }) {
   const treeDxOrigin = process.env.PLATFOLIO_KNOWLEDGE_TEST_TREEDX_ORIGIN;
@@ -23,6 +23,7 @@ export async function exercise({ origin, teamId, credential }: { origin: string;
   const treeDx = new TreeDxClient({baseUrl:treeDxOrigin, token});
   const {repo:source} = await treeDx.repositories.create({repositoryName:'roundtrip-tree-a',source:{type:'empty'},placement:{mode:'local'}}) as { repo: { repoId: string } };
   const {repo:destination} = await treeDx.repositories.create({repositoryName:'roundtrip-tree-b',source:{type:'empty'},placement:{mode:'local'}}) as { repo: { repoId: string } };
+  const {repo:restore} = await treeDx.repositories.create({repositoryName:'roundtrip-tree-restore',source:{type:'empty'},placement:{mode:'local'}}) as { repo: { repoId: string } };
   process.env.TREESEED_TREEDX_CONTENT_TOKEN=token;
   process.env.TREESEED_PLATFOLIO_KNOWLEDGE_PUBLISHER=credential;
   process.env.TREESEED_ADMIN_EMAIL='fixture@example.invalid';
@@ -32,7 +33,7 @@ export async function exercise({ origin, teamId, credential }: { origin: string;
   const actor = { id: 'fixture-operator', email: 'fixture@example.invalid', administrator: true } as never;
   const plans = new Map<Side, PluginPlan>();
 
-  for (const [side, repo] of [['source', source], ['destination', destination]] as const) {
+  for (const [side, repo] of [['source', source], ['destination', destination], ['restore', restore]] as const) {
     const home=directory + 'profiles/roundtrip-' + side;
     await mkdir(home,{recursive:true});
     const filename=home+'/cordis.yml';
@@ -59,14 +60,14 @@ patches:
         name: "@fractalsynapse/treeseed/publishing/knowledge-exchange"
         config: { origin: "${origin}"${side==='source' ? `, teamId: "${teamId}", outboundRepository: "${repo.repoId}"` : ''} }
 `);
-    process.env.PGDATABASE=side==='source' ? 'tree_source' : 'tree_destination';
+    process.env.PGDATABASE='tree_' + side;
     const plan = await resolveProfile(filename);
     plans.set(side, plan);
     await migrateProfile(plan);
   }
 
   async function hub<Result>(side: Side, perform: (ctx: Context) => Promise<Result>) {
-    process.env.PGDATABASE=side==='source' ? 'tree_source' : 'tree_destination';
+    process.env.PGDATABASE='tree_' + side;
     const ctx=await mountProfile(plans.get(side)!,'command',['knowledgeExchange']);
     try { return await perform(ctx); }
     finally { await ctx.fiber.dispose(); }
@@ -130,6 +131,38 @@ patches:
     assert.equal(result.available,false);
     assert.equal(result.release.descriptor.citation,imported.release.descriptor.citation);
     assert.deepEqual((await ctx.knowledgeExchange.importCopy(actor,imported.id,result.release.descriptor.sha256)).editions.map(row=>row.sourceEditionId),[first.edition]);
+  });
+
+  const backup = await hub('source', async ctx => {
+    const transfers = ctx.publishingTransfers;
+    const exportId = await transfers.exportEditions(actor, first.group, [second.edition]);
+    const exported = await transfers.download(actor, exportId);
+    const exportBytes = Buffer.from(await new Response(exported.stream).arrayBuffer());
+    const backupId = await transfers.backUp(actor);
+    for (let attempt = 0; attempt < 25; attempt++) {
+      const status = await ctx.historicalKnowledgeBackups.status(actor, backupId);
+      assert.notEqual(status.state, 'failed', JSON.stringify(status.problem));
+      if (status.state === 'ready' && status.snapshot) {
+        const archive = await transfers.download(actor, status.snapshot.snapshotId);
+        return { id: exportId, exportBytes, sha: archive.entry.sha256,
+          bytes: await new Response(archive.stream).arrayBuffer() };
+      }
+      await delay(300);
+    }
+    throw new Error('The historical backup did not finish.');
+  });
+  await hub('restore', async ctx => {
+    const transfers = ctx.publishingTransfers;
+    const review = await transfers.review(actor, new File([backup.bytes], 'backup.xml'), null, '');
+    assert.equal((await transfers.confirm(actor, review, backup.sha, 'recovery')).kind, 'restore');
+    const saved = await ctx.publishingDatabase.query(`SELECT e.content_location->>'repositoryId' AS edition,
+      p.payload_location->>'repositoryId' AS release FROM document_editions e, publications p WHERE e.id=$1 AND p.id=$2`,
+      [second.edition, second.release.id]);
+    assert.deepEqual(saved.rows, [{ edition: restore.repoId, release: restore.repoId }]);
+    const exact = await ctx.publishingCollections.exportPublicRelease(second.release.slug, second.release.id);
+    assert.equal(exact.artifact.xml, second.exact.xml);
+    const exported = await transfers.download(actor, backup.id);
+    assert.deepEqual(Buffer.from(await new Response(exported.stream).arrayBuffer()), backup.exportBytes);
   });
   console.log('Two isolated TreeSeed SDK profiles published and imported exact Knowledge through the approved Platfolio hub. A newer publication preserved the destination pin. Normal TreeSeed withdrawal reached Platfolio and preserved provenance.');
 }

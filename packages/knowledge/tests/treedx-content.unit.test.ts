@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import type { Pool } from 'pg';
 import { backfillEditionContent } from '../src/treedx-edition-backfill.ts';
 import { TreeDxClient, type TreeDxRequest, type Transport } from '@treeseed/treedx';
+import { treeDxArtifacts } from '../src/treedx-artifacts.ts';
 import { treeDxContentStorage } from '../src/treedx-content-storage.ts';
 
 const commitSha = 'a'.repeat(40);
@@ -79,6 +80,19 @@ test('exact reads reject the wrong content and staging rejects invalid paths bef
   await assert.rejects(store.stage('repo_test', 'operation-4', [{ path: '../escape', bytes: original }]), { status: 400 });
   await assert.rejects(store.stage('repo_test', 'operation-4', [files[0]!, files[0]!]), { status: 400 });
   assert.equal(calls.length, issued);
+});
+
+test('a retained export fails before opening its stream if TreeDX cannot read the pinned commit', async () => {
+  const { blobs, store } = testStorage();
+  const locators = await store.stage('repo_test', 'export', [files[0]!]);
+  const db = { query: (async () => ({ command: 'SELECT', rowCount: 1, oid: 0, fields: [],
+    rows: [{ locators, bytes: original.length, checksum: locators[0]!.sha256 }],
+  })) as Pool['query'] } as Pool;
+  const artifacts = treeDxArtifacts(db, store, 'repo_test', 'md');
+  const saved = await artifacts.download('export');
+  assert.deepEqual(Buffer.from(await new Response(saved.stream).arrayBuffer()), original);
+  blobs.delete(locators[0]!.path);
+  await assert.rejects(artifacts.download('export'), { status: 503 });
 });
 
 test('edition backfill scopes a resumable page and verification cannot create content', async () => {
