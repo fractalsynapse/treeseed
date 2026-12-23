@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.1.0-beta.35]
+
 - Add selectable TreeDX storage for edition bodies, releases, and retained exports, with resumable migration and portable Historical knowledge backups.
 - Publish exact public collection exports to Platfolio Knowledge and let working groups connect to an exact release or import an editable copy with provenance.
 

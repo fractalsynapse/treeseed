@@ -1,5 +1,5 @@
 version: 1
-digest: ec514d5597b24efb22ea0149cf660f735a6d2999d99bb746fa51619f691daaa3
+digest: 2677a887e230d6c6c63a114b85fe4783cde1003fb92e84ed4229fec70db6f147
 name: publication
 plugins:
   - publishing-database
