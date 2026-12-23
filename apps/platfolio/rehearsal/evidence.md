@@ -86,3 +86,43 @@ approval if the combined contracts change. [Server contract review](https://gith
 
 The local SDK used the version already pinned by TeamSeed. Assign the SDK a
 new release identity for publication and verify that exact candidate in TeamSeed.
+
+## SDK release candidate 0.1.0-beta.35
+
+The December 23 release rehearsal used TreeSeed SDK source `c579e2d`,
+Platfolio host source `41a7211a`, and TeamSeed source `62d0da5`. All three
+staging refs still matched the baselines above. All three approved Platfolio
+catalogs still matched `2ea99754e31152918cde3a7a6af9e96b9cf51063`.
+
+TreeSeed assigned `0.1.0-beta.35` and refreshed the publication lock. A clean
+`npm ci` and build reproduced the package byte for byte. Both clean TeamSeed
+builds used the packed SDK with version `0.1.0-beta.35` and SHA-256
+`29048a82661ae3de0f7e39207a8167d479fe5a996b3cc4fc888eaac02e3c20c3`.
+The consumer lock recorded the tarball's SHA-512 integrity. Its cooperative
+profile lock was regenerated in disposable checkouts.
+
+TeamSeed passed `npm test`, including its contract and extension checks, 33 unit
+checks, and 12 visual-gate checks. With real TreeDX storage selected through
+the cooperative profile, `treeseed-split-adoption`, `integration` (39 checks),
+and `historical-xml` all passed. The adoption run preserved the exact
+edition through adoption, publication, and withdrawal. The Historical XML run
+verified retained bytes and the cooperative graph in recovery and test-copy.
+The cooperative catalog also selected the SDK exchange through a TeamSeed
+authority policy. A foreign group made zero outbound requests and an eligible
+editor reached the exact release endpoint in the scope fixture.
+
+The Platfolio public SDK and TreeSeed adapter tarballs reproduced their
+previous `1.0.0` hashes. The combined rehearsal passed again with the beta.35
+SDK and reused the published Server `0.13.15` and `0.13.16` artifacts. Server
+source, releases, and hosted runner state were outside this release rehearsal.
+The 44 local Platfolio runner checks passed. The candidate API, site, and
+identity images started locally, and the API image reported `41a7211a` and
+matched the reviewed plugin-profile digest.
+The beta.35 TreeSeed platform image passed the full standalone publishing
+audit, including exact release withdrawal, export, recovery, and test-copy
+restore.
+
+The release inputs are local candidates. A hosted rebuild must match the
+reviewed tarball before reusing its TeamSeed evidence. Platfolio's hosted
+Server admission and update rehearsal, protected publication, attested
+Knowledge admission, and per-hub cutover approval remain release gates.
