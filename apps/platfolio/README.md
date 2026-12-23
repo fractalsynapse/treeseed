@@ -54,3 +54,5 @@ for a disposable server with empty `tree_source` and `tree_destination`
 databases. The fixture applies migrations and writes rehearsal data to both.
 It serves the original bytes while both TreeSeed service contexts are closed,
 then checks explicit withdrawal and provenance retention.
+
+[Candidate verification record](rehearsal/evidence.md)
