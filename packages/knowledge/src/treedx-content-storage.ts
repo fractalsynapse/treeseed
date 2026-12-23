@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { TreeDxApiError, TreeDxClient } from '@treeseed/treedx';
 import { PublishingError } from '../../runtime/src/record-input.ts';
 import { definePlugin } from '../../sdk/src/sdk.ts';
+import { treeDxBindingSchema, treeDxBindingValue } from './treedx-binding.ts';
 
 export type ContentFile = { path: string; bytes: Uint8Array };
 export type ContentPointer = { repositoryId: string; commitSha: string; path: string; sha256: string; byteLength: number };
@@ -139,14 +140,9 @@ declare module 'cordis' {
 
 export default definePlugin({
   provides: ['treeDxContentStorage'],
-  configSchema: {
-    type: 'object',
-    additionalProperties: false,
-    required: ['origin'],
-    properties: { origin: { type: 'string', minLength: 1 } },
-  },
+  configSchema: treeDxBindingSchema('origin'),
   apply(ctx, value) {
-    const { origin } = value as { origin: string };
+    const origin = treeDxBindingValue('origin', value);
     const base = new URL(origin);
     if (!['http:', 'https:'].includes(base.protocol) || base.href !== base.origin + '/') {
       throw new Error('Set the TreeDX content storage origin to an HTTP or HTTPS origin.');

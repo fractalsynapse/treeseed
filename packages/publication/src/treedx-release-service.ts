@@ -5,6 +5,7 @@ import type {} from '../../runtime/src/database.ts';
 import type { PoolClient } from 'pg';
 import { defineCommands, definePlugin } from '../../sdk/src/sdk.ts';
 import { PublishingError } from '../../runtime/src/record-input.ts';
+import { treeDxBindingSchema, treeDxBindingValue } from '../../knowledge/src/treedx-binding.ts';
 import type { ContentPointer, TreeDxContentStorage } from '../../knowledge/src/treedx-content-storage.ts';
 import type {} from '../../knowledge/src/treedx-content-storage.ts';
 import type { PageErrors } from '../../workspace/src/paging.ts';
@@ -145,7 +146,7 @@ export default definePlugin({
   inject: ['treeDxContentStorage', 'publishingDatabase'],
   commandRequires: { 'treedx backfill-releases': ['publishingDatabase', 'treeDxContentStorage'] },
   commands: defineCommands((ctx, config) => ({ db: ctx.publishingDatabase, storage: ctx.treeDxContentStorage,
-    repository: (config as { repository: string }).repository }), {
+    repository: treeDxBindingValue('repository', config) }), {
     'treedx backfill-releases': ({ db, storage, repository }) => async args => {
       const { values: { workspace, mode, after, limit } } = parseArgs({ args, options: {
         workspace: { type: 'string' }, mode: { type: 'string', default: 'verify' },
@@ -169,11 +170,8 @@ export default definePlugin({
     },
   }),
   migrations: ['./../../../config/postgres/migrations/015_treedx_release_content.sql'],
-  configSchema: {
-    type: 'object', additionalProperties: false, required: ['repository'],
-    properties: { repository: { type: 'string', minLength: 1 } },
-  },
+  configSchema: treeDxBindingSchema('repository'),
   apply(ctx, value) {
-    ctx.provide('publishingReleaseService', treeDxReleaseService(ctx.treeDxContentStorage, (value as { repository: string }).repository));
+    ctx.provide('publishingReleaseService', treeDxReleaseService(ctx.treeDxContentStorage, treeDxBindingValue('repository', value)));
   },
 });

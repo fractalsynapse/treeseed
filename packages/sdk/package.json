@@ -1,6 +1,6 @@
 {
   "name": "@fractalsynapse/treeseed",
-  "version": "0.1.0-beta.35",
+  "version": "0.1.0-beta.36",
   "description": "TreeSeed publishing runtime and extension SDK",
   "license": "Apache-2.0",
   "repository": {
@@ -149,6 +149,7 @@
     "./web/gateway": "./dist/apps/web/src/server.js",
     "./runtime/application": "./dist/packages/runtime/src/application.js",
     "./profiles/publication": "./dist/profiles/publication/cordis.yml",
+    "./profiles/hosted-storage": "./dist/profiles/bundles/hosted-storage.yml",
     "./xml/read": "./dist/packages/knowledge/src/xml/read.js",
     "./xml/review": "./dist/packages/knowledge/src/xml/review.js",
     "./xml/import-operations": "./dist/packages/knowledge/src/xml/import-operations.js",

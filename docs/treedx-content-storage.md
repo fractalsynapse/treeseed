@@ -18,6 +18,15 @@ the app and migration command processes. For container deployments, pass the
 secret through the hosting environment or an installation-local Compose
 override. The profile lock contains the service origin and repository IDs.
 
+For a fresh hosted installation, add the
+`@fractalsynapse/treeseed/profiles/hosted-storage` bundle alongside the
+installation's publication profile. It selects the TreeDX content providers
+through Cordis and receives the deployment's `TREESEED_TREEDX_ORIGIN` and
+`TREESEED_TREEDX_REPOSITORY` through the environment. Supply the same scoped
+`TREESEED_TREEDX_CONTENT_TOKEN` through the secret store. Profiles with
+explicit repository and origin settings retain those settings. Use the
+backfill runbook before selecting these providers on an existing hub.
+
 | TreeSeed SDK entry point | Role |
 | --- | --- |
 | `@fractalsynapse/treeseed/publishing/treedx-content-storage` | Stage, verify, and read exact immutable TreeDX objects |

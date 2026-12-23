@@ -6,6 +6,7 @@ import type {} from '../../runtime/src/data-access.ts';
 export type InstalledIdentityPolicy = {
   issuer: URL;
   backchannel: URL;
+  clientId?: string;
   session: { cookieName: string; csrfScope: string; localProvider: string };
   credentials?: RealmCredentials;
   realmPresentation?: boolean;

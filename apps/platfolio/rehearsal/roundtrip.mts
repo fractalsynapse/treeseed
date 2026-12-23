@@ -24,6 +24,7 @@ export async function exercise({ origin, teamId, credential }: { origin: string;
   const {repo:source} = await treeDx.repositories.create({repositoryName:'roundtrip-tree-a',source:{type:'empty'},placement:{mode:'local'}}) as { repo: { repoId: string } };
   const {repo:destination} = await treeDx.repositories.create({repositoryName:'roundtrip-tree-b',source:{type:'empty'},placement:{mode:'local'}}) as { repo: { repoId: string } };
   const {repo:restore} = await treeDx.repositories.create({repositoryName:'roundtrip-tree-restore',source:{type:'empty'},placement:{mode:'local'}}) as { repo: { repoId: string } };
+  process.env.TREESEED_TREEDX_ORIGIN = treeDxOrigin;
   process.env.TREESEED_TREEDX_CONTENT_TOKEN=token;
   process.env.TREESEED_PLATFOLIO_KNOWLEDGE_PUBLISHER=credential;
   process.env.TREESEED_ADMIN_EMAIL='fixture@example.invalid';
@@ -31,28 +32,16 @@ export async function exercise({ origin, teamId, credential }: { origin: string;
   const directory=fileURLToPath(new URL('./',import.meta.url));
   process.env.TREESEED_EXPORT_DIRECTORY=directory + 'exports';
   const actor = { id: 'fixture-operator', email: 'fixture@example.invalid', administrator: true } as never;
-  const plans = new Map<Side, PluginPlan>();
+  const plans = new Map<Side, { profile: PluginPlan; repository: string }>();
 
   for (const [side, repo] of [['source', source], ['destination', destination], ['restore', restore]] as const) {
     const home=directory + 'profiles/roundtrip-' + side;
     await mkdir(home,{recursive:true});
     const filename=home+'/cordis.yml';
-    await writeFile(filename,`bundles: ["@fractalsynapse/treeseed/profiles/publication"]
+    await writeFile(filename,`bundles: ["@fractalsynapse/treeseed/profiles/publication", "@fractalsynapse/treeseed/profiles/hosted-storage"]
 required: [knowledgeExchange]
 patches:
   - insert:
-      - id: exchange-content
-        name: "@fractalsynapse/treeseed/publishing/treedx-content-storage"
-        config: { origin: "${treeDxOrigin}" }
-      - id: exchange-versions
-        name: "@fractalsynapse/treeseed/publishing/treedx-document-versions"
-        config: { repository: "${repo.repoId}" }
-      - id: exchange-releases
-        name: "@fractalsynapse/treeseed/publishing/treedx-release-service"
-        config: { repository: "${repo.repoId}" }
-      - id: exchange-artifacts
-        name: "@fractalsynapse/treeseed/publishing/treedx-export-storage"
-        config: { repository: "${repo.repoId}" }
       - id: exchange-default-policy
         name: "@fractalsynapse/treeseed/publishing/knowledge-exchange/default-policy"
         config: { sourceInstallationId: "tree-hub-a" }
@@ -61,14 +50,17 @@ patches:
         config: { origin: "${origin}"${side==='source' ? `, teamId: "${teamId}", outboundRepository: "${repo.repoId}"` : ''} }
 `);
     process.env.PGDATABASE='tree_' + side;
+    process.env.TREESEED_TREEDX_REPOSITORY = repo.repoId;
     const plan = await resolveProfile(filename);
-    plans.set(side, plan);
+    plans.set(side, { profile: plan, repository: repo.repoId });
     await migrateProfile(plan);
   }
 
   async function hub<Result>(side: Side, perform: (ctx: Context) => Promise<Result>) {
+    const { profile, repository } = plans.get(side)!;
     process.env.PGDATABASE='tree_' + side;
-    const ctx=await mountProfile(plans.get(side)!,'command',['knowledgeExchange']);
+    process.env.TREESEED_TREEDX_REPOSITORY = repository;
+    const ctx=await mountProfile(profile,'command',['knowledgeExchange']);
     try { return await perform(ctx); }
     finally { await ctx.fiber.dispose(); }
   }

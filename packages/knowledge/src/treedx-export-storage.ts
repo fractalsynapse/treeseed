@@ -3,24 +3,28 @@ import { defineCommands, definePlugin } from '../../sdk/src/sdk.ts';
 import { localArtifacts } from './artifacts.ts';
 import { historicalFiles } from './xml/archive-files.ts';
 import { treeDxArtifacts } from './treedx-artifacts.ts';
+import { treeDxBindingSchema, treeDxBindingValue } from './treedx-binding.ts';
 import type {} from '../../runtime/src/database.ts';
 import type {} from './treedx-content-storage.ts';
 import type {} from './export-storage.ts';
+
+const binding = treeDxBindingSchema('repository');
 
 export default definePlugin({
   provides: ['publishingExportStorage'],
   inject: ['publishingDatabase', 'treeDxContentStorage'],
   commands: defineCommands((ctx, config) => artifactMaintenance(ctx.publishingDatabase, ctx.treeDxContentStorage,
-    (config as { repository: string }).repository, process.env.TREESEED_EXPORT_DIRECTORY ?? '.treeseed/exports'), {
+    treeDxBindingValue('repository', config), process.env.TREESEED_EXPORT_DIRECTORY ?? '.treeseed/exports'), {
     'treedx backfill-artifacts': command => command,
   }),
   migrations: ['./../../../config/postgres/migrations/016_treedx_artifact_content.sql'],
   configSchema: {
-    type: 'object', additionalProperties: false, required: ['repository'],
-    properties: { repository: { type: 'string', minLength: 1 }, legacyFallback: { type: 'boolean' } },
+    ...binding,
+    properties: { ...binding.properties, legacyFallback: { type: 'boolean' } },
   },
   async apply(ctx, value) {
-    const { repository, legacyFallback } = value as { repository: string; legacyFallback?: boolean };
+    const repository = treeDxBindingValue('repository', value);
+    const { legacyFallback } = value as { legacyFallback?: boolean };
     const directory = process.env.TREESEED_EXPORT_DIRECTORY ?? '.treeseed/exports';
     const make = (namespace: 'md' | 'xml' | 'blob') =>
       treeDxArtifacts(ctx.publishingDatabase, ctx.treeDxContentStorage, repository, namespace,

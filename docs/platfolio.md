@@ -43,6 +43,11 @@ The separate `@platfolio/treeseed` adapter is reviewed and activated on the
 Platfolio hub for Knowledge marketplace access.
 [TreeDX storage](treedx-content-storage.md) · [Knowledge adapter](../apps/platfolio/README.md)
 
+A shared issuer can register a distinct public OIDC client for each
+installation. Set `TREESEED_OIDC_CLIENT_ID` to that client's ID and
+register the two login callbacks, `/auth/callback` and
+`/auth/identity/callback`, on the installation origin.
+
 ## Private deployment with managed PostgreSQL
 
 Import [compose.platfolio.yaml](../compose.platfolio.yaml) and [.platfolio/hosting.yaml](../.platfolio/hosting.yaml) from a reviewed TreeSeed release with startup migration support. Select its prebuilt `app` image using `component-release.json`, which identifies the source commit and GHCR digest. Give Platfolio read access to the GHCR package. Review the HTTPS port (4322), `/readyz`, and the managed PostgreSQL mappings.
