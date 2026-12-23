@@ -1,14 +1,29 @@
 # TreeSeed on Platfolio
 
-## Platforms marketplace
+## Platforms hosting rehearsal
+
+A complete TreeSeed installation needs its own PostgreSQL database, a shared
+OIDC realm for hosted sign-in, and a TreeDX service when using TreeDX-backed
+content. The recipe below verifies the app through Platfolio's standard
+hosting interface with dependencies supplied by the environment. The complete
+Platforms installation still needs to resolve those dependencies.
 
 Import [compose.marketplace.yaml](../compose.marketplace.yaml) in a private
 Platfolio workspace using the source tag that corresponds to the reviewed
-TreeSeed image in `component-release.json`. Select the exact prebuilt image
+TreeSeed image in `component-release.json`. For a GitHub import, choose
+**Compose options → Continue without hosting defaults**. The repository's
+default hosting file applies to the managed PostgreSQL recipe below.
+Select the exact prebuilt image
 for `app`. Review a public HTTPS mapping on port 4322, the `/readyz` health
-check, the `exports` mount, and startup from the image. Publish the verified
-deployment as a hosted application through the normal Platforms release flow.
-Use the reviewed source tag as the platform release version.
+check, the `exports` mount, and startup from the image.
+
+The complete Platforms installation should provision the application database
+with the provider and wire its outputs into the app. It should bind the
+installation to a shared TreeDX service or provision a dedicated TreeDX
+instance with durable storage. Each TreeSeed installation needs private
+repositories and a scoped credential. The Platfolio Knowledge catalog uses
+its own TreeDX credential and release repositories. The same TreeDX service
+can host these repositories under separate grants.
 
 The portable recipe uses a PostgreSQL database and OIDC issuer reachable from
 the selected hosting environment. Set `TREESEED_ORIGIN`, `TREESEED_ISSUER`,
