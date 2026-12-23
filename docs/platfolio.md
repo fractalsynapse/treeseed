@@ -25,9 +25,11 @@ The Railway worker provisions TreeDX before TreeSeed starts. Shared TreeDX
 uses an approved service request and a delegated authority in the worker's
 Vault. The shared service must support repository-scoped writable workspaces.
 For bundled TreeDX, the pinned companion initializes the repository on its
-private data volume before it reports ready. The separate pre-start public
-OIDC grant remains an installer gate. Use a pre-provisioned identity fixture
-for local rehearsals.
+private data volume before it reports ready. Use a reviewed
+full-environment redeploy to renew the TreeDX credential before its 90-day
+expiry. The installer also verifies the public PKCE client before
+startup using the approved shared identity request and the realm owner's
+delegated application manager.
 
 The `@platfolio/treeseed` Knowledge adapter is activated separately on the
 Platfolio hub. The Knowledge catalog can share the TreeDX service under its
