@@ -1,52 +1,31 @@
 # TreeSeed on Platfolio
 
-## Platforms hosting rehearsal
+## Platforms installer candidate
 
-A complete TreeSeed installation needs its own PostgreSQL database, a shared
-OIDC realm for hosted sign-in, and a TreeDX service when using TreeDX-backed
-content. The recipe below verifies the app through Platfolio's standard
-hosting interface with dependencies supplied by the environment. The complete
-Platforms installation still needs to resolve those dependencies.
+The [marketplace recipe](../compose.marketplace.yaml) declares managed
+PostgreSQL, shared OpenID Connect, and a choice of shared or bundled TreeDX.
+Each installation gets its own PostgreSQL database. A shared issuer uses
+a distinct public PKCE client for each installation with
+`/auth/callback` and `/auth/identity/callback` registered as exact callbacks.
+The pinned TreeDX companion uses a private service and a durable volume.
+Each mode needs a repository and credential scoped to the installation.
 
-Import [compose.marketplace.yaml](../compose.marketplace.yaml) in a private
-Platfolio workspace using the source tag that corresponds to the reviewed
-TreeSeed image in `component-release.json`. For a GitHub import, choose
-**Compose options → Continue without hosting defaults**. The repository's
-default hosting file applies to the managed PostgreSQL recipe below.
-Select the exact prebuilt image
-for `app`. Review a public HTTPS mapping on port 4322, the `/readyz` health
-check, the `exports` mount, and startup from the image.
+The hosted image builds with `TREESEED_IMAGE_PROFILE=hosted` and selects
+TreeDX-backed editions, collection releases, and exports through its locked
+Cordis profile. The installer maps dependency outputs to named inputs from
+the recipe. The administrator supplies `TREESEED_ADMIN_EMAIL`. Before it
+opens its listener, the image applies the locked migrations to PostgreSQL.
 
-The complete Platforms installation should provision the application database
-with the provider and wire its outputs into the app. It should bind the
-installation to a shared TreeDX service or provision a dedicated TreeDX
-instance with durable storage. Each TreeSeed installation needs private
-repositories and a scoped credential. The Platfolio Knowledge catalog uses
-its own TreeDX credential and release repositories. The same TreeDX service
-can host these repositories under separate grants.
+The current installer can compile the managed PostgreSQL placement. Shared
+OIDC needs a pre-start public-client grant, and the TreeDX placements need a
+worker that can reconcile repository access. Both requirements block apply.
+Use the hosted image with disposable pre-provisioned dependencies for local
+rehearsals.
 
-The portable recipe uses a PostgreSQL database and OIDC issuer reachable from
-the selected hosting environment. Set `TREESEED_ORIGIN`, `TREESEED_ISSUER`,
-and `TREESEED_ADMIN_EMAIL`. Set `TREESEED_IDENTITY_ORIGIN` to the issuer’s
-origin without the realm path, or to the issuer’s private backchannel origin.
-Supply `PGHOST`, `PGPORT`, `PGDATABASE`, and `PGUSER` per environment and
-map `PGPASSWORD` through the workspace’s secret store. The image applies its
-locked migrations before opening the listener. Each installation needs its own
-database and identity realm, including the client and redirect settings below.
-
-TreeDX content storage and the TreeSeed exchange are selected through the
-installation’s locked Cordis profile. Package the reviewed profile in the
-installation image and select it with `TREESEED_PROFILE` when reviewing the
-deployment. Map `TREESEED_TREEDX_CONTENT_TOKEN` and
-`TREESEED_PLATFOLIO_KNOWLEDGE_PUBLISHER` as named Vault secrets where required.
-The separate `@platfolio/treeseed` adapter is reviewed and activated on the
-Platfolio hub for Knowledge marketplace access.
+The `@platfolio/treeseed` Knowledge adapter is activated separately on the
+Platfolio hub. The Knowledge catalog can share the TreeDX service under its
+own scoped grant and release repositories.
 [TreeDX storage](treedx-content-storage.md) · [Knowledge adapter](../apps/platfolio/README.md)
-
-A shared issuer can register a distinct public OIDC client for each
-installation. Set `TREESEED_OIDC_CLIENT_ID` to that client's ID and
-register the two login callbacks, `/auth/callback` and
-`/auth/identity/callback`, on the installation origin.
 
 ## Private deployment with managed PostgreSQL
 

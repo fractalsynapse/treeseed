@@ -1,6 +1,9 @@
 services:
   app:
-    build: .
+    build:
+      context: .
+      args:
+        TREESEED_IMAGE_PROFILE: hosted
     expose:
       - "4322"
     volumes:
@@ -12,6 +15,10 @@ services:
       TREESEED_ORIGIN: null
       TREESEED_ISSUER: null
       TREESEED_IDENTITY_ORIGIN: null
+      TREESEED_OIDC_CLIENT_ID: null
+      TREESEED_TREEDX_ORIGIN: null
+      TREESEED_TREEDX_REPOSITORY: null
+      TREESEED_TREEDX_CONTENT_TOKEN: null
       TREESEED_ADMIN_EMAIL: null
       PGHOST: null
       PGPORT: null
@@ -27,5 +34,56 @@ services:
       interval: 5s
       timeout: 3s
       retries: 30
+    x-platfolio:
+      public: true
+      healthPath: /readyz
+  treedx:
+    image: treeseed/treedx:0.3.0-rc.18@sha256:f82c355ea03b7d542b391f019bf87dce422ccb1cb68808a64849d9aeb6316d93
+    expose:
+      - "4000"
+    volumes:
+      - treedx-data:/var/lib/treedx
+    environment:
+      PHX_HOST: 0.0.0.0
+      PHX_SERVER: "true"
+      PORT: "4000"
+      TREEDX_AUTH_MODE: connected
+    deploy:
+      resources:
+        limits:
+          cpus: 1
+          memory: 768m
+    x-platfolio:
+      public: false
+      healthPath: /api/v1/ready
 volumes:
   exports: {}
+  treedx-data: {}
+x-platfolio:
+  dependencies:
+    - id: postgres
+      capability: postgresql@1
+      modes: [managed]
+      inputs:
+        - { service: app, input: PGHOST, output: host }
+        - { service: app, input: PGPORT, output: port }
+        - { service: app, input: PGDATABASE, output: database }
+        - { service: app, input: PGUSER, output: username }
+        - { service: app, input: PGPASSWORD, output: password }
+    - id: identity
+      capability: oidc@1
+      modes: [shared]
+      callbackPaths: [/auth/callback, /auth/identity/callback]
+      inputs:
+        - { service: app, input: TREESEED_ORIGIN, output: consumer-origin }
+        - { service: app, input: TREESEED_ISSUER, output: issuer }
+        - { service: app, input: TREESEED_IDENTITY_ORIGIN, output: identity-origin }
+        - { service: app, input: TREESEED_OIDC_CLIENT_ID, output: client-id }
+    - id: book-storage
+      capability: treedx@1
+      modes: [shared, bundled]
+      bundledService: treedx
+      inputs:
+        - { service: app, input: TREESEED_TREEDX_ORIGIN, output: origin }
+        - { service: app, input: TREESEED_TREEDX_REPOSITORY, output: repository }
+        - { service: app, input: TREESEED_TREEDX_CONTENT_TOKEN, output: token }
