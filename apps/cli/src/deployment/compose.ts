@@ -1,6 +1,14 @@
 import { stringify } from 'yaml';
 
 type Environment = Record<string, string | null>;
+type HostedDependency = {
+  id: string;
+  capability: string;
+  modes: ('managed' | 'shared' | 'bundled')[];
+  bundledService?: string;
+  callbackPaths?: string[];
+  inputs: { service: string; input: string; output: string }[];
+};
 export interface Deployment {
   product: string;
   displayName: string;
@@ -29,7 +37,14 @@ export interface Deployment {
     realmOptions?: Record<string, unknown>;
     protocolMappers?: unknown[];
   };
-  hosted: { app: Environment; customerSecrets?: string[] };
+  hosted: {
+    app: Environment;
+    customerSecrets?: string[];
+    buildArgs?: Record<string, string>;
+    companions?: Record<string, Record<string, unknown>>;
+    volumes?: string[];
+    dependencies?: HostedDependency[];
+  };
 }
 
 export const deploymentDirectory = '.treeseed-deploy';
@@ -133,11 +148,15 @@ function localCompose({ product, local }: Deployment) {
 
 function hostedCompose({ product, local, hosted }: Deployment) {
   const env = product.toUpperCase().replaceAll('-', '_');
+  const dependencies = hosted.dependencies ?? [];
+  const mappedInputs = dependencies.flatMap(({ inputs }) => inputs)
+    .filter(({ service }) => service === 'app');
   return {
     services: {
-      postgres: { image: postgresImage },
+      ...(!dependencies.length && { postgres: { image: postgresImage } }),
+      ...hosted.companions,
       app: {
-        build: '.',
+        build: hosted.buildArgs ? { context: '.', args: hosted.buildArgs } : '.',
         expose: [String(local.port)],
         volumes: ['exports:' + exportDirectory],
         environment: {
@@ -145,23 +164,27 @@ function hostedCompose({ product, local, hosted }: Deployment) {
           PORT: String(local.port),
           [env + '_DEPLOY_PROFILE']: 'hosted',
           [env + '_ORIGIN']: null,
-          TREESEED_EXPORT_DIRECTORY: exportDirectory,
+          ...(!dependencies.length && { TREESEED_EXPORT_DIRECTORY: exportDirectory }),
+          ...Object.fromEntries(mappedInputs.map(({ input }) => [input, null])),
           ...hosted.app,
-          ...Object.fromEntries(Object.keys(pgBindings).map(key => [key, null])),
+          ...(!dependencies.length && Object.fromEntries(Object.keys(pgBindings).map(key => [key, null]))),
         },
+        ...(dependencies.length && { 'x-platfolio': { public: true, healthPath } }),
       },
     },
-    volumes: { exports: null },
+    volumes: { exports: null, ...Object.fromEntries((hosted.volumes ?? []).map(name => [name, null])) },
+    ...(dependencies.length && { 'x-platfolio': { dependencies } }),
   };
 }
 
 function platfolio({ hosted }: Deployment) {
+  const legacyDatabase = !hosted.dependencies?.length;
   return {
-    platform: { resources: { database: { name: 'postgres', kind: 'postgres' } } },
+    platform: legacyDatabase ? { resources: { database: { name: 'postgres', kind: 'postgres' } } } : {},
     services: { app: { hosting: {
       public: true,
       healthPath,
-      references: Object.entries(pgBindings).map(([variable, output]) => ({ variable, database: 'postgres', output })),
+      ...(legacyDatabase && { references: Object.entries(pgBindings).map(([variable, output]) => ({ variable, database: 'postgres', output })) }),
       ...(hosted.customerSecrets?.length && { secrets: hosted.customerSecrets.map(name => ({ name, source: 'customer-held' })) }),
     } } },
   };

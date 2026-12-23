@@ -7,6 +7,7 @@ COPY packages/ packages/
 COPY profiles/ profiles/
 COPY config/postgres/migrations/ config/postgres/migrations/
 COPY config/deployment/ config/deployment/
+COPY config/platfolio/ config/platfolio/
 COPY config/keycloak/themes/ config/keycloak/themes/
 COPY scripts/prepare-sdk.ts scripts/prepare-sdk.ts
 COPY tsconfig.json tsconfig.build.json ./
@@ -14,7 +15,7 @@ ARG TREESEED_IMAGE_PROFILE=publication
 RUN case "$TREESEED_IMAGE_PROFILE" in \
       publication) npm run build ;; \
       hosted) mkdir -p profiles/hosted \
-        && cp apps/platfolio/deployment/cordis.yml profiles/hosted/cordis.yml \
+        && cp config/platfolio/cordis.yml profiles/hosted/cordis.yml \
         && npm run build:platform \
         && cp -R profiles/hosted packages/sdk/dist/profiles/hosted \
         && node packages/sdk/dist/apps/cli/src/main.js --profile hosted plugin build \

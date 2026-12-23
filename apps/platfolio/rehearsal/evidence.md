@@ -159,15 +159,12 @@ so the TeamSeed beta.35 evidence above applies to the same package bytes.
 
 ## Portable Platforms deployment
 
-The Knowledge release continued through Platfolio's standard hosting interface
-while Server-specific qualification remained in the Server workstream.
-TreeSeed's reviewed marketplace source is
-[`compose.marketplace.yaml`](../../../compose.marketplace.yaml). It declares
-one app container using the image's startup command, a readiness route on
-port 4322, a retained export volume, and environment-specific PostgreSQL and
-OIDC inputs. The PostgreSQL password is supplied by the workspace's secret
-store. The hosting recipe leaves TreeSeed's Knowledge exchange and TreeDX
-provider selection to the installation profile.
+TreeSeed hosting follows Platfolio's standard Platforms flow. The beta.35
+rehearsal used a separate Marketplace source file with an app container,
+readiness on port 4322, a retained export volume, and environment-specific
+PostgreSQL and OIDC inputs. The current source for both private and Platforms
+installs is [`compose.platfolio.yaml`](../../../compose.platfolio.yaml). It
+declares managed PostgreSQL, shared OIDC, and shared or bundled TreeDX.
 
 At Platfolio `40344318`, the normal hosted deployment compiler produced a
 portable Platforms publication recipe for the exact beta.35 image digest.

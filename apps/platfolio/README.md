@@ -8,6 +8,12 @@ exact public collection XML format and produces the ordered Markdown edition
 projection. Platfolio owns the API, authentication, catalog, job receipts,
 and private TreeDX repositories.
 
+The integration is the hub for Knowledge inventories and distribution.
+TreeSeed produces the exports, publishes exact releases through the hub,
+and uses its own review and restore services when a downstream installation
+imports them. TreeSeed hosting uses the standalone Platforms recipe.
+[Hosted deployment](../../docs/platfolio.md)
+
 Build against the released `@platfolio/plugin-sdk@1.0.0`. For a local
 rehearsal before the SDK is published, install the exact packed SDK from the
 matching Platfolio candidate into this package directory.
