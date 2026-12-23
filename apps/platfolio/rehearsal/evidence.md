@@ -127,9 +127,32 @@ reviewed tarball before reusing its TeamSeed evidence. Platfolio's hosted
 Server admission and update rehearsal, protected publication, attested
 Knowledge admission, and per-hub cutover approval remain release gates.
 
-Platfolio staging advanced during verification to `ebd43471` through the
-separate Server workspace sign-in change. The catalog-only draft
-`0ca1a565bdcaa520053e894b719a13c35c6c2e72` preserves the reviewed Knowledge
-operations and MCP tools on that baseline. The draft needs exact-revision
-approval before the combined host is rebuilt and retested. The tested host
-artifacts and their verification record retain source `41a7211a`.
+## Rebuilt Platfolio host on staging `ebd43471`
+
+The combined host at `40344318dc930bfe1b7dc868669a6f7b133f470e` includes
+the separate Server workspace sign-in change from staging. Its sitemap,
+OpenAPI, and MCP files match the approved contract revision
+`0ca1a565bdcaa520053e894b719a13c35c6c2e72` byte for byte. The Server
+integration and staging workflow match the staging baseline.
+
+The rebuilt API, site, and identity images passed local startup. The packaged
+spoke passed API readiness, MCP authentication, worker setup, and report scope
+checks with PostgreSQL, Keycloak, and OpenBao. The exact beta.35 SDK and packed
+adapter passed the two-hub Knowledge round trip again. Published Server 0.13.15
+and 0.13.16 retained independent pins through Cordis lifecycle changes in both
+activation orders. On pinned Node 22.22.1, `pnpm run verify` recorded 983
+passes and 39 fixture-dependent skips, and all 44 local runner checks passed.
+A clean rebuild reproduced the Platfolio plugin SDK tarball byte for byte.
+
+The published Server 0.13.17 tarball verified against the official signer
+workflow and tag. It carries the previous Server contract digest
+`sha256:0f2b8dd7db72060bb5aedda1bec1045042905f7348fd04e628f7f0ec0712d291`.
+Current staging and the combined host both expect
+`sha256:347c25b00479e16ae4c6dbbd2d761899ba8f923dea53441ebe77312908814d46`
+and reject it at admission. The Knowledge contract digest stayed the same.
+
+The hosted workflow at `ebd43471` recorded a signed Server staging candidate.
+Admission and the enrolled runner update on the combined host remain open.
+Publication and live cutovers remain on hold. The SDK tarball is unchanged,
+so the TeamSeed beta.35 evidence above applies to the same package bytes.
+[Hosted staging baseline](https://github.com/fractalsynapse/platfolio/actions/runs/51285021314)
