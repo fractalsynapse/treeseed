@@ -2,8 +2,8 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { MarketplaceCatalogProvider } from '@platfolio/plugin-sdk/runtime-integration';
-import type { KnowledgeCatalog, KnowledgeGrant, KnowledgeMarketplaceBinding, KnowledgeReceipt, StoredKnowledgeRelease } from './catalog.ts';
-import { retryKnowledgeStorage, type KnowledgeStorage } from './treedx.ts';
+import type { KnowledgeCatalog, KnowledgeGrant, KnowledgeMarketplaceBinding, KnowledgeReceipt, KnowledgeStorage, StoredKnowledgeRelease } from './catalog.ts';
+import { KnowledgeArtifactMismatch } from './r2.ts';
 
 const maxXml = 8 * 1024 * 1024;
 const headers = { 'Cache-Control': 'no-store' };
@@ -150,7 +150,7 @@ export function knowledgeMarketplace(catalog: KnowledgeCatalog, storage: Knowled
     if (pinned && !first) return missing();
     if (first && after && pinned && (first.listingId !== previousListing || first.id !== previousRelease)) throw new InvalidInput();
     async function search(row: StoredKnowledgeRelease) {
-      const matches = await storage.search(row, q);
+      const matches = await catalog.search(row.id, q);
       const current = pinned ? await catalog.release(row.id, row.listingId) : await catalog.listing(row.listingId);
       if (current?.id !== row.id) return;
       const start = row.id === previousRelease ? Number(previousIndex) + 1 : 0;
@@ -190,7 +190,8 @@ export function knowledgeMarketplace(catalog: KnowledgeCatalog, storage: Knowled
   app.get('/knowledge/:listing/releases/:release/artifact', async ({ req }) => {
     const row = await catalog.release(required(id, req.param('release')), required(id, req.param('listing')));
     if (!row) return missing();
-    const bytes = await storage.read(row);
+    const { id: releaseId, listingId: releaseListingId, descriptor, location } = row;
+    const bytes = await storage.read({ listingId: releaseListingId, releaseId, descriptor, location });
     if (!await catalog.release(row.id, row.listingId)) return missing();
     return new Response(Uint8Array.from(bytes), { headers: { ...headers, 'Content-Type': 'application/xml',
       'Content-Length': String(bytes.byteLength), 'Content-Disposition': 'attachment; filename="collection.xml"',
@@ -253,10 +254,16 @@ export function knowledgeMarketplace(catalog: KnowledgeCatalog, storage: Knowled
       if (!work) return;
       try {
         const projected = await project(work.input, work.xml);
-        const outcome = projected.ok ? await storage.stage(work, projected.editions) : { failure: projected.reason };
-        await catalog.complete(work, outcome);
+        if (!projected.ok) {
+          await catalog.complete(work, { failure: projected.reason });
+          return;
+        }
+        const location = await storage.stage({ listingId: work.listingId, releaseId: work.releaseId,
+          descriptor: work.input.descriptor }, work.xml);
+        await catalog.complete(work, { location, editions: projected.editions });
       } catch (error) {
-        await catalog.complete(work, retryKnowledgeStorage(error) ? 'retry' : { failure: 'TreeDX rejected this release payload' });
+        await catalog.complete(work, error instanceof KnowledgeArtifactMismatch
+          ? { failure: 'Retained Knowledge export differs from the reviewed XML' } : 'retry');
       }
     },
   };

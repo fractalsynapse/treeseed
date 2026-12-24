@@ -1,4 +1,4 @@
 {
   "extends": "../../tsconfig.json",
-  "include": ["plugin/**/*.ts", "test/**/*.ts"]
+  "include": ["plugin/**/*.ts", "maintenance/**/*.ts", "rehearsal/r2-storage.test.ts", "test/**/*.ts"]
 }
