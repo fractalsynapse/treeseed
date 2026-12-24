@@ -8,7 +8,7 @@ export default definePlugin({
   defaultProvider: true,
   provides: ['installedIdentityPolicy'],
   apply(ctx) {
-    const { issuer, identityOrigin: backchannel } = publishingIdentityConfig();
+    const { issuer, identityOrigin: backchannel, clientId: browserClientId } = publishingIdentityConfig();
     const origin = publishingOrigin();
     const local = origin.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(origin.hostname);
     const { TREESEED_KEYCLOAK_ADMIN_CLIENT_ID: clientId, TREESEED_KEYCLOAK_ADMIN_CLIENT_SECRET: clientSecret,
@@ -16,7 +16,7 @@ export default definePlugin({
     const credentials: RealmCredentials | undefined = clientId && clientSecret ? { clientId, clientSecret }
       : local && password ? { username: 'local-admin', password } : undefined;
     ctx.provide('installedIdentityPolicy', {
-      issuer, backchannel, credentials,
+      issuer, backchannel, credentials, clientId: browserClientId,
       session: { cookieName: 'treeseed_session', csrfScope: 'treeseed:browser', localProvider: 'local' },
     });
   },

@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Ajv2020 } from 'ajv/dist/2020.js';
+import { treeDxBindingSchema, treeDxBindingValue } from '../../knowledge/src/treedx-binding.ts';
+import { publishingIdentityConfig } from '../src/config.ts';
+
+test('hosted sign-in uses the bound public client and keeps the standalone default', () => {
+  const runtime = {
+    TREESEED_DEPLOY_PROFILE: 'hosted',
+    TREESEED_ISSUER: 'https://identity.example.test/realms/publishing',
+    TREESEED_ADMIN_EMAIL: 'owner@example.test',
+  };
+  assert.equal(publishingIdentityConfig(runtime).clientId, 'treeseed-web');
+  assert.equal(publishingIdentityConfig({ ...runtime, TREESEED_OIDC_CLIENT_ID: 'app-tree-1' }).clientId, 'app-tree-1');
+  assert.throws(() => publishingIdentityConfig({ ...runtime, TREESEED_OIDC_CLIENT_ID: '' }), /TREESEED_OIDC_CLIENT_ID/);
+});
+
+test('TreeDX uses deployment binding values only when selected by the locked profile', () => {
+  const runtime = { TREESEED_TREEDX_ORIGIN: 'https://shared.example.test', TREESEED_TREEDX_REPOSITORY: 'repo-bound' };
+  assert.equal(treeDxBindingValue('origin', { origin: 'https://existing.example.test' }, runtime), 'https://existing.example.test');
+  assert.equal(treeDxBindingValue('repository', { repository: 'repo-existing' }, runtime), 'repo-existing');
+  assert.equal(treeDxBindingValue('origin', { fromDeployment: true }, runtime), 'https://shared.example.test');
+  assert.equal(treeDxBindingValue('repository', { fromDeployment: true }, runtime), 'repo-bound');
+  assert.throws(() => treeDxBindingValue('repository', { fromDeployment: true }, {}), /TREESEED_TREEDX_REPOSITORY/);
+});
+
+test('TreeDX provider configuration selects exactly one binding source', () => {
+  const validate = new Ajv2020({ strict: true }).compile(treeDxBindingSchema('repository'));
+  assert.equal(validate({ fromDeployment: true }), true);
+  assert.equal(validate({ repository: 'repo-existing' }), true);
+  assert.equal(validate({}), false);
+  assert.equal(validate({ fromDeployment: true, repository: 'repo-existing' }), false);
+});

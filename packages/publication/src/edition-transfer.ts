@@ -1,60 +1,24 @@
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import type { Actor } from '../../access/src/publishing-identity.ts';
-import { insertDocument, insertEdition } from '../../knowledge/src/documents.ts';
+import { insertDocument, documentVersions, type DocumentVersions } from '../../knowledge/src/documents.ts';
 import type { Edition } from '../../knowledge/src/publishing-editions.ts';
-import { xmlKey } from '../../knowledge/src/xml/format.ts';
-import type { KnowledgeFile } from '../../knowledge/src/xml/read.ts';
-import { invalidTransfer, transferData } from '../../knowledge/src/xml/transfer-format.ts';
+import { invalidTransfer } from '../../knowledge/src/xml/transfer-format.ts';
 import { standaloneWorkspaceId as workspace } from '../../workspace/src/working-groups.ts';
 
+import { markdownValid, titleValid, type EditionImport } from '../../knowledge/src/xml/edition-import.ts';
+
+export { readEditionImport, type EditionImport } from '../../knowledge/src/xml/edition-import.ts';
 export { editionRecords } from '../../knowledge/src/xml/edition-records.ts';
-
-const titleValid = (title: unknown): title is string => typeof title === 'string' && !!title.trim() && title.trim().length <= 160;
-const markdownValid = (text: unknown): text is string => typeof text === 'string' && !!text.trim() && text.length <= 2_000_000;
-
-export type EditionImport = { editions: Edition[]; collections: { title: string; pins: string[] }[] };
-
-export function readEditionImport(file: KnowledgeFile): EditionImport {
-  if (file.profile === 'historical_knowledge') throw invalidTransfer('Use Restore backup for a Historical knowledge file.');
-  const books = new Set<string>();
-  const editions: Edition[] = [];
-  const collections: EditionImport['collections'] = [];
-  for (const part of file.records) {
-    const row = transferData(part);
-    const id = part.props.id!;
-    if (!titleValid(row.title)) throw invalidTransfer();
-    if (part.props.kind === 'book') books.add(id);
-    else if (part.props.kind === 'edition') {
-      if (!markdownValid(row.markdown) || typeof row.book_id !== 'string' || !Number.isSafeInteger(row.number) || Number(row.number) < 1 ||
-        (row.related !== null && typeof row.related !== 'string')) throw invalidTransfer();
-      editions.push({ id, book_id: row.book_id, number: Number(row.number), title: row.title, markdown: row.markdown, related: row.related });
-    } else if (part.props.kind === 'collection') {
-      const links = part.children.filter(child => child.name === 'link');
-      if (!links.length || links.some((link, index) => link.props.relation !== 'edition' || Number(link.props.ordinal) !== index + 1)) {
-        throw invalidTransfer('The collection has an invalid edition order.');
-      }
-      collections.push({ title: row.title, pins: links.map(link => link.props.target!) });
-    } else throw invalidTransfer();
-  }
-  const pins = new Set(editions.map(edition => edition.id));
-  if (!editions.length || new Set(editions.map(edition => JSON.stringify([edition.book_id, edition.number]))).size !== editions.length ||
-    editions.some(edition => !books.has(edition.book_id) || (edition.related && !pins.has(edition.related)))) throw invalidTransfer();
-  const editionKeys = new Map(editions.map(edition => [xmlKey('edition', edition.id), edition]));
-  for (const collection of collections) {
-    const selected = collection.pins.map(key => editionKeys.get(key));
-    if (selected.some(edition => !edition) || new Set(selected.map(edition => edition!.book_id)).size !== selected.length) throw invalidTransfer();
-    collection.pins = selected.map(edition => edition!.id);
-  }
-  return { editions, collections };
-}
 
 export function markdownImport(title: string, markdown: string): Edition[] {
   if (!titleValid(title) || !markdownValid(markdown)) throw invalidTransfer('Enter a title and choose a non-empty Markdown file up to two million characters.');
   return [{ id: randomUUID(), book_id: randomUUID(), number: 1, title: title.trim(), markdown, related: null }];
 }
 
-export async function importEditions(db: PoolClient, actor: Actor, group: string, { editions, collections }: EditionImport) {
+export type ImportProvenance = { marketplaceOrigin: string; listingId: string; releaseId: string; checksum: string; citation: string };
+
+export async function importEditions(db: PoolClient, actor: Actor, group: string, { editions, collections }: EditionImport, versions: DocumentVersions = documentVersions, provenance?: ImportProvenance) {
   const ids = new Map(editions.map(edition => [edition.id, randomUUID()]));
   const books = new Map<string, { id: string; parent: string | null }>();
   for (const edition of [...editions].sort((left, right) => left.number - right.number)) {
@@ -65,8 +29,9 @@ export async function importEditions(db: PoolClient, actor: Actor, group: string
       await insertDocument(db, { id: book.id, workspaceId: workspace, kind: 'book', title: edition.title, teamId: group, visibility: 'team' });
     }
     const id = ids.get(edition.id)!;
-    await insertEdition(db, { id, documentId: book.id, base: book.parent, authorId: actor.id, now: new Date(),
-      content: { title: edition.title, bodyMarkdown: edition.markdown, related: edition.related ? ids.get(edition.related) : null } });
+    await versions.insertEdition(db, { id, documentId: book.id, base: book.parent, authorId: actor.id, now: new Date(),
+      content: { title: edition.title, bodyMarkdown: edition.markdown, related: edition.related ? ids.get(edition.related) : null,
+        ...(provenance ? { marketplaceSource: { ...provenance, sourceEditionId: edition.id } } : {}) } });
     book.parent = id;
   }
   const created: { id: string; title: string }[] = [];
@@ -79,5 +44,6 @@ export async function importEditions(db: PoolClient, actor: Actor, group: string
       [id, JSON.stringify(collection.pins.map(pin => ids.get(pin)))]);
     created.push({ id, title: collection.title });
   }
-  return { books: [...books.values()].map(book => book.id), collections: created };
+  return { books: [...books.values()].map(book => book.id), collections: created,
+    editions: [...ids].map(([sourceEditionId, localEditionId]) => ({ sourceEditionId, localEditionId })) };
 }

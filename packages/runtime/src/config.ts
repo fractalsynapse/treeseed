@@ -1,4 +1,5 @@
 const loopback = new Set(['127.0.0.1', 'localhost', '[::1]']);
+export const defaultPublishingClientId = 'treeseed-web';
 
 export function publishingOrigin(env: NodeJS.ProcessEnv = process.env) {
   const profile = env.TREESEED_DEPLOY_PROFILE ?? 'local';
@@ -22,5 +23,7 @@ export function publishingIdentityConfig(env: NodeJS.ProcessEnv = process.env) {
   }
   const email = env.TREESEED_ADMIN_EMAIL?.trim().toLowerCase();
   if (!email) throw new Error('Set TREESEED_ADMIN_EMAIL to the initial administrator’s verified email.');
-  return { issuer, identityOrigin, email };
+  const clientId = env.TREESEED_OIDC_CLIENT_ID?.trim() ?? defaultPublishingClientId;
+  if (!clientId) throw new Error('Set TREESEED_OIDC_CLIENT_ID to the registered public OpenID Connect client.');
+  return { issuer, identityOrigin, email, clientId };
 }

@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [0.1.0-beta.35]
+
+- Add selectable TreeDX storage for edition bodies, releases, and retained exports, with resumable migration and portable Historical knowledge backups.
+- Publish exact public collection exports to Platfolio Knowledge and let working groups connect to an exact release or import an editable copy with provenance.
+
 ## [0.1.0-beta.34]
 
 - Ship the deployment kit with the SDK. Generate Compose and Platfolio manifests, prepare PostgreSQL and Keycloak for local development, and share the audit lifecycle across downstream projects.

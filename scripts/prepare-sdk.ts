@@ -56,6 +56,7 @@ for (const path of [
   'packages/ui/src/publication/PublicationPreview.astro',
   'packages/ui/src/theme.css',
   'profiles/publication/cordis.yml',
+  'profiles/bundles/hosted-storage.yml',
 ]) {
   const destination = new URL(path, output);
   mkdirSync(dirname(fileURLToPath(destination)), { recursive: true });

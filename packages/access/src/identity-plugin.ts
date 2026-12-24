@@ -44,8 +44,9 @@ export default definePlugin({
     ctx.provide('publishingIdentity', (origin) => {
       const existing = publishingClients.get(origin.origin);
       if (existing) return existing;
-      const { issuer, identityOrigin, email } = publishingIdentityConfig();
-      const client = publishingIdentity(ctx.publishingDatabase, ctx.browserSessionStorage, ctx.oidcHandoffs, origin, issuer, identityOrigin, email)
+      const { issuer, identityOrigin, email, clientId } = publishingIdentityConfig();
+      const client = publishingIdentity(ctx.publishingDatabase, ctx.browserSessionStorage, ctx.oidcHandoffs,
+        origin, issuer, identityOrigin, email, clientId)
         .catch(error => {
           publishingClients.delete(origin.origin);
           throw error;

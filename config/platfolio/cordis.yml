@@ -1,0 +1,3 @@
+bundles:
+  - ../publication/cordis.yml
+  - ../bundles/hosted-storage.yml

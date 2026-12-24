@@ -8,9 +8,9 @@ type Timeline = Parameters<typeof readReleaseTimeline>[0];
 
 export async function loadPublicationSnapshot<Payload, Snapshot>(
   db: Timeline, workspace: string, buildSnapshot: (entries: (Payload & Omit<Entry, 'edition'> & { slug: string })[]) => Snapshot,
-  bodySlug?: string, largeFields?: readonly string[],
+  bodySlug?: string, largeFields?: readonly string[], timeline: typeof readReleaseTimeline = readReleaseTimeline,
 ) {
-  const rows = await readReleaseTimeline<Payload>(db, workspace, bodySlug, largeFields);
+  const rows = await timeline<Payload>(db, workspace, bodySlug, largeFields);
   return buildSnapshot(rows.map(row => ({
     ...row.payload, id: row.id, slug: row.slug, publishedAt: row.created_at.toISOString(), withdrawn: row.withdrawn_at !== null,
   })));
