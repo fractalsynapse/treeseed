@@ -25,7 +25,7 @@
     "productContribution": {
       "namespace": "treeseed",
       "sdk": "1.0.0",
-      "schemaDigest": "sha256:0ecdb7f369c95b976fd2366b49295caf1048b16e50a669f8674ea6d67c80b73f",
+      "schemaDigest": "sha256:1b4dde80265f4998473009ef0a2f0b929966fe1affe77dadcc2b82f379d40f5c",
       "routeIds": [],
       "operationIds": [
         "beginKnowledgePublication",

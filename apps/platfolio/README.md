@@ -1,7 +1,7 @@
-# TreeSeed Knowledge for Platfolio
+# TreeSeed for Platfolio
 
-This package is published by the TreeSeed project. Platfolio admits the exact
-attested npm artifact as an installation-level Cordis integration. It uses the
+Platfolio admits the attested `@platfolio/treeseed` package on the marketplace
+hub for Knowledge. The integration uses the
 approved Knowledge contribution from Platfolio contract revision
 `2ea99754e31152918cde3a7a6af9e96b9cf51063`. The plugin validates TreeSeed’s
 exact public collection XML format and produces the ordered Markdown edition
@@ -11,7 +11,7 @@ and private TreeDX repositories.
 The integration is the hub for Knowledge inventories and distribution.
 TreeSeed produces the exports, publishes exact releases through the hub,
 and uses its own review and restore services when a downstream installation
-imports them. TreeSeed hosting uses the standalone Platforms recipe.
+imports them. A new TreeSeed app installs through the normal Platforms recipe.
 [Hosted deployment](../../docs/platfolio.md)
 
 Build against the released `@platfolio/plugin-sdk@1.0.0`. For a local

@@ -5,35 +5,23 @@
 Use [compose.platfolio.yaml](../compose.platfolio.yaml) for a private install
 and as the source for a published Platforms release. Import the accompanying
 [hosting defaults](../.platfolio/hosting.yaml) for HTTPS and readiness settings.
-The Compose definition declares managed PostgreSQL, shared OpenID Connect,
-and a choice of shared or bundled TreeDX.
-Each installation gets its own PostgreSQL database. A shared issuer uses
-a distinct public PKCE client for each installation with
-`/auth/callback` and `/auth/identity/callback` registered as exact callbacks.
-The pinned TreeDX companion uses a private service and a durable volume.
-Each mode needs a repository and credential scoped to the installation.
+The Compose definition declares a managed PostgreSQL database, the spoke's
+team OIDC issuer, and a binding to a shared TreeDX deployment. Build and pin
+the `app` image with `TREESEED_IMAGE_PROFILE=hosted`. Each app environment
+gets its own PostgreSQL database, OIDC client, and private TreeDX repository.
 
-Build and pin the `app` and `treedx` services from the reviewed checkout for
-a portable Platforms release. The `app` image uses
-`TREESEED_IMAGE_PROFILE=hosted` and selects TreeDX-backed
-editions, collection releases, and exports through its locked Cordis profile.
-The installer maps dependency outputs to the inputs declared in Compose.
-The administrator supplies `TREESEED_ADMIN_EMAIL`. TreeSeed applies its
-locked PostgreSQL migrations before opening its listener.
+To share TreeDX, deploy it as a service in the same Platfolio spoke. Offer
+the running service to the workspace, approve the TreeSeed environment's
+request, then select that binding in its hosting mappings. Platfolio uses
+the provider's repository-provisioning authority and supplies the app's
+scoped credential. For sign-in, Platfolio registers `/auth/callback` and
+`/auth/identity/callback` against the reviewed app origin in the spoke's
+application realm. The administrator supplies `TREESEED_ADMIN_EMAIL`.
+TreeSeed applies its PostgreSQL migrations before opening its listener.
 
-The Railway worker provisions TreeDX before TreeSeed starts. Shared TreeDX
-uses an approved service request and a delegated authority in the worker's
-Vault. The shared service must support repository-scoped writable workspaces.
-For bundled TreeDX, the pinned companion initializes the repository on its
-private data volume before it reports ready. Use a reviewed
-full-environment redeploy to renew the TreeDX credential before its 90-day
-expiry. The installer also verifies the public PKCE client before
-startup using the approved shared identity request and the realm owner's
-delegated application manager.
-
-The `@platfolio/treeseed` Knowledge adapter is activated separately on the
-Platfolio hub. The Knowledge catalog can share the TreeDX service under its
-own scoped grant and release repositories.
+The separate `@platfolio/treeseed` integration is activated on the
+marketplace hub for Knowledge exchange. The Knowledge catalog can share
+the TreeDX service under its own grant and release repositories.
 [TreeDX storage](treedx-content-storage.md) · [Knowledge adapter](../apps/platfolio/README.md)
 
 ## Identity and maintenance
