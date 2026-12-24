@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { KnowledgePublicationInput } from '@platfolio/plugin-sdk/runtime-integration';
+import type { KnowledgePublicationInput } from '../plugin/catalog.ts';
 import { editionRecords } from '../../../packages/knowledge/src/xml/edition-records.ts';
 import { transferXml } from '../../../packages/knowledge/src/xml/transfer-format.ts';
-import integration from '../plugin/index.ts';
+import { collectionProjection as binding } from '../plugin/index.ts';
 
 const editions = [
   { id: 'edition-1', book_id: 'book-1', number: 2, title: 'Rivers', markdown: '# Rivers\r\nWater & land', related: null },
@@ -31,7 +31,6 @@ const input: KnowledgePublicationInput = {
     })),
   },
 };
-const binding = integration()['knowledge-marketplace'];
 
 test('projects all edition bytes in exact published collection order', async () => {
   assert.deepEqual(await binding.project(input, Buffer.from(exported.xml)), {

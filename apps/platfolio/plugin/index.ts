@@ -1,4 +1,11 @@
-import { defineRuntimeIntegration, type KnowledgeMarketplaceBinding } from '@platfolio/plugin-sdk/runtime-integration';
+import { defineRuntimeIntegration } from '@platfolio/plugin-sdk/runtime-integration';
+import { Pool } from 'pg';
+import { TreeDxClient } from '@treeseed/treedx';
+import type { KnowledgeMarketplaceBinding } from './catalog.ts';
+import { initialCatalogMigration } from './migrations.ts';
+import { postgresKnowledgeMarketplace } from './postgres.ts';
+import { knowledgeMarketplace } from './marketplace.ts';
+import { treeDxKnowledgeStorage } from './treedx.ts';
 import { readEditionImport } from '../../../packages/knowledge/src/xml/edition-import.ts';
 import { KnowledgeFileError, readKnowledgeFile } from '../../../packages/knowledge/src/xml/read.ts';
 import { publishingXmlFormat } from '../../../packages/knowledge/src/xml/transfer-format.ts';
@@ -6,7 +13,7 @@ import { publishingXmlFormat } from '../../../packages/knowledge/src/xml/transfe
 const publicCollectionSource = 'TreeSeed public collection';
 const invalid = (reason: string) => ({ ok: false as const, reason });
 
-const binding: KnowledgeMarketplaceBinding = {
+export const collectionProjection: KnowledgeMarketplaceBinding = {
   async project({ title, descriptor }, artifact) {
     if (descriptor.format !== 'treeseed-collection-xml/1' || artifact.byteLength !== descriptor.bytes) {
       return invalid('The XML format or length does not match the release descriptor.');
@@ -39,4 +46,37 @@ const binding: KnowledgeMarketplaceBinding = {
   },
 };
 
-export default defineRuntimeIntegration(() => ({ 'knowledge-marketplace': binding }));
+export default defineRuntimeIntegration(context => {
+  if (!context) throw new Error('TreeSeed Knowledge requires catalog settings from Platfolio.');
+  const { installationId, settings } = context;
+  const connectionString = settings['database-url'];
+  const origin = settings['treedx-origin'];
+  const token = settings['treedx-token'];
+  if (!connectionString || !origin || !token) throw new Error('Configure the dedicated Knowledge database and TreeDX grant.');
+  const treeDx = new URL(origin);
+  if (treeDx.href !== treeDx.origin + '/' || !['http:', 'https:'].includes(treeDx.protocol)) throw new Error('Use an exact TreeDX origin.');
+  const pool = new Pool({ connectionString, max: 4, connectionTimeoutMillis: 5_000 });
+  const catalog = postgresKnowledgeMarketplace(pool, {
+    grants: 'knowledge_publisher_grants', listings: 'knowledge_listings',
+    publications: 'knowledge_publications', requests: 'knowledge_publication_requests',
+  });
+  const storage = treeDxKnowledgeStorage(new TreeDxClient({ baseUrl: treeDx.origin, token }), installationId);
+  return {
+    'marketplace-catalog': knowledgeMarketplace(catalog, storage, collectionProjection.project),
+    async ready() {
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query('SELECT pg_advisory_xact_lock(83002, 1)');
+        await client.query(initialCatalogMigration);
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+      } finally {
+        client.release();
+      }
+    },
+    async dispose() { await pool.end(); },
+  };
+});

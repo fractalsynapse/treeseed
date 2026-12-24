@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Make the TreeSeed Cordis integration own the Knowledge catalog, publisher grants, exact exports, and TreeDX search. Platfolio supplies the generic catalog lifecycle.
+
 ## [0.1.0-beta.35]
 
 - Add selectable TreeDX storage for edition bodies, releases, and retained exports, with resumable migration and portable Historical knowledge backups.
