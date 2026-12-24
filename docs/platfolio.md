@@ -10,11 +10,19 @@ team OIDC issuer, and a binding to a shared TreeDX deployment. Build and pin
 the `app` image with `TREESEED_IMAGE_PROFILE=hosted`. Each app environment
 gets its own PostgreSQL database, OIDC client, and private TreeDX repository.
 
-To share TreeDX, deploy it as a service in the same Platfolio spoke. Offer
-the running service to the workspace, approve the TreeSeed environment's
-request, then select that binding in its hosting mappings. Platfolio uses
-the provider's repository-provisioning authority and supplies the app's
-scoped credential. For sign-in, Platfolio registers `/auth/callback` and
+Deploy TreeDX as a separate Platform in the same spoke and offer the running
+app to the workspace as `treedx` contract `1.0.0`. Configure the spoke's locked
+Cordis profile with the
+[TreeDX shared repository provider](https://github.com/fractalsynapse/treedx/tree/staging/packages/platfolio-binding)
+in the API and installation worker. The TreeDX operator supplies the
+provisioning authority in the spoke's Vault for the offered service.
+Approve the request for the exact TreeSeed app environment and select the
+approved binding in its hosting mappings. The binding delivers the provider's
+`origin`, `repository-id`, and repository-scoped `token` before startup.
+Reusing an existing binding preserves its repository. Changing to a
+different storage deployment requires a data transfer review.
+
+For sign-in, Platfolio registers `/auth/callback` and
 `/auth/identity/callback` against the reviewed app origin in the spoke's
 application realm. The administrator supplies `TREESEED_ADMIN_EMAIL`.
 TreeSeed applies its PostgreSQL migrations before opening its listener.

@@ -84,7 +84,7 @@ x-platfolio:
           output: origin
         - service: app
           input: TREESEED_TREEDX_REPOSITORY
-          output: repository
+          output: repository-id
         - service: app
           input: TREESEED_TREEDX_CONTENT_TOKEN
           output: token

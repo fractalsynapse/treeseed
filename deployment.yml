@@ -58,5 +58,5 @@ hosted:
       modes: [shared]
       inputs:
         - { service: app, input: TREESEED_TREEDX_ORIGIN, output: origin }
-        - { service: app, input: TREESEED_TREEDX_REPOSITORY, output: repository }
+        - { service: app, input: TREESEED_TREEDX_REPOSITORY, output: repository-id }
         - { service: app, input: TREESEED_TREEDX_CONTENT_TOKEN, output: token }
