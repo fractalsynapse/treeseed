@@ -1,5 +1,14 @@
 # Backend candidate evidence
 
+## Plugin-owned catalog candidate
+
+- TreeSeed owns the Knowledge catalog in [TreeSeed #51](https://github.com/fractalsynapse/treeseed/pull/51). [Platfolio #675](https://github.com/fractalsynapse/platfolio/pull/675) supplies the generic catalog lifecycle. [Platfolio #673](https://github.com/fractalsynapse/platfolio/pull/673) removed the earlier host-owned implementation before it reached preview.
+- The disposable assembled hub mounted the exact packed plugin through its reviewed Cordis activation. The catalog appeared as Knowledge. Two TreeSeed SDK installations exercised publication, search, exact downloads, MCP reads, pinned connections, editable import, withdrawal, and historical restore. The catalog had its own PostgreSQL database and retained exact content in TreeDX.
+- TreeSeed SDK `0.1.0-beta.37` SHA-256 is `8b1ad72024a0d2f7088b2b357a08c6aeadf443e03c59b474f9681c678142025f`. The packed `@platfolio/treeseed@1.0.0` SHA-256 is `e2493d6757069f9e1e3fde0a17dae2f5c1c48239d68aa7584718329edd2401d3`.
+- Preview deployment, hosted admission, publication, and live cutovers remain held.
+
+## Earlier rehearsals
+
 The December 22–23, 2026 rehearsals used Platfolio staging `6d13e3eb`,
 TreeSeed staging `98e8b61`, and TeamSeed staging `a8ab169`.
 The approved Platfolio catalogs match exact revision
