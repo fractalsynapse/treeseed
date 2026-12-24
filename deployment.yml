@@ -32,6 +32,9 @@ hosted:
   app:
     TREESEED_PROFILE: hosted
     TREESEED_ADMIN_EMAIL: null
+    TREESEED_TREEDX_ORIGIN: null
+    TREESEED_TREEDX_REPOSITORY: null
+    TREESEED_TREEDX_CONTENT_TOKEN: null
   buildArgs:
     TREESEED_IMAGE_PROFILE: hosted
   dependencies:
@@ -53,10 +56,3 @@ hosted:
         - { service: app, input: TREESEED_ISSUER, output: issuer }
         - { service: app, input: TREESEED_IDENTITY_ORIGIN, output: identity-origin }
         - { service: app, input: TREESEED_OIDC_CLIENT_ID, output: client-id }
-    - id: book-storage
-      capability: treedx@1
-      modes: [shared]
-      inputs:
-        - { service: app, input: TREESEED_TREEDX_ORIGIN, output: origin }
-        - { service: app, input: TREESEED_TREEDX_REPOSITORY, output: repository-id }
-        - { service: app, input: TREESEED_TREEDX_CONTENT_TOKEN, output: token }
