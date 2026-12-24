@@ -1,7 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
+import { isMap, parseDocument } from 'yaml';
 import type {
-  KnowledgeCatalog, KnowledgeGrant, KnowledgeLocation, KnowledgePublicationInput, KnowledgeReceipt, StoredKnowledgeRelease,
+  KnowledgeCatalog, KnowledgeGrant, KnowledgeProjectedEdition, KnowledgePublicationInput, KnowledgeReceipt, StoredKnowledgeRelease,
 } from './catalog.ts';
 
 const receipt = 'p.id, p.listing_id AS "listingId", p.release_id AS "releaseId", p.status, p.failure';
@@ -11,23 +12,38 @@ type ReleaseRow = Omit<StoredKnowledgeRelease, 'publishedAt'> & { publishedAt: D
 const release = (row: ReleaseRow): StoredKnowledgeRelease => ({ ...row, publishedAt: row.publishedAt.toISOString() });
 const status = ({ failure, ...row }: KnowledgeReceipt): KnowledgeReceipt => failure ? { ...row, failure } : row;
 
+export async function catalogTransaction<T>(pool: Pool, run: (db: PoolClient) => Promise<T>) {
+  const db = await pool.connect();
+  try {
+    await db.query('BEGIN');
+    const result = await run(db);
+    await db.query('COMMIT');
+    return result;
+  } catch (error) {
+    await db.query('ROLLBACK');
+    throw error;
+  } finally {
+    db.release();
+  }
+}
+
+function searchableMarkdown(markdown: string) {
+  const frontmatter = /^\uFEFF?---\r?\n(?:([\s\S]*?)\r?\n)?---(?:\r?\n|$)/.exec(markdown);
+  if (!frontmatter) return markdown;
+  const document = parseDocument(frontmatter[1] ?? '');
+  return !document.errors.length && (document.contents === null || isMap(document.contents))
+    ? markdown.slice(frontmatter[0].length) : markdown;
+}
+
+export async function indexKnowledgeEditions(db: PoolClient, releaseId: string, editions: readonly KnowledgeProjectedEdition[]) {
+  await db.query(`INSERT INTO knowledge_release_editions (release_id, edition_index, markdown)
+    SELECT $1, ed.ordinality - 1, ed.markdown
+    FROM unnest($2::text[]) WITH ORDINALITY AS ed(markdown, ordinality)`,
+  [releaseId, editions.map(row => searchableMarkdown(row.markdown))]);
+}
+
 export function postgresKnowledgeMarketplace(pool: Pool, tables: { grants: string; listings: string; publications: string; requests: string }): KnowledgeCatalog {
   const { grants, listings, publications, requests } = tables;
-
-  async function transaction<T>(run: (db: PoolClient) => Promise<T>) {
-    const db = await pool.connect();
-    try {
-      await db.query('BEGIN');
-      const result = await run(db);
-      await db.query('COMMIT');
-      return result;
-    } catch (error) {
-      await db.query('ROLLBACK');
-      throw error;
-    } finally {
-      db.release();
-    }
-  }
 
   async function lockGrant(db: PoolClient, grant: KnowledgeGrant) {
     return (await db.query(`SELECT 1 FROM ${grants} WHERE id=$1 AND team_id=$2 AND source_installation_id=$3
@@ -58,7 +74,7 @@ export function postgresKnowledgeMarketplace(pool: Pool, tables: { grants: strin
       return (await pool.query(`UPDATE ${grants} SET revoked_at=COALESCE(revoked_at, now()) WHERE team_id=$1 AND id=$2`, [teamId, id])).rowCount === 1;
     },
     async begin(grant, input, requestKey) {
-      return transaction(async db => {
+      return catalogTransaction(pool, async db => {
         if (input.descriptor.sourceInstallationId !== grant.sourceInstallationId || !await lockGrant(db, grant)) return;
         await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 83002))', [JSON.stringify([requests, grant.id, requestKey])]);
         const { rows: [prior] } = await db.query<KnowledgeReceipt & { same: boolean }>(`SELECT ${receipt}, p.input=$3 AS same
@@ -94,7 +110,7 @@ export function postgresKnowledgeMarketplace(pool: Pool, tables: { grants: strin
       return status(result);
     },
     async upload(grant, publicationId, xml) {
-      return transaction(async db => {
+      return catalogTransaction(pool, async db => {
         if (!await lockGrant(db, grant)) return;
         const row = await owned(grant, publicationId, db, 'FOR UPDATE OF p');
         if (!row) return;
@@ -118,22 +134,25 @@ export function postgresKnowledgeMarketplace(pool: Pool, tables: { grants: strin
       [lease])).rows[0];
     },
     async complete(work, outcome) {
-      return transaction(async db => {
+      return catalogTransaction(pool, async db => {
         const { rows: [authority] } = await db.query<{ id: string }>(`SELECT g.id FROM ${grants} g JOIN ${publications} p ON p.grant_id=g.id
           WHERE p.id=$1 AND g.revoked_at IS NULL FOR SHARE OF g`, [work.id]);
         if (!authority) return false;
         const state = outcome === 'retry' ? 'verifying' : 'failure' in outcome ? 'failed' : 'published';
-        const location: KnowledgeLocation | null = typeof outcome !== 'string' && 'repositoryId' in outcome ? outcome : null;
+        const indexed = typeof outcome !== 'string' && 'location' in outcome ? outcome : undefined;
         const failure = typeof outcome !== 'string' && 'failure' in outcome ? outcome.failure : null;
-        return (await db.query(`UPDATE ${publications} SET status=$3, location=$4, failure=$5, lease_id=NULL,
+        const updated = await db.query(`UPDATE ${publications} SET status=$3, location=$4, failure=$5, lease_id=NULL,
           ready_at=now()+interval '15 seconds', published_at=CASE WHEN $3='published' THEN now() END,
           pending_xml=CASE WHEN $3='verifying' THEN pending_xml END
           WHERE id=$1 AND lease_id=$2 AND status='verifying' AND grant_id=$6`,
-        [work.id, work.leaseId, state, location, failure, authority.id])).rowCount === 1;
+        [work.id, work.leaseId, state, indexed?.location ?? null, failure, authority.id]);
+        if (updated.rowCount !== 1) return false;
+        if (indexed) await indexKnowledgeEditions(db, work.releaseId, indexed.editions);
+        return true;
       });
     },
     async withdraw(teamId, releaseId, grant) {
-      return transaction(async db => {
+      return catalogTransaction(pool, async db => {
         if (grant && (grant.teamId !== teamId || !await lockGrant(db, grant))) return false;
         return (await db.query(`UPDATE ${publications} p SET status='withdrawn', pending_xml=NULL, lease_id=NULL, failure=NULL
           FROM ${listings} l WHERE p.release_id=$1 AND p.listing_id=l.id AND l.team_id=$2
@@ -159,6 +178,15 @@ export function postgresKnowledgeMarketplace(pool: Pool, tables: { grants: strin
         WHERE p.listing_id=$1 AND p.status='published' AND p.release_id>$2 ORDER BY p.release_id LIMIT $3`,
       [listingId, after ?? '', limit]);
       return rows.map(release);
+    },
+    async search(releaseId, query) {
+      const { rows } = await pool.query<{ index: number; snippet: string }>(`SELECT edition_index AS index,
+        btrim(substring(markdown FROM greatest(match_at - 80, 1) FOR 160)) AS snippet
+        FROM knowledge_release_editions e JOIN ${publications} p ON p.release_id=e.release_id
+        CROSS JOIN LATERAL (SELECT strpos(lower(e.markdown), lower($2)) AS match_at) AS matched
+        WHERE p.release_id=$1 AND p.status='published' AND match_at>0
+        ORDER BY edition_index`, [releaseId, query]);
+      return rows;
     },
     async release(releaseId, listingId) {
       const { rows: [row] } = await pool.query<ReleaseRow>(`SELECT ${projection} FROM ${publications} p JOIN ${listings} l ON l.id=p.listing_id

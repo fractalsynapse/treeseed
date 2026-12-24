@@ -1,4 +1,7 @@
-export const initialCatalogMigration = `
+import type { Pool } from 'pg';
+import { catalogTransaction } from './postgres.ts';
+
+const initialCatalogMigration = `
 CREATE TABLE IF NOT EXISTS knowledge_publisher_grants (
   id text PRIMARY KEY,
   team_id text NOT NULL,
@@ -51,3 +54,29 @@ CREATE TABLE IF NOT EXISTS knowledge_publication_requests (
   PRIMARY KEY (grant_id, request_key)
 );
 `;
+
+const r2CatalogMigration = `
+ALTER TABLE knowledge_publications ADD COLUMN IF NOT EXISTS legacy_tree_location jsonb;
+CREATE TABLE IF NOT EXISTS knowledge_release_editions (
+  release_id text NOT NULL REFERENCES knowledge_publications(release_id) ON DELETE CASCADE,
+  edition_index integer NOT NULL CHECK (edition_index BETWEEN 0 AND 99),
+  markdown text NOT NULL,
+  PRIMARY KEY (release_id, edition_index)
+);
+`;
+
+export function prepareCatalogSchema(pool: Pool) {
+  return catalogTransaction(pool, async db => {
+    await db.query('SELECT pg_advisory_xact_lock(83002, 1)');
+    await db.query(initialCatalogMigration);
+    await db.query(r2CatalogMigration);
+  });
+}
+
+export async function requireR2Exports(pool: Pool) {
+  const pending = await pool.query(`SELECT 1 FROM knowledge_publications
+    WHERE location IS NOT NULL AND location->>'backend' IS DISTINCT FROM 'r2' LIMIT 1`);
+  if (pending.rowCount) {
+    throw new Error('Backfill the retained Knowledge exports to R2 before enabling this catalog.');
+  }
+}

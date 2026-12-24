@@ -13,11 +13,13 @@ export interface KnowledgeDescriptor {
   editions: KnowledgeEdition[];
 }
 
+export type KnowledgeProjectedEdition = { editionId: string; markdown: string };
+
 export type KnowledgePublicationInput = { title: string; summary: string; descriptor: KnowledgeDescriptor };
 
 export interface KnowledgeMarketplaceBinding {
   project(input: KnowledgePublicationInput, artifact: Uint8Array): Promise<
-    { ok: true; editions: readonly { editionId: string; markdown: string }[] } |
+    { ok: true; editions: readonly KnowledgeProjectedEdition[] } |
     { ok: false; reason: string }
   >;
 }
@@ -31,7 +33,16 @@ export type KnowledgeReceipt = {
 };
 
 export type KnowledgeGrant = { id: string; teamId: string; sourceInstallationId: string; sourceOrigin: string };
-export type KnowledgeLocation = { repositoryId: string; commitSha: string };
+export type KnowledgeLocation = { backend: 'r2'; key: string };
+export type KnowledgeArtifact = { listingId: string; releaseId: string; descriptor: KnowledgeDescriptor };
+export type StoredKnowledgeArtifact = KnowledgeArtifact & { location: KnowledgeLocation };
+export type KnowledgeIndexedRelease = { location: KnowledgeLocation; editions: readonly KnowledgeProjectedEdition[] };
+export type KnowledgeSearchHit = { index: number; snippet: string };
+
+export interface KnowledgeStorage {
+  stage(artifact: KnowledgeArtifact, xml: Buffer): Promise<KnowledgeLocation>;
+  read(artifact: StoredKnowledgeArtifact): Promise<Buffer>;
+}
 export type KnowledgeRelease = { id: string; listingId: string; publishedAt: string; descriptor: KnowledgeDescriptor };
 export type StoredKnowledgeRelease = KnowledgeRelease & { location: KnowledgeLocation; teamId: string; title: string; summary: string };
 export type KnowledgeVerification = {
@@ -47,10 +58,11 @@ export interface KnowledgeCatalog {
   receipt(grant: KnowledgeGrant, publicationId: string): Promise<KnowledgeReceipt | undefined>;
   upload(grant: KnowledgeGrant, publicationId: string, xml: Buffer): Promise<KnowledgeReceipt | 'invalid' | undefined>;
   claim(): Promise<KnowledgeVerification | undefined>;
-  complete(work: KnowledgeVerification, outcome: KnowledgeLocation | { failure: string } | 'retry'): Promise<boolean>;
+  complete(work: KnowledgeVerification, outcome: KnowledgeIndexedRelease | { failure: string } | 'retry'): Promise<boolean>;
   withdraw(teamId: string, releaseId: string, grant?: KnowledgeGrant): Promise<boolean>;
   listing(listingId: string): Promise<StoredKnowledgeRelease | undefined>;
   listings(window: KnowledgeWindow & { query?: string | undefined }): Promise<StoredKnowledgeRelease[]>;
   releases(listingId: string, window: KnowledgeWindow): Promise<StoredKnowledgeRelease[]>;
   release(releaseId: string, listingId?: string): Promise<StoredKnowledgeRelease | undefined>;
+  search(releaseId: string, query: string): Promise<KnowledgeSearchHit[]>;
 }

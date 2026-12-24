@@ -20,9 +20,10 @@ application realm. The administrator supplies `TREESEED_ADMIN_EMAIL`.
 TreeSeed applies its PostgreSQL migrations before opening its listener.
 
 The separate `@platfolio/treeseed` integration is activated on the
-marketplace hub for Knowledge exchange. Its catalog tables and jobs use
-Platfolio's PostgreSQL in a dedicated schema. The Knowledge catalog can share
-the TreeDX service under its own grant and release repositories.
+marketplace hub for Knowledge exchange. Its catalog, search, and jobs use
+Platfolio's PostgreSQL in a dedicated schema. The hub retains immutable export
+XML in a private R2 bucket. TreeSeed book and edition storage uses TreeDX on
+the spoke.
 [TreeDX storage](treedx-content-storage.md) · [Knowledge adapter](../apps/platfolio/README.md)
 
 ## Identity and maintenance
