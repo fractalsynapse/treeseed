@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- Resolve the hosted book repository through the TreeDX-owned Cordis binding for a separately deployed same-spoke app.
+- Bind the hosted book repository to a normal same-spoke TreeDX shared app through hosting variables and a Vault secret issued by TreeDX.
 - Make the TreeSeed Cordis integration own the Knowledge catalog, publisher grants, exact exports, and TreeDX search. Platfolio supplies the generic catalog lifecycle.
 
 ## [0.1.0-beta.35]

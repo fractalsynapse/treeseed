@@ -5,22 +5,24 @@
 Use [compose.platfolio.yaml](../compose.platfolio.yaml) for a private install
 and as the source for a published Platforms release. Import the accompanying
 [hosting defaults](../.platfolio/hosting.yaml) for HTTPS and readiness settings.
-The Compose definition declares a managed PostgreSQL database, the spoke's
-team OIDC issuer, and a binding to a shared TreeDX deployment. Build and pin
+The Compose definition requests a dedicated managed PostgreSQL database and
+the spoke's team OIDC issuer. It exposes three inputs for a shared TreeDX
+deployment. Build and pin
 the `app` image with `TREESEED_IMAGE_PROFILE=hosted`. Each app environment
 gets its own PostgreSQL database, OIDC client, and private TreeDX repository.
 
 Deploy TreeDX as a separate Platform in the same spoke and offer the running
-app to the workspace as `treedx` contract `1.0.0`. Configure the spoke's locked
-Cordis profile with the
-[TreeDX shared repository provider](https://github.com/fractalsynapse/treedx/tree/staging/packages/platfolio-binding)
-in the API and installation worker. The TreeDX operator supplies the
-provisioning authority in the spoke's Vault for the offered service.
-Approve the request for the exact TreeSeed app environment and select the
-approved binding in its hosting mappings. The binding delivers the provider's
-`origin`, `repository-id`, and repository-scoped `token` before startup.
-Reusing an existing binding preserves its repository. Changing to a
-different storage deployment requires a data transfer review.
+app to the workspace as `treedx` contract `1.0.0`. Use Dependencies to request
+access for the exact TreeSeed environment and approve it on the TreeDX offer.
+The TreeDX operator creates or selects the repository and issues a credential
+through the TreeDX API. [TreeDX shared storage setup](https://github.com/fractalsynapse/treedx/blob/staging/docs/runbooks/deploy.md)
+
+In TreeSeed's hosting settings, map the approved service URL to
+`TREESEED_TREEDX_ORIGIN` and the repository ID to `TREESEED_TREEDX_REPOSITORY`.
+Place the issued token in the spoke Vault as `TREESEED_TREEDX_CONTENT_TOKEN`.
+Review those mappings before deploying. To rotate the credential, place a
+new one for the same repository, verify the application, then revoke the old
+grant. Moving to another storage deployment requires a data transfer review.
 
 For sign-in, Platfolio registers `/auth/callback` and
 `/auth/identity/callback` against the reviewed app origin in the spoke's
