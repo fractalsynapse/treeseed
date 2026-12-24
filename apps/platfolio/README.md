@@ -1,18 +1,11 @@
 # TreeSeed for Platfolio
 
-Platfolio admits the attested `@platfolio/treeseed` package on the marketplace
-hub for Knowledge. The integration uses the
-approved Knowledge contribution from Platfolio contract revision
-`2ea99754e31152918cde3a7a6af9e96b9cf51063`. The plugin validates TreeSeed’s
-exact public collection XML format and produces the ordered Markdown edition
-projection. Platfolio owns the API, authentication, catalog, job receipts,
-and private TreeDX repositories.
-
-The integration is the hub for Knowledge inventories and distribution.
-TreeSeed produces the exports, publishes exact releases through the hub,
-and uses its own review and restore services when a downstream installation
-imports them. A new TreeSeed app installs through the normal Platforms recipe.
-[Hosted deployment](../../docs/platfolio.md)
+The TreeSeed Cordis integration provides the Knowledge catalog. This package
+owns catalog routes, publisher grants, durable publication jobs, exact export
+validation and retention, and search over verified TreeDX releases. Platfolio
+uses its generic marketplace catalog capability to admit, activate, discover
+and route this package. A new TreeSeed installation uses the normal Platforms
+recipe. [Hosted deployment](../../docs/platfolio.md)
 
 Build against the released `@platfolio/plugin-sdk@1.0.0`. For a local
 rehearsal before the SDK is published, install the exact packed SDK from the
@@ -25,13 +18,18 @@ npm run --prefix apps/platfolio test
 npm pack ./apps/platfolio --pack-destination <artifact-directory>
 ```
 
-The release workflow verifies the candidate source on TreeSeed main,
-packs the tested bundle, then attests its exact npm tarball. Platfolio’s
-provenance policy pins the TreeSeed repository, workflow, and version tag.
-Admission and activation use Platfolio’s existing integration review and plan
-application operations. Configure the hub’s private TreeDX origin and grant
-through `PLATFOLIO_KNOWLEDGE_TREEDX_ORIGIN` and
-`PLATFOLIO_KNOWLEDGE_TREEDX_TOKEN`.
+The release workflow attests the exact npm tarball from TreeSeed's
+`platfolio-integration-release.yml` workflow and the
+`platfolio-integration-<version>` tag on TreeSeed main. Configure that signer in
+Platfolio's generic catalog signer registry. Apply the reviewed installation
+activation through Platfolio's workspace integration API.
+
+The integration settings under namespace `treeseed` are `database-url`
+for a dedicated PostgreSQL database, `treedx-origin`, and
+`treedx-token` for the private Knowledge tenant. The plugin migrates only its
+own database. Requests are routed under
+`/api/v2/marketplace/catalogs/treeseed`. The hub's generic catalog directory
+and read tools discover the enabled Knowledge catalog.
 
 A TreeSeed profile can select `@fractalsynapse/treeseed/publishing/knowledge-exchange`
 and supply a profile-owned `knowledgeExchangePolicy`. Declare `knowledgeExchange`
@@ -50,10 +48,9 @@ existing hub. [TreeDX content storage](../../docs/treedx-content-storage.md)
 
 ## Combined backend rehearsal
 
-Platfolio’s `apps/api/test/knowledge-marketplace.test.ts` exercises the approved
-catalog, exact downloads, MCP and withdrawal when run with its packed
-integration, PostgreSQL, and private TreeDX fixtures. It can also invoke
-`rehearsal/roundtrip.mts` through `PLATFOLIO_KNOWLEDGE_TEST_TREESEED_ROUNDTRIP`.
+The local assembled-hub rehearsal mounts the packed TreeSeed integration
+through the normal reviewed Cordis lifecycle. `rehearsal/roundtrip.mts` verifies
+the TreeSeed side against a hub with the integration active.
 Place the fixture alongside an installation of the exact packed TreeSeed SDK
 and supply its absolute path. Set the standard PostgreSQL connection variables
 for a disposable server with empty `tree_source`, `tree_destination`, and

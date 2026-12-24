@@ -4,53 +4,62 @@
   "description": "TreeSeed collection exports for Platfolio's Knowledge marketplace",
   "type": "module",
   "license": "Apache-2.0",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/fractalsynapse/treeseed.git",
     "directory": "apps/platfolio"
   },
-  "files": ["dist"],
-  "exports": { "import": "./dist/index.mjs" },
-  "publishConfig": { "access": "public" },
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    "import": "./dist/index.mjs"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "platfolioIntegration": {
     "format": 1,
     "sdk": "1.0.0",
     "entry": "./dist/index.mjs",
-    "capabilities": [{
-      "name": "knowledge-marketplace",
-      "targets": [{ "role": "hub", "process": "api" }],
-      "permissions": [{ "operation": "project-knowledge", "resource": "collection-export", "access": "read" }]
-    }],
-    "productContribution": {
-      "namespace": "treeseed",
-      "sdk": "1.0.0",
-      "schemaDigest": "sha256:1b4dde80265f4998473009ef0a2f0b929966fe1affe77dadcc2b82f379d40f5c",
-      "routeIds": [],
-      "operationIds": [
-        "beginKnowledgePublication",
-        "createKnowledgePublisherGrant",
-        "downloadKnowledgeRelease",
-        "getKnowledgeListing",
-        "getKnowledgePublication",
-        "getKnowledgeRelease",
-        "listKnowledge",
-        "listKnowledgeReleases",
-        "revokeKnowledgePublisherGrant",
-        "searchKnowledge",
-        "uploadKnowledgePublication",
-        "withdrawKnowledgeRelease",
-        "withdrawKnowledgeReleaseAsPublisher"
-      ],
-      "tools": ["platfolio_get_knowledge_release", "platfolio_list_knowledge"]
+    "capabilities": [
+      {
+        "name": "marketplace-catalog",
+        "targets": [
+          {
+            "role": "hub",
+            "process": "api"
+          }
+        ],
+        "permissions": [
+          {
+            "operation": "serve-catalog",
+            "resource": "catalog",
+            "access": "execute"
+          }
+        ]
+      }
+    ],
+    "marketplaceCatalog": {
+      "kind": "knowledge",
+      "title": "Knowledge"
+    },
+    "settings": {
+      "database-url": "credentialRef",
+      "treedx-origin": "string",
+      "treedx-token": "credentialRef"
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && esbuild plugin/index.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/index.mjs",
+    "build": "tsc -p tsconfig.json && esbuild plugin/index.ts --bundle --platform=node --format=esm --target=node22 --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\" --outfile=dist/index.mjs",
     "test": "npm run build && node --test test/*.test.ts"
   },
   "devDependencies": {
     "@platfolio/plugin-sdk": "1.0.0",
-    "esbuild": "0.28.2"
+    "esbuild": "0.28.2",
+    "zod": "^4.6.7"
   }
 }

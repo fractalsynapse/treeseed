@@ -75,7 +75,7 @@ export function platfolioKnowledgeGateway(config: { origin: string; teamId?: str
   async function call(path: string, init?: RequestInit) {
     let response: Response;
     try {
-      response = await request(new URL('/api/v2' + path, base), { ...init, redirect: 'error', signal: AbortSignal.timeout(25_000) });
+      response = await request(new URL('/api/v2/marketplace/catalogs/treeseed' + path, base), { ...init, redirect: 'error', signal: AbortSignal.timeout(25_000) });
     } catch { throw new PublishingError(503, 'The Knowledge marketplace is unavailable.'); }
     if (response.ok) return response;
     await response.body?.cancel().catch(() => {});
