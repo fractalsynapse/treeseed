@@ -48,6 +48,13 @@ existing hub. [TreeDX content storage](../../docs/treedx-content-storage.md)
 
 ## Combined backend rehearsal
 
+Dispatch TreeSeed's Integration workflow on `staging` with the exact
+`staging-commit` input to build a signed preview candidate. It uses the pinned
+Platfolio SDK source, runs the integration tests, and uploads `candidate.json`
+and `integration.tgz` as a short-lived Actions artifact. Review those files
+from Platfolio's staging integration review queue. The preview candidate has
+its own version and the workflow does not publish npm packages or deploy images.
+
 The local assembled-hub rehearsal mounts the packed TreeSeed integration
 through the normal reviewed Cordis lifecycle. `rehearsal/roundtrip.mts` verifies
 the TreeSeed side against a hub with the integration active.
