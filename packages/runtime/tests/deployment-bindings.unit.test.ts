@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
 import { Ajv2020 } from 'ajv/dist/2020.js';
+import { parse } from 'yaml';
 import { treeDxBindingSchema, treeDxBindingValue } from '../../knowledge/src/treedx-binding.ts';
 import { publishingIdentityConfig } from '../src/config.ts';
 
@@ -30,4 +32,25 @@ test('TreeDX provider configuration selects exactly one binding source', () => {
   assert.equal(validate({ repository: 'repo-existing' }), true);
   assert.equal(validate({}), false);
   assert.equal(validate({ fromDeployment: true, repository: 'repo-existing' }), false);
+});
+
+test('the hosted Compose recipe requests the provider-owned repository of a shared app', () => {
+  const recipe = parse(readFileSync(new URL('../../../compose.platfolio.yaml', import.meta.url), 'utf8'));
+  assert.deepEqual(Object.keys(recipe.services), ['app']);
+  assert.deepEqual(recipe['x-platfolio'].dependencies.map(({ capability, modes }: { capability: string; modes: string[] }) =>
+    ({ capability, modes })), [
+    { capability: 'postgresql@1', modes: ['managed'] },
+    { capability: 'oidc@1', modes: ['shared'] },
+    { capability: 'treedx@1', modes: ['shared'] },
+  ]);
+  const storage = recipe['x-platfolio'].dependencies[2];
+  assert.deepEqual(storage, {
+    id: 'book-storage', capability: 'treedx@1', modes: ['shared'],
+    inputs: [
+      { service: 'app', input: 'TREESEED_TREEDX_ORIGIN', output: 'origin' },
+      { service: 'app', input: 'TREESEED_TREEDX_REPOSITORY', output: 'repository-id' },
+      { service: 'app', input: 'TREESEED_TREEDX_CONTENT_TOKEN', output: 'token' },
+    ],
+  });
+  for (const { input } of storage.inputs) assert.equal(recipe.services.app.environment[input], null);
 });
