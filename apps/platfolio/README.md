@@ -24,10 +24,12 @@ The release workflow attests the exact npm tarball from TreeSeed's
 Platfolio's generic catalog signer registry. Apply the reviewed installation
 activation through Platfolio's workspace integration API.
 
-The integration settings under namespace `treeseed` are `database-url`
-for a dedicated PostgreSQL database, `treedx-origin`, and
-`treedx-token` for the private Knowledge tenant. The plugin migrates only its
-own database. Requests are routed under
+The integration settings under namespace `treeseed` are `database-url`,
+`treedx-origin`, and `treedx-token` for the private Knowledge tenant. In
+Platfolio, set `database-url` to `platfolio:database`. Cordis supplies a
+connection to the hub's PostgreSQL with a schema for this catalog. TreeSeed
+owns the catalog's migrations, and TreeDX stores and indexes the exact exports.
+The private staging catalog uses its own schema. Public requests are routed under
 `/api/v2/marketplace/catalogs/treeseed`. The hub's generic catalog directory
 and read tools discover the enabled Knowledge catalog.
 
