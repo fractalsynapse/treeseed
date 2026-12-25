@@ -1,0 +1,29 @@
+import { definePlugin } from '../../../sdk/src/sdk.ts';
+import { standaloneWorkspaceId } from '../../../workspace/src/working-groups.ts';
+import type {} from '../../../knowledge/src/treedx-content-storage.ts';
+import { collectionReleaseXml, publishingCollections, type CollectionDelivery } from '../collections.ts';
+import { collectionKnowledgeOffer } from './default-policy.ts';
+import { knowledgeDeployment } from './deployment.ts';
+import { knowledgePublicationQueue } from './exchange.ts';
+
+export default definePlugin({
+  provides: ['publishingCollections'],
+  inject: ['publishingDatabase', 'publishingPolicy', 'publishingReleaseService', 'publishingWorkingGroups',
+    'publishingBooks', 'workspacePublicRecords', 'treeDxContentStorage'],
+  apply(ctx) {
+    const config = knowledgeDeployment();
+    let deliver: CollectionDelivery | undefined;
+    if (config) {
+      const queue = knowledgePublicationQueue(ctx.treeDxContentStorage, config, standaloneWorkspaceId);
+      deliver = async (db, source, release) => {
+        const artifact = collectionReleaseXml(release);
+        const offer = collectionKnowledgeOffer(config.sourceInstallationId, source.id, source.slug, release, artifact,
+          { summary: release.title, reuseTerms: config.reuseTerms });
+        const locator = await queue.stage(offer, Buffer.from(artifact.xml));
+        await queue.enqueue(db, offer, locator);
+      };
+    }
+    ctx.provide('publishingCollections', publishingCollections(ctx.publishingDatabase, ctx.publishingPolicy,
+      ctx.publishingReleaseService, ctx.publishingWorkingGroups, ctx.publishingBooks, ctx.workspacePublicRecords, deliver));
+  },
+});

@@ -63,7 +63,7 @@ function descriptor(input: unknown): ExchangeDescriptor {
   };
 }
 
-export function platfolioKnowledgeGateway(config: { origin: string; teamId?: string; credential?: string; fetch?: typeof fetch }) {
+export function platfolioKnowledgeGateway(config: { origin: string; teamId?: string; credential?: string; stagingKey?: string; fetch?: typeof fetch }) {
   const base = new URL(config.origin);
   const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(base.hostname);
   if (base.href !== base.origin + '/' || !(base.protocol === 'https:' || base.protocol === 'http:' && loopback)) {
@@ -71,11 +71,14 @@ export function platfolioKnowledgeGateway(config: { origin: string; teamId?: str
   }
   if (Boolean(config.teamId) !== Boolean(config.credential)) throw new Error('Pair the Platfolio team and Knowledge publisher credential together.');
   const team = config.teamId && '/teams/' + id(config.teamId);
+  const catalog = config.stagingKey ? '/api/v2/staging/marketplace/catalogs/treeseed' : '/api/v2/marketplace/catalogs/treeseed';
   const request = config.fetch ?? fetch;
   async function call(path: string, init?: RequestInit) {
     let response: Response;
     try {
-      response = await request(new URL('/api/v2/marketplace/catalogs/treeseed' + path, base), { ...init, redirect: 'error', signal: AbortSignal.timeout(25_000) });
+      const headers = new Headers(init?.headers);
+      if (config.stagingKey) headers.set('X-Platfolio-Staging-Catalog-Key', config.stagingKey);
+      response = await request(new URL(catalog + path, base), { ...init, headers, redirect: 'error', signal: AbortSignal.timeout(25_000) });
     } catch { throw new PublishingError(503, 'The Knowledge marketplace is unavailable.'); }
     if (response.ok) return response;
     await response.body?.cancel().catch(() => {});

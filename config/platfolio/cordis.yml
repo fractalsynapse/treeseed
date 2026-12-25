@@ -1,3 +1,17 @@
 bundles:
   - ../publication/cordis.yml
   - ../bundles/hosted-storage.yml
+required:
+  - knowledgeExchange
+patches:
+  - id: publishing-collections
+    disabled: true
+  - insert:
+      - id: hosted-publishing-collections
+        name: ../../packages/publication/src/knowledge-exchange/automatic-collections.js
+      - id: knowledge-exchange-policy
+        name: ../../packages/publication/src/knowledge-exchange/default-policy.js
+        config: { fromDeployment: true }
+      - id: knowledge-exchange
+        name: ../../packages/publication/src/knowledge-exchange/plugin.js
+        config: { fromDeployment: true }
