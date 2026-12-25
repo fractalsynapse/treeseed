@@ -143,9 +143,18 @@ export function knowledgeExchange<Actor>(pool: Pool, remote: KnowledgeGateway,
     await policy.requireGroup(db, actor, row.group_id, role);
     return row;
   }
-  async function connect(actor: Actor, group: string, selected: ExchangePin) {
+  async function discover(actor: Actor, group: string, query: string, cursor?: string) {
+    await policy.requireGroup(pool, actor, group, 'reader');
+    return remote.search(query, undefined, cursor);
+  }
+  async function review(actor: Actor, group: string, selected: ExchangePin) {
+    await policy.requireGroup(pool, actor, group, 'reader');
+    return remote.release(selected);
+  }
+  async function connect(actor: Actor, group: string, selected: ExchangePin, expectedSha256?: string) {
     await policy.requireGroup(pool, actor, group, 'editor');
     const release = await remote.release(selected);
+    if (expectedSha256 !== undefined && release.descriptor.sha256 !== expectedSha256) throw conflict();
     return inTransaction(pool, async db => {
       await policy.requireGroup(db, actor, group, 'editor');
       const { rows: [row] } = await db.query<{ id: string }>(`
@@ -215,5 +224,5 @@ export function knowledgeExchange<Actor>(pool: Pool, remote: KnowledgeGateway,
     return async () => { clearInterval(timer); await running; };
   }
 
-  return { approvePublication, publication, withdraw, connect, inspect, search, importCopy, poll, watch };
+  return { approvePublication, publication, withdraw, discover, review, connect, inspect, search, importCopy, poll, watch };
 }

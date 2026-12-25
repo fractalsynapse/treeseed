@@ -3,8 +3,9 @@ import {mkdir, writeFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
 import {TreeDxClient} from '@treeseed/treedx';
-import {resolveProfile, type PluginPlan} from '@fractalsynapse/treeseed/profile';
-import {migrateProfile, mountProfile} from '@fractalsynapse/treeseed/runtime';
+import {stringify} from 'yaml';
+import {profileLock, resolveLockedProfile, resolveProfile, type PluginPlan} from '@fractalsynapse/treeseed/profile';
+import {migrateProfile, mountProfile, runPluginCommand} from '@fractalsynapse/treeseed/runtime';
 
 import type { Context } from 'cordis';
 import type {} from '@fractalsynapse/treeseed/publishing/knowledge-exchange';
@@ -48,10 +49,14 @@ patches:
       - id: exchange
         name: "@fractalsynapse/treeseed/publishing/knowledge-exchange"
         config: { origin: "${origin}"${side==='source' ? `, teamId: "${teamId}", outboundRepository: "${repo.repoId}"` : ''} }
+      - id: exchange-commands
+        name: "@fractalsynapse/treeseed/publishing/knowledge-exchange/commands"
 `);
     process.env.PGDATABASE='tree_' + side;
     process.env.TREESEED_TREEDX_REPOSITORY = repo.repoId;
-    const plan = await resolveProfile(filename);
+    const resolved = await resolveProfile(filename);
+    await writeFile(home+'/cordis.lock.yml', stringify(profileLock(resolved)));
+    const plan = await resolveLockedProfile(filename);
     plans.set(side, { profile: plan, repository: repo.repoId });
     await migrateProfile(plan);
   }
@@ -90,20 +95,47 @@ patches:
     await ctx.publishingWorkingGroups.createGroup(actor,'Publisher group');
     const { id: group } = (await ctx.publishingWorkingGroups.groups(actor))[0]!;
     const id=await ctx.publishingCollections.createCollection(actor,group,'Handbook','handbook');
-    return {...await publish(ctx,group,null,id,'# riverbank revision A\n'),group,id};
+    return {...await publish(ctx,group,null,id,'# roundtripriverbank revision A\n'),group,id};
   });
 
   const imported=await hub('destination',async ctx=>{
     await ctx.publishingWorkingGroups.createGroup(actor,'Readers');
     const { id: group } = (await ctx.publishingWorkingGroups.groups(actor))[0]!;
-    const connected=await ctx.knowledgeExchange.connect(actor,group,first.receipt);
+    const editor = { id: 'destination-editor', email: 'editor@example.invalid' };
+    await ctx.publishingDatabase.query('INSERT INTO tree_users (id,email) VALUES ($1,$2)', [editor.id,editor.email]);
+    await ctx.publishingWorkingGroups.setMember(actor,group,editor.email,'reader');
+
+    async function command<Result>(operation: string, ...args: string[]): Promise<Result> {
+      let output: string | undefined;
+      const log = console.log;
+      console.log = (line: string) => { output = line; };
+      try {
+        await runPluginCommand(plans.get('destination')!.profile, 'knowledge ' + operation, ['--account',editor.email,...args]);
+        return JSON.parse(output!) as Result;
+      } finally { console.log = log; }
+    }
+
+    const exactPin = ['--group',group,'--listing',first.receipt.listingId,'--release',first.receipt.releaseId];
+    const found = await command<Awaited<ReturnType<typeof ctx.knowledgeExchange.discover>>>('find','--group',group,'--query','roundtripriverbank');
+    assert.deepEqual(found.items.map(hit=>[hit.listingId,hit.releaseId,hit.editionId]),
+      [[first.receipt.listingId,first.receipt.releaseId,first.edition]]);
+    const reviewed = await command<Awaited<ReturnType<typeof ctx.knowledgeExchange.review>>>('review',...exactPin);
+    assert.equal(reviewed.descriptor.sha256,first.exact.sha256);
+    await assert.rejects(command('pin',...exactPin,'--sha256',reviewed.descriptor.sha256),/group role/);
+
+    await ctx.publishingWorkingGroups.setMember(actor,group,editor.email,'editor');
+    await assert.rejects(command('pin',...exactPin,'--sha256','0'.repeat(64)),/differs from the reviewed exchange/);
+    const connected = await command<Awaited<ReturnType<typeof ctx.knowledgeExchange.connect>>>('pin',...exactPin,'--sha256',reviewed.descriptor.sha256);
     assert.equal(connected.release.descriptor.sha256,first.exact.sha256);
-    assert.deepEqual((await ctx.knowledgeExchange.search(actor,connected.id,'riverbank')).items.map(hit=>hit.editionId),[first.edition]);
-    const copy=await ctx.knowledgeExchange.importCopy(actor,connected.id,connected.release.descriptor.sha256);
-    assert.deepEqual(await ctx.knowledgeExchange.importCopy(actor,connected.id,connected.release.descriptor.sha256),copy);
+    assert.deepEqual((await ctx.knowledgeExchange.search(actor,connected.id,'roundtripriverbank')).items.map(hit=>hit.editionId),[first.edition]);
+    const importArgs = ['--connection',connected.id,'--sha256',reviewed.descriptor.sha256];
+    const copy=await command<Awaited<ReturnType<typeof ctx.knowledgeExchange.importCopy>>>('import',...importArgs);
+    assert.deepEqual(await command('import',...importArgs),copy);
     assert.equal(copy.editions[0]!.sourceEditionId,first.edition);
     const [{body}]=(await ctx.publishingDatabase.query("SELECT content->'marketplaceSource' AS body FROM document_editions WHERE id=$1",[copy.editions[0]!.localEditionId])).rows;
     assert.equal(body.releaseId,first.receipt.releaseId);
+    assert.equal(body.checksum,reviewed.descriptor.sha256);
+    assert.equal(body.citation,reviewed.descriptor.citation);
     return connected;
   });
 
@@ -112,7 +144,7 @@ patches:
   assert.notEqual(second.receipt.releaseId,first.receipt.releaseId);
   await hub('destination',async ctx=>{
     assert.equal((await ctx.knowledgeExchange.inspect(actor,imported.id)).release.id,first.receipt.releaseId);
-    assert.equal((await ctx.knowledgeExchange.search(actor,imported.id,'riverbank')).items.length,1);
+    assert.equal((await ctx.knowledgeExchange.search(actor,imported.id,'roundtripriverbank')).items.length,1);
   });
   await hub('source',async ctx=>{
     await ctx.publishingCollections.withdraw(actor,first.id,first.release.id);

@@ -5,16 +5,20 @@ import { releaseService } from '../src/release-service.ts';
 import { knowledgeDeployment } from '../src/knowledge-exchange/deployment.ts';
 import { platfolioKnowledgeGateway } from '../src/knowledge-exchange/gateway.ts';
 
-test('hosted Knowledge delivery stays off without pairing and rejects partial pairing', () => {
+test('hosted Knowledge accepts read-only catalog access and rejects partial publisher pairing', () => {
   const binding = {
     TREESEED_DEPLOY_PROFILE: 'hosted',
     TREESEED_ORIGIN: 'https://tree.example.test',
     TREESEED_TREEDX_REPOSITORY: 'repo_test',
   };
   assert.equal(knowledgeDeployment(binding), undefined);
-  assert.throws(() => knowledgeDeployment({
-    ...binding, TREESEED_PLATFOLIO_KNOWLEDGE_ORIGIN: 'https://preview.example.test',
-  }), /requires an origin, team/);
+  const origin = 'https://preview.example.test';
+  assert.deepEqual(knowledgeDeployment({ ...binding, TREESEED_PLATFOLIO_KNOWLEDGE_ORIGIN: origin }), { origin, stagingKey: undefined });
+  assert.deepEqual(knowledgeDeployment({ ...binding, TREESEED_PLATFOLIO_KNOWLEDGE_ORIGIN: origin,
+    TREESEED_PLATFOLIO_KNOWLEDGE_STAGING_ACCESS_KEY: 'fixture' }), { origin, stagingKey: 'fixture' });
+  assert.throws(() => knowledgeDeployment({ ...binding, TREESEED_PLATFOLIO_KNOWLEDGE_STAGING_ACCESS_KEY: 'fixture' }), /marketplace origin/);
+  assert.throws(() => knowledgeDeployment({ ...binding, TREESEED_PLATFOLIO_KNOWLEDGE_ORIGIN: origin,
+    TREESEED_PLATFOLIO_KNOWLEDGE_TEAM_ID: 'preview-team' }), /requires an origin, team/);
   assert.ok(knowledgeDeployment({
     ...binding,
     TREESEED_PLATFOLIO_KNOWLEDGE_ORIGIN: 'https://preview.example.test',
@@ -23,7 +27,7 @@ test('hosted Knowledge delivery stays off without pairing and rejects partial pa
     TREESEED_PLATFOLIO_KNOWLEDGE_REUSE_TERMS: 'Test fixture',
     TREESEED_PLATFOLIO_KNOWLEDGE_PUBLISHER_ACCESS_TOKEN: 'kp_' + 't'.repeat(43),
     TREESEED_PLATFOLIO_KNOWLEDGE_STAGING_ACCESS_KEY: 'fixture',
-  }));
+  })?.publisher);
 });
 
 test('Knowledge withdrawal sends credentials to the selected private or public route only', async () => {

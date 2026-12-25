@@ -90,6 +90,7 @@
     "./publishing/treedx-content-storage": "./dist/packages/knowledge/src/treedx-content-storage.js",
     "./publishing/knowledge-exchange": "./dist/packages/publication/src/knowledge-exchange/plugin.js",
     "./publishing/knowledge-exchange/default-policy": "./dist/packages/publication/src/knowledge-exchange/default-policy.js",
+    "./publishing/knowledge-exchange/commands": "./dist/packages/publication/src/knowledge-exchange/commands.js",
     "./publishing/knowledge-exchange/gateway": "./dist/packages/publication/src/knowledge-exchange/gateway.js",
     "./publishing/treedx-edition-backfill": "./dist/packages/knowledge/src/treedx-edition-backfill.js",
     "./xml/historical-restore": "./dist/packages/knowledge/src/xml/historical-restore.js",

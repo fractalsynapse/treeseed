@@ -33,12 +33,13 @@ export default definePlugin({
   },
   apply(ctx, value) {
     const selection = value as { origin: string; teamId?: string; outboundRepository?: string } | { fromDeployment: true };
+    const deployment = 'fromDeployment' in selection ? knowledgeDeployment() : undefined;
     const config = 'fromDeployment' in selection
-      ? knowledgeDeployment() ?? { origin: 'https://api.platfolio.dev' }
+      ? { origin: deployment?.origin ?? 'https://api.platfolio.dev', stagingKey: deployment?.stagingKey, ...deployment?.publisher }
       : { ...selection, credential: selection.teamId ? process.env.TREESEED_PLATFOLIO_KNOWLEDGE_PUBLISHER?.trim() : undefined };
     const gateway = platfolioKnowledgeGateway(config);
     const exchange = knowledgeExchange(ctx.publishingDatabase, gateway, ctx.knowledgeExchangePolicy, ctx.treeDxContentStorage, config);
     ctx.provide('knowledgeExchange', exchange);
-    if ('teamId' in config && config.teamId && ctx.treeseedMode === 'serve') ctx.effect(exchange.watch);
+    if (config.teamId && ctx.treeseedMode === 'serve') ctx.effect(exchange.watch);
   },
 });

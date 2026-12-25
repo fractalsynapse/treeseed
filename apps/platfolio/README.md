@@ -52,9 +52,11 @@ and uses the exact public collection and existing XML review services.
 Configure its `sourceInstallationId` to match the publisher grant. Configure
 the exchange plugin with `origin`, and with `teamId` and `outboundRepository`
 when publishing. Place the grant in `TREESEED_PLATFOLIO_KNOWLEDGE_PUBLISHER`.
-A consuming profile can resolve and connect exact releases without a
-publisher grant. The profile controls which authorized operations use
-`knowledgeExchange`.
+A consuming profile can discover, review, pin, and import exact releases
+without a publisher grant. The selected exchange policy authorizes group
+operations and performs the import transaction. The hosted TreeSeed profile
+selects the standalone operator command provider.
+[Hosted Knowledge consumption](../../docs/platfolio.md#consume-an-exact-knowledge-release)
 
 Configure TreeSeed’s storage and migration independently before switching an
 existing hub. [TreeDX content storage](../../docs/treedx-content-storage.md)

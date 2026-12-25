@@ -58,6 +58,33 @@ TreeDX repository. The worker retries against the selected catalog. A source
 withdrawal queues withdrawal of the same marketplace release. Releases
 published before pairing require a separate publication decision.
 
+### Consume an exact Knowledge release
+
+Set `TREESEED_PLATFOLIO_KNOWLEDGE_ORIGIN` on the hosted profile. For preview,
+also supply `TREESEED_PLATFOLIO_KNOWLEDGE_STAGING_ACCESS_KEY` from the Vault.
+A consuming hub needs no team pairing or publisher token. Configure the
+profile and apply its migrations before running Knowledge commands.
+
+Run the commands from a trusted TreeSeed installation shell. Pass the
+verified email of an existing local account with `--account`. Discovery and
+review require group read access. Pinning and importing require group edit
+access. The CLI resolves the account and role in the destination's database.
+
+```sh
+trsd --profile hosted knowledge find --account "$ACCOUNT" --group "$GROUP" --query "$QUERY"
+trsd --profile hosted knowledge review --account "$ACCOUNT" --group "$GROUP" --listing "$LISTING" --release "$RELEASE"
+trsd --profile hosted knowledge pin --account "$ACCOUNT" --group "$GROUP" --listing "$LISTING" --release "$RELEASE" --sha256 "$SHA"
+trsd --profile hosted knowledge import --account "$ACCOUNT" --connection "$CONNECTION" --sha256 "$SHA"
+```
+
+Use the exact IDs from discovery. Review the citation, editions, reuse terms,
+and SHA-256 before confirming the pin. Supply the saved connection ID and
+reviewed SHA-256 to import. TreeSeed verifies the exact XML and returns the
+source-to-local edition mapping. Repeating the command returns the same
+receipt. Use `knowledge inspect` or `knowledge search` with the connection ID
+to check availability or search the pinned release. Explicit withdrawal
+makes the pin unavailable and preserves its citation and editable copies.
+
 ## Identity and maintenance
 
 When hosting Keycloak for TreeSeed, build the themed identity image with `npm run deployment -- prepare` followed by `docker compose build identity` from the repository root. Set `TREESEED_ORIGIN` in the identity container so the login pages can link back to the application. Choose `treeseed` as the realm’s login theme in Realm settings → Themes. Fresh local Compose installations choose it on realm import. If the local realm already exists, select the theme in the console after rebuilding the identity container. [Shared Keycloak image](../config/deployment/keycloak.Dockerfile) · [Theme source](../config/keycloak/themes/treeseed/login)
