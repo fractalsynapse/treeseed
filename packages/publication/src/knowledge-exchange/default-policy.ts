@@ -48,7 +48,7 @@ export default definePlugin({
   },
   apply(ctx, config) {
     const source = config as { sourceInstallationId: string } | { fromDeployment: true };
-    const sourceInstallationId = 'fromDeployment' in source ? knowledgeDeployment()?.sourceInstallationId : source.sourceInstallationId;
+    const sourceInstallationId = 'fromDeployment' in source ? knowledgeDeployment()?.publisher?.sourceInstallationId : source.sourceInstallationId;
     const collections = ctx.publishingCollections;
     const transfers = ctx.publishingTransfers;
     const policy: KnowledgeExchangePolicy<Actor> = {

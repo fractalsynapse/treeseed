@@ -13,12 +13,13 @@ export default definePlugin({
   apply(ctx) {
     const config = knowledgeDeployment();
     let deliver: CollectionDelivery | undefined;
-    if (config) {
-      const queue = knowledgePublicationQueue(ctx.treeDxContentStorage, config, standaloneWorkspaceId);
+    if (config?.publisher) {
+      const { sourceInstallationId, reuseTerms, outboundRepository } = config.publisher;
+      const queue = knowledgePublicationQueue(ctx.treeDxContentStorage, { origin: config.origin, outboundRepository }, standaloneWorkspaceId);
       deliver = async (db, source, release) => {
         const artifact = collectionReleaseXml(release);
-        const offer = collectionKnowledgeOffer(config.sourceInstallationId, source.id, source.slug, release, artifact,
-          { summary: release.title, reuseTerms: config.reuseTerms });
+        const offer = collectionKnowledgeOffer(sourceInstallationId, source.id, source.slug, release, artifact,
+          { summary: release.title, reuseTerms });
         const locator = await queue.stage(offer, Buffer.from(artifact.xml));
         await queue.enqueue(db, offer, locator);
       };

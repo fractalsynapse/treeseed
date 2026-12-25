@@ -15,3 +15,5 @@ patches:
       - id: knowledge-exchange
         name: ../../packages/publication/src/knowledge-exchange/plugin.js
         config: { fromDeployment: true }
+      - id: knowledge-commands
+        name: ../../packages/publication/src/knowledge-exchange/commands.js
