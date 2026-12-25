@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { collectionReleaseXml, publishingCollections } from '../src/collections.ts';
+import { releaseService } from '../src/release-service.ts';
 import { knowledgeDeployment } from '../src/knowledge-exchange/deployment.ts';
 import { platfolioKnowledgeGateway } from '../src/knowledge-exchange/gateway.ts';
 
@@ -45,4 +47,51 @@ test('Knowledge withdrawal sends credentials to the selected private or public r
     assert.equal(sent.headers.get('X-Platfolio-Staging-Catalog-Key'), stagingKey ?? null);
     assert.equal(sent.headers.get('Idempotency-Key'), 'reviewed-withdrawal');
   }
+});
+
+test('collection confirmation queues the same XML exported from the persisted release', async () => {
+  const source = { id: '38cf869f-d792-40a6-aa63-ae684f40ca6f', slug: 'fixture', title: 'Fixture', group_id: 'group' };
+  const now = new Date('2026-12-25T00:00:00Z');
+  const releaseId = '4bfd1a21-84cd-4609-ba06-ecc8b8ad92dd';
+  const edition = { id: 'edition', book_id: 'book', number: 1, title: 'Book', markdown: 'Body\r\n', related: null };
+  // The stored JSONB representation can reorder fields in the embedded XML record.
+  const storedEdition = { id: 'edition', title: 'Book', number: 1, book_id: 'book', related: null, markdown: 'Body\r\n' };
+  const payload = { title: source.title, manifest: [storedEdition], markdown: 'Stored book' };
+  const db = { async query() { return { rows: [source] }; }, release() {} };
+  const review = { preview: { collectionId: source.id, pins: [edition.id], digest: 'digest', canPublish: true },
+    expires_at: new Date(now.getTime() + 60_000), now };
+  let persisted = false;
+  let queued: string | undefined;
+  type Parts = Parameters<typeof publishingCollections>;
+  const collections = publishingCollections(
+    { async connect() { return db; } } as unknown as Parts[0],
+    {} as Parts[1],
+    {
+      ...releaseService,
+      async lockReleases() {},
+      async readReviewState() { return review; },
+      async reviewRelease() { return { state: 'unpublished' }; },
+      projectedReview(projection: unknown) { return { projection, digest: 'digest', blockers: [] }; },
+      async saveRelease() { persisted = true; },
+      async findRelease(transaction: unknown) {
+        assert.equal(transaction, db);
+        assert.equal(persisted, true);
+        return { id: releaseId, slug: source.slug, payload, created_at: now, withdrawn_at: null };
+      },
+    } as unknown as Parts[2],
+    { async requireRole() {} } as unknown as Parts[3],
+    { async pinnedEditions() { return [edition]; } } as unknown as Parts[4],
+    { async get() {
+      return { kind: 'collection', id: releaseId, title: source.title, manifest: payload.manifest,
+        bodyMarkdown: payload.markdown, publishedAt: now.toISOString() };
+    } } as unknown as Parts[5],
+    async (transaction, _source, release) => {
+      assert.equal(transaction, db);
+      queued = collectionReleaseXml(release).xml;
+    },
+  );
+  await collections.publish({ id: 'publisher', email: 'publisher@example.test', administrator: true } as never, source.id, releaseId);
+  const exported = await collections.exportPublicRelease(source.slug, releaseId);
+  assert.notEqual(collectionReleaseXml({ ...exported.release, manifest: [edition] } as never).xml, exported.artifact.xml);
+  assert.equal(queued, exported.artifact.xml);
 });

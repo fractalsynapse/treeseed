@@ -100,7 +100,7 @@ export function publishingCollections(
           const markdown = [`# ${reviewed.title}`, ...manifest.map(item => `## ${item.title} · Edition ${item.number}\n\n${item.markdown}`)].join('\n\n') + '\n';
           await releases.saveRelease(db, scope(actor), { id: reviewId, series: series(reviewed, reviewId), reviewId,
             projection: { title: reviewed.title, manifest, markdown }, now });
-          await deliver?.(db, reviewed, { id: reviewId, title: reviewed.title, manifest, markdown, created_at: now, withdrawn_at: null });
+          if (deliver) await deliver(db, reviewed, await storedRelease(db, reviewId, reviewed.slug));
           return result;
         },
         reject(reason) {
@@ -149,12 +149,16 @@ export function publishingCollections(
   async function exportCollectionForExchange(actor: Actor, collectionId: string, releaseId: string, db: Database) {
     const source = await collection(actor, collectionId, 'publisher', db);
     if (db !== pool) await releases.lockReleases(db, workspaceId);
+    const release = await storedRelease(db, releaseId, source.slug);
+    return { collectionId: source.id, slug: source.slug, release, artifact: collectionReleaseXml(release) };
+  }
+
+  async function storedRelease(db: Database, releaseId: string, slug: string): Promise<Release> {
     const row = await releases.findRelease<Pick<Release, 'title' | 'manifest' | 'markdown'>>(db, workspaceId, recordId(releaseId));
-    if (!row || row.slug !== source.slug || row.withdrawn_at || !Array.isArray(row.payload.manifest)) {
+    if (!row || row.slug !== slug || row.withdrawn_at || !Array.isArray(row.payload.manifest)) {
       throw new PublishingError(404, 'Release unavailable.');
     }
-    const release: Release = { id: row.id, ...row.payload, created_at: row.created_at, withdrawn_at: row.withdrawn_at };
-    return { collectionId: source.id, slug: source.slug, release, artifact: collectionReleaseXml(release) };
+    return { id: row.id, ...row.payload, created_at: row.created_at, withdrawn_at: null };
   }
 
   async function publicLibrary() {
