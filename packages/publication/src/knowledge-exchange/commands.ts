@@ -18,7 +18,8 @@ const commands = {
   'knowledge import': { connection: read, sha256: read },
 };
 type Command = keyof typeof commands;
-const commandRequires = Object.fromEntries(Object.keys(commands).map(id => [id, ['publishingDatabase', 'knowledgeExchange']]));
+const inject = ['publishingDatabase', 'knowledgeExchange'];
+const commandRequires = Object.fromEntries(Object.keys(commands).map(id => [id, [...inject]]));
 
 function required(value: string | undefined, name: string) {
   if (!value?.trim()) throw new PublishingError(400, 'Provide --' + name + '.');
@@ -52,6 +53,7 @@ function selected(values: Record<string, string | undefined>) {
 }
 
 export default definePlugin({
+  inject,
   commandRequires,
   commands: defineCommands(ctx => ({ db: ctx.publishingDatabase, exchange: ctx.knowledgeExchange }), {
     'knowledge find': command('knowledge find', ({ exchange }, actor, values) =>
