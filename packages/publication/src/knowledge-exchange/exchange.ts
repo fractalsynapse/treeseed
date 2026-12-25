@@ -40,23 +40,20 @@ function same(offer: ExchangeOffer, xml: Buffer) {
   return offer.descriptor.sha256 === exchangeChecksum(xml) && offer.descriptor.bytes === xml.byteLength;
 }
 
-export function knowledgeExchange<Actor>(pool: Pool, remote: KnowledgeGateway,
-  policy: KnowledgeExchangePolicy<Actor>, storage: TreeDxContentStorage, config: { origin: string; outboundRepository?: string }) {
-  const scope = [new URL(config.origin).origin, policy.workspaceId];
-  const scoped = 'marketplace_origin=$1 AND workspace_id=$2';
-
-  async function approvePublication(actor: Actor, sourceCollectionId: string, sourceReleaseId: string, summary: string, reuseTerms: string) {
-    if (!config.outboundRepository) throw new PublishingError(403, 'Configure an outbound Knowledge repository before publishing.');
-    if (summary.length > 2000 || !reuseTerms.trim() || reuseTerms.length > 2000) throw new PublishingError(400, 'Provide the reuse terms for this export.');
-    const terms = { summary, reuseTerms };
-    const { offer, xml } = await policy.source(pool, actor, sourceCollectionId, sourceReleaseId, terms);
-    if (!same(offer, xml)) throw conflict();
-    const stageKey = JSON.stringify(['marketplace-export', ...scope, sourceCollectionId, sourceReleaseId]);
-    const [locator] = await storage.stage(config.outboundRepository, stageKey, [{ path: 'collection.xml', bytes: xml }]);
-    if (!locator) throw new PublishingError(503, 'The exact Knowledge export could not be retained.');
-    return inTransaction(pool, async db => {
-      const current = await policy.source(db, actor, sourceCollectionId, sourceReleaseId, terms);
-      if (!current.xml.equals(xml) || !isDeepStrictEqual(offer, current.offer)) throw conflict();
+export function knowledgePublicationQueue(storage: TreeDxContentStorage, config: { origin: string; outboundRepository?: string }, workspaceId: string) {
+  const scope = [new URL(config.origin).origin, workspaceId];
+  return {
+    async stage(offer: ExchangeOffer, xml: Buffer) {
+      if (!config.outboundRepository) throw new PublishingError(403, 'Configure an outbound Knowledge repository before publishing.');
+      if (!same(offer, xml)) throw conflict();
+      const { sourceCollectionId, sourceReleaseId } = offer.descriptor;
+      const stageKey = JSON.stringify(['marketplace-export', ...scope, sourceCollectionId, sourceReleaseId]);
+      const [locator] = await storage.stage(config.outboundRepository, stageKey, [{ path: 'collection.xml', bytes: xml }]);
+      if (!locator) throw new PublishingError(503, 'The exact Knowledge export could not be retained.');
+      return locator;
+    },
+    async enqueue(db: Reader, offer: ExchangeOffer, locator: ContentPointer) {
+      const { sourceCollectionId, sourceReleaseId } = offer.descriptor;
       const { rows: [saved] } = await db.query<{ id: string }>(`
         INSERT INTO tree_knowledge_publications AS p (id, marketplace_origin, workspace_id, source_collection_id, source_release_id, offer, locator)
         VALUES ($3,$1,$2,$4,$5,$6,$7) ON CONFLICT (marketplace_origin, workspace_id, source_collection_id, source_release_id)
@@ -64,6 +61,26 @@ export function knowledgeExchange<Actor>(pool: Pool, remote: KnowledgeGateway,
       [...scope, randomUUID(), sourceCollectionId, sourceReleaseId, offer, locator]);
       if (!saved) throw conflict();
       return saved.id;
+    },
+  };
+}
+
+export function knowledgeExchange<Actor>(pool: Pool, remote: KnowledgeGateway,
+  policy: KnowledgeExchangePolicy<Actor>, storage: TreeDxContentStorage, config: { origin: string; outboundRepository?: string }) {
+  const scope = [new URL(config.origin).origin, policy.workspaceId];
+  const scoped = 'marketplace_origin=$1 AND workspace_id=$2';
+  const queue = knowledgePublicationQueue(storage, config, policy.workspaceId);
+
+  async function approvePublication(actor: Actor, sourceCollectionId: string, sourceReleaseId: string, summary: string, reuseTerms: string) {
+    if (!config.outboundRepository) throw new PublishingError(403, 'Configure an outbound Knowledge repository before publishing.');
+    if (summary.length > 2000 || !reuseTerms.trim() || reuseTerms.length > 2000) throw new PublishingError(400, 'Provide the reuse terms for this export.');
+    const terms = { summary, reuseTerms };
+    const { offer, xml } = await policy.source(pool, actor, sourceCollectionId, sourceReleaseId, terms);
+    const locator = await queue.stage(offer, xml);
+    return inTransaction(pool, async db => {
+      const current = await policy.source(db, actor, sourceCollectionId, sourceReleaseId, terms);
+      if (!current.xml.equals(xml) || !isDeepStrictEqual(offer, current.offer)) throw conflict();
+      return queue.enqueue(db, offer, locator);
     });
   }
 

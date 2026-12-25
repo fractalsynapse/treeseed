@@ -6,9 +6,28 @@ import { knowledgeFileLimits, readKnowledgeFile } from '../../../knowledge/src/x
 import { publishingXmlFormat } from '../../../knowledge/src/xml/transfer-format.ts';
 import type { Actor } from '../../../access/src/publishing-identity.ts';
 import type {} from '../collections.ts';
+import type { Release } from '../collections.ts';
+import { knowledgeDeployment } from './deployment.ts';
 import type {} from '../publishing-transfers.ts';
 import type {} from './plugin.ts';
 import type { KnowledgeExchangePolicy } from './exchange.ts';
+
+export function collectionKnowledgeOffer(sourceInstallationId: string, collectionId: string, slug: string, release: Release,
+  artifact: { sha256: string; bytes: number }, { summary, reuseTerms }: { summary: string; reuseTerms: string }) {
+  const origin = publishingOrigin();
+  if (origin.protocol !== 'https:') throw new PublishingError(400, 'Knowledge publishing requires a public HTTPS TreeSeed origin.');
+  const citation = new URL('/read/' + encodeURIComponent(slug) + '/' + encodeURIComponent(release.id), origin).href;
+  return {
+    title: release.title,
+    summary,
+    descriptor: {
+      sourceInstallationId, sourceCollectionId: collectionId, sourceReleaseId: release.id, citation, reuseTerms,
+      format: 'treeseed-collection-xml/1' as const, sha256: artifact.sha256, bytes: artifact.bytes,
+      editions: release.manifest.map(edition => ({ editionId: edition.id, bookId: edition.book_id,
+        number: edition.number, title: edition.title, citation })),
+    },
+  };
+}
 
 export default definePlugin({
   catalogScoped: true,
@@ -17,12 +36,19 @@ export default definePlugin({
   provides: ['knowledgeExchangePolicy'],
   configSchema: {
     type: 'object',
-    properties: { sourceInstallationId: { type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$' } },
-    required: ['sourceInstallationId'],
+    properties: {
+      sourceInstallationId: { type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$' },
+      fromDeployment: { const: true },
+    },
+    oneOf: [
+      { properties: { sourceInstallationId: true }, required: ['sourceInstallationId'] },
+      { properties: { fromDeployment: true }, required: ['fromDeployment'] },
+    ],
     additionalProperties: false,
   },
   apply(ctx, config) {
-    const { sourceInstallationId } = config as { sourceInstallationId: string };
+    const source = config as { sourceInstallationId: string } | { fromDeployment: true };
+    const sourceInstallationId = 'fromDeployment' in source ? knowledgeDeployment()?.sourceInstallationId : source.sourceInstallationId;
     const collections = ctx.publishingCollections;
     const transfers = ctx.publishingTransfers;
     const policy: KnowledgeExchangePolicy<Actor> = {
@@ -35,20 +61,10 @@ export default definePlugin({
         await collections.collection(actor, id, 'publisher', db);
       },
       async source(db, actor, collectionId, releaseId, { summary, reuseTerms }) {
+        if (!sourceInstallationId) throw new PublishingError(403, 'Pair this hub to a Knowledge publisher team first.');
         const { artifact, release, slug } = await collections.exportCollectionForExchange(actor, collectionId, releaseId, db);
-        const origin = publishingOrigin();
-        if (origin.protocol !== 'https:') throw new PublishingError(400, 'Knowledge publishing requires a public HTTPS TreeSeed origin.');
-        const citation = new URL('/read/' + encodeURIComponent(slug) + '/' + encodeURIComponent(release.id), origin).href;
-        return { offer: {
-          title: release.title,
-          summary,
-          descriptor: {
-            sourceInstallationId, sourceCollectionId: collectionId, sourceReleaseId: release.id, citation, reuseTerms,
-            format: 'treeseed-collection-xml/1', sha256: artifact.sha256, bytes: artifact.bytes,
-            editions: release.manifest.map(edition => ({ editionId: edition.id, bookId: edition.book_id,
-              number: edition.number, title: edition.title, citation })),
-          },
-        }, xml: Buffer.from(artifact.xml) };
+        return { offer: collectionKnowledgeOffer(sourceInstallationId, collectionId, slug, release, artifact, { summary, reuseTerms }),
+          xml: Buffer.from(artifact.xml) };
       },
       withdrawSource: (actor, collectionId, releaseId, enqueue) => collections.withdrawWith(actor, collectionId, releaseId, enqueue),
       async importReviewed(actor, group, marketplaceOrigin, release, xml, key, retain) {

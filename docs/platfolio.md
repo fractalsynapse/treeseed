@@ -36,6 +36,28 @@ XML in a private R2 bucket. TreeSeed book and edition storage uses TreeDX on
 the spoke.
 [TreeDX storage](treedx-content-storage.md) · [Knowledge adapter](../apps/platfolio/README.md)
 
+### Automatic Knowledge distribution
+
+The hosted Cordis profile can pair an installation to a Knowledge publisher
+team. Add the following app inputs to the hosting recipe when enabling it.
+Keep the publisher token and the preview access key in the spoke Vault.
+
+| Input | Value |
+| --- | --- |
+| `TREESEED_PLATFOLIO_KNOWLEDGE_ORIGIN` | HTTPS origin of the Platfolio API |
+| `TREESEED_PLATFOLIO_KNOWLEDGE_TEAM_ID` | Paired publisher team ID |
+| `TREESEED_PLATFOLIO_KNOWLEDGE_INSTALLATION_ID` | Stable source ID on the publisher grant |
+| `TREESEED_PLATFOLIO_KNOWLEDGE_REUSE_TERMS` | Reuse terms applied to the installation’s syndicated collections |
+| `TREESEED_PLATFOLIO_KNOWLEDGE_PUBLISHER_ACCESS_TOKEN` | Publisher grant for that source ID and the TreeSeed HTTPS origin |
+| `TREESEED_PLATFOLIO_KNOWLEDGE_STAGING_ACCESS_KEY` | Preview-only access key when targeting a private staging catalog |
+
+After pairing, a collection release confirmed by an authorized publisher
+queues its exact XML for delivery. TreeSeed records the publication and the
+delivery intent in one transaction and retains the XML in its existing
+TreeDX repository. The worker retries against the selected catalog. A source
+withdrawal queues withdrawal of the same marketplace release. Releases
+published before pairing require a separate publication decision.
+
 ## Identity and maintenance
 
 When hosting Keycloak for TreeSeed, build the themed identity image with `npm run deployment -- prepare` followed by `docker compose build identity` from the repository root. Set `TREESEED_ORIGIN` in the identity container so the login pages can link back to the application. Choose `treeseed` as the realm’s login theme in Realm settings → Themes. Fresh local Compose installations choose it on realm import. If the local realm already exists, select the theme in the console after rebuilding the identity container. [Shared Keycloak image](../config/deployment/keycloak.Dockerfile) · [Theme source](../config/keycloak/themes/treeseed/login)
