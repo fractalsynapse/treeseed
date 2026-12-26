@@ -7,6 +7,7 @@ type HostedDependency = {
   modes: ('managed' | 'shared' | 'bundled')[];
   bundledService?: string;
   callbackPaths?: string[];
+  credentialOutputs?: Record<string, 'value' | 'secret'>;
   inputs: { service: string; input: string; output: string }[];
 };
 export interface Deployment {

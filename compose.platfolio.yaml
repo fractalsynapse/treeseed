@@ -31,10 +31,10 @@ services:
       TREESEED_IDENTITY_ORIGIN: null
       TREESEED_OIDC_CLIENT_ID: null
       TREESEED_TREEDX_ORIGIN: null
-      TREESEED_PROFILE: hosted
-      TREESEED_ADMIN_EMAIL: null
       TREESEED_TREEDX_REPOSITORY: null
       TREESEED_TREEDX_CONTENT_TOKEN: null
+      TREESEED_PROFILE: hosted
+      TREESEED_ADMIN_EMAIL: null
     x-platfolio:
       public: true
       healthPath: /readyz
@@ -67,7 +67,16 @@ x-platfolio:
       capability: treedx@1
       modes:
         - shared
+      credentialOutputs:
+        repository: value
+        token: secret
       inputs:
         - service: app
           input: TREESEED_TREEDX_ORIGIN
           output: origin
+        - service: app
+          input: TREESEED_TREEDX_REPOSITORY
+          output: repository
+        - service: app
+          input: TREESEED_TREEDX_CONTENT_TOKEN
+          output: token

@@ -47,7 +47,10 @@ test('the hosted Compose recipe bundles postgres and declares the shared depende
   ]);
   assert.deepEqual(recipe['x-platfolio'].dependencies[1].inputs, [
     { service: 'app', input: 'TREESEED_TREEDX_ORIGIN', output: 'origin' },
+    { service: 'app', input: 'TREESEED_TREEDX_REPOSITORY', output: 'repository' },
+    { service: 'app', input: 'TREESEED_TREEDX_CONTENT_TOKEN', output: 'token' },
   ]);
+  assert.deepEqual(recipe['x-platfolio'].dependencies[1].credentialOutputs, { repository: 'value', token: 'secret' });
   assert.equal(recipe.services.app.environment.TREESEED_TREEDX_ORIGIN, null);
   assert.equal(recipe.services.app.environment.TREESEED_TREEDX_REPOSITORY, null);
   assert.equal(recipe.services.app.environment.TREESEED_TREEDX_CONTENT_TOKEN, null);
