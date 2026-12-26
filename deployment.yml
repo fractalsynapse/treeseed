@@ -32,21 +32,12 @@ hosted:
   app:
     TREESEED_PROFILE: hosted
     TREESEED_ADMIN_EMAIL: null
-    TREESEED_TREEDX_ORIGIN: null
     TREESEED_TREEDX_REPOSITORY: null
     TREESEED_TREEDX_CONTENT_TOKEN: null
+  bundledPostgres: true
   buildArgs:
     TREESEED_IMAGE_PROFILE: hosted
   dependencies:
-    - id: postgres
-      capability: postgresql@1
-      modes: [managed]
-      inputs:
-        - { service: app, input: PGHOST, output: host }
-        - { service: app, input: PGPORT, output: port }
-        - { service: app, input: PGDATABASE, output: database }
-        - { service: app, input: PGUSER, output: username }
-        - { service: app, input: PGPASSWORD, output: password }
     - id: identity
       capability: oidc@1
       modes: [shared]
@@ -56,3 +47,8 @@ hosted:
         - { service: app, input: TREESEED_ISSUER, output: issuer }
         - { service: app, input: TREESEED_IDENTITY_ORIGIN, output: identity-origin }
         - { service: app, input: TREESEED_OIDC_CLIENT_ID, output: client-id }
+    - id: book-storage
+      capability: treedx@1
+      modes: [shared]
+      inputs:
+        - { service: app, input: TREESEED_TREEDX_ORIGIN, output: origin }

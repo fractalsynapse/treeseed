@@ -5,9 +5,8 @@
 Use [compose.platfolio.yaml](../compose.platfolio.yaml) for a private install
 and as the source for a published Platforms release. Import the accompanying
 [hosting defaults](../.platfolio/hosting.yaml) for HTTPS and readiness settings.
-The Compose definition requests a dedicated managed PostgreSQL database and
-the spoke's team OIDC issuer. It exposes three inputs for a shared TreeDX
-deployment. Build and pin
+The Compose definition includes a dedicated PostgreSQL service and declares
+shared sign-in and book storage dependencies. Build and pin
 the `app` image with `TREESEED_IMAGE_PROFILE=hosted`. Each app environment
 gets its own PostgreSQL database, OIDC client, and private TreeDX repository.
 
@@ -17,8 +16,9 @@ access for the exact TreeSeed environment and approve it on the TreeDX offer.
 The TreeDX operator creates or selects the repository and issues a credential
 through the TreeDX API. [TreeDX shared storage setup](https://github.com/fractalsynapse/treedx/blob/staging/docs/runbooks/deploy.md)
 
-In TreeSeed's hosting settings, map the approved service URL to
-`TREESEED_TREEDX_ORIGIN` and the repository ID to `TREESEED_TREEDX_REPOSITORY`.
+Select the approved TreeDX service under **Workspace services**. The recipe
+maps its reviewed URL to `TREESEED_TREEDX_ORIGIN`. Save the repository ID as
+`TREESEED_TREEDX_REPOSITORY`.
 Place the issued token in the spoke Vault as `TREESEED_TREEDX_CONTENT_TOKEN`.
 Review those mappings before deploying. To rotate the credential, place a
 new one for the same repository, verify the application, then revoke the old
@@ -91,6 +91,6 @@ When hosting Keycloak for TreeSeed, build the themed identity image with `npm ru
 
 For an installation that enables in-app credential changes, add app mappings for `TREESEED_KEYCLOAK_ADMIN_CLIENT_ID` and `TREESEED_KEYCLOAK_ADMIN_CLIENT_SECRET`. Enable username edits in the TreeSeed realm and provision a Keycloak service client permitted to read and update its users. Add `TREESEED_ACCOUNT_SMTP_URL` and `TREESEED_ACCOUNT_MAIL_FROM` for verification messages and share the `TREESEED_ACCOUNT_CODE_SECRET` across app replicas. Add `TREESEED_PUBLIC_READER_ORIGIN` when the installation uses a separate public reader. The deployment definition supplies only the inputs required by the base installation.
 
-For a fresh installation, review the plan for an empty managed PostgreSQL database and a scoped TreeDX repository. Confirm the export volume at `/var/lib/treeseed/exports`. Use [compose.yaml](../compose.yaml) for local development.
+For a fresh installation, review the plan for an empty bundled PostgreSQL database and a scoped TreeDX repository. Confirm the export volume at `/var/lib/treeseed/exports`. Use [compose.yaml](../compose.yaml) for local development.
 
 Record the prior image digest and take a consistent snapshot of PostgreSQL, identity data, the TreeDX repository, and the export volume before upgrades. Check readiness, public sign-in, group access, exact release reads, Markdown export and withdrawal on a disposable copy before traffic is enabled. To roll back, use the prior digest on compatible storage or restore the coordinated snapshot after accounting for writes since the snapshot.

@@ -34,13 +34,19 @@ test('TreeDX provider configuration selects exactly one binding source', () => {
   assert.equal(validate({ fromDeployment: true, repository: 'repo-existing' }), false);
 });
 
-test('the hosted Compose recipe exposes normal hosting inputs for a shared TreeDX repository', () => {
+test('the hosted Compose recipe bundles postgres and declares the shared dependencies', () => {
   const recipe = parse(readFileSync(new URL('../../../compose.platfolio.yaml', import.meta.url), 'utf8'));
-  assert.deepEqual(Object.keys(recipe.services), ['app']);
+  assert.deepEqual(Object.keys(recipe.services), ['postgres', 'app']);
+  assert.deepEqual(recipe.services.app.depends_on, ['postgres']);
+  assert.equal(recipe.services.app.environment.DATABASE_URL, null);
+  assert.equal(recipe.services.postgres.environment.POSTGRES_PASSWORD, null);
   assert.deepEqual(recipe['x-platfolio'].dependencies.map(({ capability, modes }: { capability: string; modes: string[] }) =>
     ({ capability, modes })), [
-    { capability: 'postgresql@1', modes: ['managed'] },
     { capability: 'oidc@1', modes: ['shared'] },
+    { capability: 'treedx@1', modes: ['shared'] },
+  ]);
+  assert.deepEqual(recipe['x-platfolio'].dependencies[1].inputs, [
+    { service: 'app', input: 'TREESEED_TREEDX_ORIGIN', output: 'origin' },
   ]);
   assert.equal(recipe.services.app.environment.TREESEED_TREEDX_ORIGIN, null);
   assert.equal(recipe.services.app.environment.TREESEED_TREEDX_REPOSITORY, null);
