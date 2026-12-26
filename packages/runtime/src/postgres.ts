@@ -1,7 +1,8 @@
 import pg, { type Pool, type PoolClient } from 'pg';
 
 export function createPool(): Pool {
-  const pool = new pg.Pool({ connectionTimeoutMillis: 2_000 });
+  const connectionString = process.env.PGHOST ? undefined : process.env.DATABASE_URL;
+  const pool = new pg.Pool({ connectionTimeoutMillis: 2_000, ...(connectionString ? { connectionString } : {}) });
   pool.on('error', (error) => console.error('Idle PostgreSQL connection failed.', error.message));
   return pool;
 }

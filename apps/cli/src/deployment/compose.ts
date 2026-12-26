@@ -44,6 +44,7 @@ export interface Deployment {
     companions?: Record<string, Record<string, unknown>>;
     volumes?: string[];
     dependencies?: HostedDependency[];
+    bundledPostgres?: true;
   };
 }
 
@@ -149,21 +150,29 @@ function localCompose({ product, local }: Deployment) {
 function hostedCompose({ product, local, hosted }: Deployment) {
   const env = product.toUpperCase().replaceAll('-', '_');
   const dependencies = hosted.dependencies ?? [];
+  const bundledPostgres = hosted.bundledPostgres;
   const mappedInputs = dependencies.flatMap(({ inputs }) => inputs)
     .filter(({ service }) => service === 'app');
   return {
     services: {
-      ...(!dependencies.length && { postgres: { image: postgresImage } }),
+      ...(bundledPostgres ? { postgres: {
+        image: postgresImage,
+        expose: ['5432'],
+        environment: { POSTGRES_DB: product, POSTGRES_USER: product, POSTGRES_PASSWORD: null },
+        volumes: ['database:/var/lib/postgresql'],
+      } } : !dependencies.length ? { postgres: { image: postgresImage } } : {}),
       ...hosted.companions,
       app: {
         build: hosted.buildArgs ? { context: '.', args: hosted.buildArgs } : '.',
         expose: [String(local.port)],
+        ...(bundledPostgres && { depends_on: ['postgres'] }),
         volumes: ['exports:' + exportDirectory],
         environment: {
           HOST: '0.0.0.0',
           PORT: String(local.port),
           [env + '_DEPLOY_PROFILE']: 'hosted',
           [env + '_ORIGIN']: null,
+          ...(bundledPostgres && { DATABASE_URL: null }),
           ...(!dependencies.length && { TREESEED_EXPORT_DIRECTORY: exportDirectory }),
           ...Object.fromEntries(mappedInputs.map(({ input }) => [input, null])),
           ...hosted.app,
@@ -172,7 +181,8 @@ function hostedCompose({ product, local, hosted }: Deployment) {
         ...(dependencies.length && { 'x-platfolio': { public: true, healthPath } }),
       },
     },
-    volumes: { exports: null, ...Object.fromEntries((hosted.volumes ?? []).map(name => [name, null])) },
+    volumes: { exports: null, ...(bundledPostgres && { database: null }),
+      ...Object.fromEntries((hosted.volumes ?? []).map(name => [name, null])) },
     ...(dependencies.length && { 'x-platfolio': { dependencies } }),
   };
 }

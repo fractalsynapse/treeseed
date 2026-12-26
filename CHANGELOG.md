@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- Bind the hosted book repository to a normal same-spoke TreeDX shared app through hosting variables and a Vault secret issued by TreeDX.
+- Deploy TreeSeed with bundled PostgreSQL and bind shared sign-in and the approved same-spoke TreeDX endpoint through the Platforms recipe. TreeDX issues the scoped repository credential stored in the spoke Vault.
 - Make the TreeSeed Cordis integration own the Knowledge catalog, publisher grants, exact exports, and TreeDX search. Platfolio supplies the generic catalog lifecycle.
 
 ## [0.1.0-beta.35]
