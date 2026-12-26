@@ -13,16 +13,14 @@ gets its own PostgreSQL database, OIDC client, and private TreeDX repository.
 Deploy TreeDX as a separate Platform in the same spoke and offer the running
 app to the workspace as `treedx` contract `1.0.0`. Use Dependencies to request
 access for the exact TreeSeed environment and approve it on the TreeDX offer.
-The TreeDX operator creates or selects the repository and issues a credential
-through the TreeDX API. [TreeDX shared storage setup](https://github.com/fractalsynapse/treedx/blob/staging/docs/runbooks/deploy.md)
+[TreeDX shared storage setup](https://github.com/fractalsynapse/treedx/blob/staging/docs/runbooks/deploy.md)
 
-Select the approved TreeDX service under **Workspace services**. The recipe
-maps its reviewed URL to `TREESEED_TREEDX_ORIGIN`. Save the repository ID as
-`TREESEED_TREEDX_REPOSITORY`.
-Place the issued token in the spoke Vault as `TREESEED_TREEDX_CONTENT_TOKEN`.
-Review those mappings before deploying. To rotate the credential, place a
-new one for the same repository, verify the application, then revoke the old
-grant. Moving to another storage deployment requires a data transfer review.
+Select the approved TreeDX service under **Workspace services**. When the
+deployment is applied, the spoke requests a repository and scoped credential
+from TreeDX and retains the response in its Vault. The recipe maps the verified
+origin, repository ID and credential to the app's TreeDX inputs before it
+starts. An existing environment keeps its binding and repository on retry.
+Moving to another storage deployment requires a data transfer review.
 
 For sign-in, Platfolio registers `/auth/callback` and
 `/auth/identity/callback` against the reviewed app origin in the spoke's
