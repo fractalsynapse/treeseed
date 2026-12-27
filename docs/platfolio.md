@@ -37,8 +37,15 @@ the spoke.
 ### Automatic Knowledge distribution
 
 The hosted Cordis profile can pair an installation to a Knowledge publisher
-team. Add the following app inputs to the hosting recipe when enabling it.
-Keep the publisher token and the preview access key in the spoke Vault.
+team. The Platforms recipe declares the optional
+`TREESEED_PLATFOLIO_KNOWLEDGE_CONNECTION_SECRET` input. Save it in the spoke
+Vault and apply the app restart through Platfolio. Use a JSON object with
+`origin`, `teamId`, `sourceInstallationId`, `reuseTerms`, `credential`, and
+`stagingKey` for a private preview rehearsal. A consuming hub needs only
+`origin` and the applicable `stagingKey`. Keep the complete connection in a
+single Vault entry so a restart sees one consistent pairing.
+
+Existing installations can continue to supply the individual environment inputs.
 
 | Input | Value |
 | --- | --- |

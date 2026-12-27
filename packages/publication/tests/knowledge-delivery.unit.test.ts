@@ -30,6 +30,18 @@ test('hosted Knowledge accepts read-only catalog access and rejects partial publ
   })?.publisher);
 });
 
+test('a Vault connection provides an atomic Knowledge pairing and protects malformed input', () => {
+  const config = { origin: 'https://preview.example.test', stagingKey: 'fixture-preview-key', teamId: 'preview-team',
+    sourceInstallationId: 'tree-preview', reuseTerms: 'Test fixture', credential: 'kp_' + 't'.repeat(43) };
+  const env = { TREESEED_DEPLOY_PROFILE: 'hosted', TREESEED_ORIGIN: 'https://tree.example.test',
+    TREESEED_TREEDX_REPOSITORY: 'repo_test', TREESEED_PLATFOLIO_KNOWLEDGE_CONNECTION_SECRET: JSON.stringify(config) };
+  const { origin, stagingKey, ...publisher } = config;
+  assert.deepEqual(knowledgeDeployment(env), { origin, stagingKey, publisher: { ...publisher, outboundRepository: 'repo_test' } });
+  const invalid = { ...env, TREESEED_PLATFOLIO_KNOWLEDGE_CONNECTION_SECRET: 'sensitive-invalid-input' };
+  assert.throws(() => knowledgeDeployment(invalid), { message: 'The Knowledge connection secret is invalid.' });
+  assert.throws(() => knowledgeDeployment({ ...env, TREESEED_PLATFOLIO_KNOWLEDGE_ORIGIN: origin }), /one Knowledge connection/);
+});
+
 test('Knowledge withdrawal sends credentials to the selected private or public route only', async () => {
   const calls: { path: string; method: string | undefined; redirect: RequestRedirect | undefined; headers: Headers }[] = [];
   const request: typeof fetch = async (url, init) => {
