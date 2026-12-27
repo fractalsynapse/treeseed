@@ -174,3 +174,18 @@ TREESEED_MOCKUP_DIRECTORY=/tmp/treeseed-mockups npm run audit:publishing -- full
 ```
 
 Use `npm run check:design` to verify the route and artwork references, image widths, and duplicate artwork before reviewing the changes. [Design check](../../scripts/check-design.ts)
+
+## Find and sync marketplace Knowledge
+
+[Open the Knowledge workflow viewer](knowledge-viewer.html). The captures show the TreeSeed application using the Knowledge audit profile and the Field guides fixture. The signed-in installation administrator starts with an empty working group. The audit runs the catalog at loopback, uses the real browser and PostgreSQL import transaction, and withdraws the fixture release after syncing.
+
+| Screen | Action that produced the capture | Desktop | Mobile |
+| --- | --- | --- | --- |
+| Working group | Open Field guides with the Knowledge feature installed. | [Desktop](knowledge-group-entry-desktop.png) | [Mobile](knowledge-group-entry-mobile.png) |
+| Search results | Open Knowledge marketplace and search for coastal. | [Desktop](knowledge-search-desktop.png) | [Mobile](knowledge-search-mobile.png) |
+| Exact release review | Choose **Review release** on the coastal trail result. | [Desktop](knowledge-review-desktop.png) | [Mobile](knowledge-review-mobile.png) |
+| Pinned release | Choose **Pin this release** after reviewing the exact edition. | [Desktop](knowledge-pin-desktop.png) | [Mobile](knowledge-pin-mobile.png) |
+| Sync receipt | Choose **Sync editable copy** and inspect the receipt. | [Desktop](knowledge-sync-desktop.png) | [Mobile](knowledge-sync-mobile.png) |
+| Withdrawn pin | Withdraw the fixture release and refresh its saved pin. | [Desktop](knowledge-withdrawn-desktop.png) | [Mobile](knowledge-withdrawn-mobile.png) |
+
+Replay the signed-in flow with `TREESEED_MOCKUP_DIRECTORY=/absolute/review/directory npm run audit:publishing -- knowledge`. The audit also exercises a reader's review, a rejected stale checksum, a wrong-group pin, cross-origin submission, and import replay. It captures Chromium at 1440 × 868 and 390 × 844. [Test fixture](../../tests/publishing/knowledge-browser.test.ts)

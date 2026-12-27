@@ -10,7 +10,11 @@ const native: NativeRoute[] = [
   {id: 'publishing-auth-callback', path: '/auth/callback', method: 'GET', forOperation: 'workspace' },
   {id: 'publishing-sign-out', path: '/auth/sign-out', method: 'POST', forOperation: 'workspace' },
 ];
-const workspaceAdapters = (ctx: Context) => ({ transfers: ctx.publishingTransfers, signIn: ctx.workspaceSignIn });
+const workspaceAdapters = (ctx: Context) => ({
+  transfers: ctx.publishingTransfers,
+  signIn: ctx.workspaceSignIn,
+  knowledgePage: ctx.treeseedProfile.routes.some(route => route.id === 'publishing-knowledge'),
+});
 
 export default definePlugin({
   catalogScoped: true,

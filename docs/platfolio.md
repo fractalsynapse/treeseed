@@ -70,7 +70,9 @@ also supply `TREESEED_PLATFOLIO_KNOWLEDGE_STAGING_ACCESS_KEY` from the Vault.
 A consuming hub needs no team pairing or publisher token. Configure the
 profile and apply its migrations before running Knowledge commands.
 
-Run the commands from a trusted TreeSeed installation shell. Pass the
+In TreeSeed, open the destination working group and choose **Knowledge marketplace**. Search and review the exact release, then choose **Pin this release**. Open the pin and choose **Sync editable copy** to import its editions. The receipt stays with the pin and links to the private records. [Knowledge workflow](workflows.md#find-and-sync-marketplace-knowledge)
+
+For installation operations, run the commands from a trusted TreeSeed installation shell. Pass the
 verified email of an existing local account with `--account`. Discovery and
 review require group read access. Pinning and importing require group edit
 access. The CLI resolves the account and role in the destination's database.

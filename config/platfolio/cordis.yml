@@ -17,3 +17,5 @@ patches:
         config: { fromDeployment: true }
       - id: knowledge-commands
         name: ../../packages/publication/src/knowledge-exchange/commands.js
+      - id: publishing-knowledge-web
+        name: ../../apps/web/src/publishing/knowledge-feature.js

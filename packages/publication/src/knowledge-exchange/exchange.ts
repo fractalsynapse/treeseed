@@ -136,9 +136,10 @@ export function knowledgeExchange<Actor>(pool: Pool, remote: KnowledgeGateway,
     }
   }
 
-  async function connection(db: Reader, actor: Actor, connectionId: string, role: 'reader' | 'editor') {
+  async function connection(db: Reader, actor: Actor, connectionId: string, role: 'reader' | 'editor', group?: string) {
     const { rows: [row] } = await db.query<Connection>(`
-      SELECT id,group_id,remote_release FROM tree_knowledge_connections WHERE ${scoped} AND id=$3`, [...scope, recordId(connectionId)]);
+      SELECT id,group_id,remote_release FROM tree_knowledge_connections
+      WHERE ${scoped} AND id=$3 AND ($4::text IS NULL OR group_id=$4)`, [...scope, recordId(connectionId), group ?? null]);
     if (!row) throw unavailable();
     await policy.requireGroup(db, actor, row.group_id, role);
     return row;
@@ -171,11 +172,36 @@ export function knowledgeExchange<Actor>(pool: Pool, remote: KnowledgeGateway,
     if (!isDeepStrictEqual(release, row.remote_release)) throw conflict();
     return release;
   }
-  async function inspect(actor: Actor, id: string) {
-    const row = await connection(pool, actor, id, 'reader');
+  async function inspectConnection(row: Connection) {
     try { return { id: row.id, release: await check(row), available: true }; }
     catch (error) {
       if (error instanceof PublishingError && error.status === 404) return { id: row.id, release: row.remote_release, available: false };
+      throw error;
+    }
+  }
+  async function inspect(actor: Actor, id: string) {
+    return inspectConnection(await connection(pool, actor, id, 'reader'));
+  }
+  async function listPins(actor: Actor, group: string, after?: string) {
+    await policy.requireGroup(pool, actor, group, 'reader');
+    const limit = 20;
+    const { rows } = await pool.query<Connection>(`
+      SELECT id,group_id,remote_release FROM tree_knowledge_connections
+      WHERE ${scoped} AND group_id=$3 AND ($4::uuid IS NULL OR id>$4)
+      ORDER BY id LIMIT $5`, [...scope, group, after ? recordId(after) : null, limit + 1]);
+    return {
+      items: rows.slice(0, limit).map(row => ({ id: row.id, release: row.remote_release })),
+      ...(rows.length > limit ? { next: rows[limit - 1]!.id } : {}),
+    };
+  }
+  async function openPin(actor: Actor, group: string, id: string) {
+    const row = await connection(pool, actor, id, 'reader', group);
+    const receipt = await imported(row.id);
+    try { return { ...await inspectConnection(row), receipt }; }
+    catch (error) {
+      if (error instanceof PublishingError && error.status === 503) {
+        return { id: row.id, release: row.remote_release, available: null, receipt };
+      }
       throw error;
     }
   }
@@ -184,8 +210,8 @@ export function knowledgeExchange<Actor>(pool: Pool, remote: KnowledgeGateway,
     await check(row);
     return remote.search(query, pin(row.remote_release), cursor);
   }
-  async function importCopy(actor: Actor, id: string, expectedSha256: string) {
-    const row = await connection(pool, actor, id, 'editor');
+  async function importCopy(actor: Actor, id: string, expectedSha256: string, group?: string) {
+    const row = await connection(pool, actor, id, 'editor', group);
     if (row.remote_release.descriptor.sha256 !== expectedSha256) throw conflict();
     const current = await imported(row.id);
     if (current) return current;
@@ -224,5 +250,5 @@ export function knowledgeExchange<Actor>(pool: Pool, remote: KnowledgeGateway,
     return async () => { clearInterval(timer); await running; };
   }
 
-  return { approvePublication, publication, withdraw, discover, review, connect, inspect, search, importCopy, poll, watch };
+  return { approvePublication, publication, withdraw, discover, review, connect, inspect, listPins, openPin, search, importCopy, poll, watch };
 }

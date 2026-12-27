@@ -2,8 +2,8 @@
 set -eu
 publishing_suite=${1:-full}
 case "$publishing_suite" in
-  full|light|accounts|workspace-access|backup-source|backup-restore) ;;
-  *) echo 'Use audit:publishing with full, light, accounts, workspace-access, backup-source, or backup-restore.' >&2; exit 2 ;;
+  full|light|accounts|workspace-access|backup-source|backup-restore|knowledge) ;;
+  *) echo 'Use audit:publishing with full, light, accounts, workspace-access, backup-source, backup-restore, or knowledge.' >&2; exit 2 ;;
 esac
 audit_begin treeseed
 TREESEED_PORT=${TREESEED_AUDIT_PORT:-24324}
@@ -34,6 +34,9 @@ case "$publishing_suite" in
 esac
 export TREESEED_TRANSFER_FIXTURES
 audit_build "${TREESEED_AUDIT_IMAGE:-}"
+if [ "$publishing_suite" = knowledge ]; then
+  . "$PWD/tests/publishing/knowledge-audit.sh"
+fi
 audit_up
 export TREESEED_ACCEPTANCE_PROJECT=$audit_project
 export TREESEED_ACCEPTANCE_ORIGIN=http://127.0.0.1:$TREESEED_PORT
@@ -61,6 +64,10 @@ seed_users() {
 '
 }
 seed_users
+if [ "$publishing_suite" = knowledge ]; then
+  node --test tests/publishing/knowledge-browser.test.ts || { stack logs --no-color --tail 50 app; exit 1; }
+  exit 0
+fi
 run_transfer() {
   TREESEED_TRANSFER_STAGE=$1 node --test tests/publishing/transfers.test.mts || { stack logs --no-color --tail 50 app; exit 1; }
 }
