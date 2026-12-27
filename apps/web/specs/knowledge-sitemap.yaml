@@ -1,0 +1,5 @@
+routes:
+  publishing-knowledge:
+    label: Knowledge marketplace
+    path: /work/groups/{group}/knowledge
+    operations: [publishingKnowledge, submitPublishingKnowledge]

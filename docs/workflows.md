@@ -120,6 +120,19 @@ The backup preserves publishing IDs, saved edition bytes, group roles, collectio
 
 [Transfer service and authorizations](../packages/publication/src/publishing-transfers.ts) · [Backup record inventory](../packages/publication/src/publishing-archive.ts)
 
+## Find and sync marketplace Knowledge
+
+A hosted TreeSeed working group opens **Knowledge marketplace** from its Books panel. A group reader can search, review an exact release, and inspect the group's saved pins. Group editors and publishers can pin a reviewed release and sync an editable copy.
+
+| Task | Interaction | Expected result |
+| --- | --- | --- |
+| Discover a release | Search from the working group's Knowledge marketplace and choose **Review release** beside an edition. | Results come from the configured catalog and link to exact releases. The review shows the citation, ordered editions, reuse terms and checksum. |
+| Pin an exact release | Review the release in the destination group and choose **Pin this release**. | The saved pin identifies the release and checksum reviewed by the editor. A newer release requires its own review and explicit pin. |
+| Sync a copy | Open a saved pin and choose **Sync editable copy**. | TreeSeed verifies the exact XML and imports private editions and collections into the current group. The receipt links to the new records. Repeating sync returns the same receipt. |
+| Return to an earlier sync | Open **Pinned releases** and select the saved release. | A withdrawn release keeps its citation and checksum and shows **Unavailable**. An already synced copy and its local links remain readable. |
+
+[Screen and fixture index](design-index.md#knowledge-marketplace) · [Hosted connection settings](platfolio.md#consume-an-exact-knowledge-release)
+
 ## API and MCP consumer workflows
 
 | Workflow | Entry and steps | Outcome |

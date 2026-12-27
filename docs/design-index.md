@@ -194,6 +194,22 @@ Offer separate logo, wordmark, and favicon PNG slots, each up to 1 MiB and 2048 
 
 [Branding artwork](mockups/README.md#sign-in-manage-an-account-and-brand-the-workspace) · [Branding fixture](../tests/publishing/account.test.mts)
 
+### Knowledge marketplace
+
+`GET|POST /work/groups/{group}/knowledge` · Signed-in group readers and editors · `publishingKnowledge`, `submitPublishingKnowledge`
+
+The hosted Cordis profile adds **Knowledge marketplace** to the working group's Books panel. Use the existing workspace shell and panel, search, review and receipt patterns. Keep the destination group visible. Show the exact source citation, release date, ordered editions, reuse terms and SHA-256 before the editor pins anything. A pin and a sync are separate actions. Readers can review releases and open saved pins. Editors and publishers also see the actions.
+
+| State | Starting state and action | Completion evidence |
+| --- | --- | --- |
+| Search | Group member opens Knowledge marketplace and searches for a book. | Results link to immutable releases. Empty and unavailable searches have a retry path. |
+| Exact release review | Follow a result from search. | The source citation and edition order are visible. A reader sees the review without the pin action. |
+| Saved pin | Editor chooses **Pin this release**. | The group can reopen the exact pin. **Sync editable copy** is available while the release can be read. |
+| Sync receipt | Editor chooses **Sync editable copy**. | Links open the imported private books and collections. Reopening or retrying the pin retains the receipt. |
+| Withdrawn pin | Source withdraws a synced release. | A new read shows **Unavailable**, with the original citation and links to the saved copy. |
+
+[Working group artwork](mockups/README.md#work-as-a-group-and-edit-books) · [Review and receipt patterns](mockups/README.md#import-export-and-recover) · [Knowledge workflow](workflows.md#find-and-sync-marketplace-knowledge) · [Workflow viewer](mockups/knowledge-viewer.html)
+
 ### Transfers
 
 `GET|POST /work/transfers` · Signed-in in the workspace, scoped by group for files · `publishingTransfers`, `submitPublishingTransfer`
