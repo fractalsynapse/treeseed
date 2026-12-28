@@ -16,8 +16,6 @@ import type { PublishingBooks } from '../../../../packages/knowledge/src/publish
 import { transferBrowser, xmlResponse } from './transfers.ts';
 import type { PublishingTransfers } from '../../../../packages/publication/src/publishing-transfers.ts';
 import { KnowledgeFileError } from '../../../../packages/knowledge/src/xml/read.ts';
-import { transferXml } from '../../../../packages/knowledge/src/xml/transfer-format.ts';
-import { editionRecords } from '../../../../packages/publication/src/edition-transfer.ts';
 
 import { noticeBrowser } from './notices.ts';
 import { brandBrowser } from './branding.ts';
@@ -25,6 +23,7 @@ import type {} from '../../../../packages/knowledge/src/publishing-search.ts';
 import { publicReaderDestination } from '../../../../packages/publication/src/public-reader.ts';
 import { accountBrowser } from './account.ts';
 import type {} from '../../../../packages/access/src/publishing-accounts.ts';
+import { knowledgeBrowser, knowledgePath, type BrowserKnowledgeExchange } from './knowledge.ts';
 
 type Identity = Awaited<ReturnType<typeof publishingIdentity>>;
 type Services = { groups: WorkingGroups; books: PublishingBooks; collections: PublishingCollections };
@@ -35,6 +34,8 @@ export type BrowserAdapters = {
   search: Context['publishingSearch'];
   notices: Context['publishingNotices'];
   signIn: Context['workspaceSignIn'];
+  knowledge: BrowserKnowledgeExchange;
+  knowledgePage: boolean;
 };
 type Fields = Record<string, string | File | (string | File)[]>;
 
@@ -79,7 +80,7 @@ async function readForm(request: Request): Promise<Fields> {
 }
 
 export function publishingBrowser(origin: URL, identity: Identity, { groups: groupService, books: bookService, collections: collectionService }: Services,
-  presentation: PublishingPresentation, { transfers, accounts, branding, search, notices, signIn }: Partial<BrowserAdapters>) {
+  presentation: PublishingPresentation, { transfers, accounts, branding, search, notices, signIn, knowledge, knowledgePage }: Partial<BrowserAdapters>) {
   const { css, editor, page, releaseReader } = presentation;
   const sessionName = 'treeseed_session';
   const signInCookies = browserSignInCookies(origin, { proof: 'treeseed_signin', session: sessionName });
@@ -102,17 +103,18 @@ export function publishingBrowser(origin: URL, identity: Identity, { groups: gro
   if (externalReader && (!['https:', 'http:'].includes(externalReader.protocol) || externalReader.href !== externalReader.origin + '/')) throw new Error('Set TREESEED_PUBLIC_READER_ORIGIN to a reader origin.');
   const notice = notices && noticeBrowser(origin, notices, identity, request => cookie(request, sessionName));
   const transferPage = transfers && transferBrowser(groupService, bookService, transfers, view);
+  const groupKnowledge = knowledge && knowledgeBrowser(groupService, knowledge, view);
   function requireAdapter<T>(adapter: T | undefined, name: keyof BrowserAdapters): T {
     if (!adapter) throw new Error(`The publishing browser requires the ${name} adapter.`);
     return adapter;
   }
   const operations: Record<string, BrowserOperation> = {
+    publishingKnowledge: ({ request, params, actor }) => requireAdapter(groupKnowledge, 'knowledge')(request, actor!, params.group!),
+    submitPublishingKnowledge: ({ request, params, actor }) => requireAdapter(groupKnowledge, 'knowledge')(request, actor!, params.group!),
     publishingTransfers: ({ request, actor }) => requireAdapter(transferPage, 'transfers')(request, actor!),
     submitPublishingTransfer: ({ request, actor }) => requireAdapter(transferPage, 'transfers')(request, actor!),
     downloadReleaseXml: async ({ params }) => {
-      const release = await collectionService.publicRelease(params.slug!, params.release!);
-      const artifact = transferXml('current_edition', release.id, release.created_at.toISOString(), 'TreeSeed public collection',
-        editionRecords(release.manifest, { id: release.id, title: release.title }));
+      const { release, artifact } = await collectionService.exportPublicRelease(params.slug!, params.release!);
       return xmlResponse(artifact.xml, release.id, artifact.sha256, artifact.bytes);
     },
     publishingNotices: ({ request, actor }) => requireAdapter(notice, 'notices').page(request, actor!),
@@ -188,7 +190,8 @@ export function publishingBrowser(origin: URL, identity: Identity, { groups: gro
       const editions = await bookService.groupEditions(actor!, groupId);
       const group = (await groupService.groups(actor!)).find(item => item.id === groupId)!;
       const books = editions.filter(edition => !editions.some(other => other.book_id === edition.book_id && other.number > edition.number));
-      return view(group.name, html`<section class="panel"><h2>Books</h2><p><a href="/work/transfers?group=${groupId}">Import and export</a></p>
+      return view(group.name, html`<section class="panel"><h2>Books</h2><p><a href="/work/transfers?group=${groupId}">Import and export</a>${knowledgePage
+        ? html` · <a href="${knowledgePath(groupId)}">Knowledge marketplace</a>` : ''}</p>
         ${books.length ? html`<ul class="record-list">${books.map(book =>
           html`<li><a href="/work/books/${book.book_id}">${book.title}</a><span class="secondary">Edition ${book.number}</span></li>`)}</ul>`
         : html`<p class="secondary">This group has no books yet.</p>`}</section>

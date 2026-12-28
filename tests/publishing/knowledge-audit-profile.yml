@@ -1,0 +1,13 @@
+bundles: [../publication/cordis.yml]
+patches:
+  - insert:
+      - id: knowledge-audit-catalog
+        name: ./catalog.ts
+      - id: knowledge-exchange-policy
+        name: ../../packages/publication/src/knowledge-exchange/default-policy.js
+        config: { fromDeployment: true }
+      - id: knowledge-exchange
+        name: ../../packages/publication/src/knowledge-exchange/plugin.js
+        config: { origin: 'http://127.0.0.1:48173' }
+      - id: publishing-knowledge-web
+        name: ../../apps/web/src/publishing/knowledge-feature.js

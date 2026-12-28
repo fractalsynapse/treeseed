@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { PoolClient, QueryResultRow } from 'pg';
 import { editionComparison } from './editions.ts';
+import type { EditionContent } from './edition-content.ts';
+import { PublishingError } from '../../runtime/src/record-input.ts';
 
 type Database = Pick<PoolClient, 'query'>;
 export type DocumentVisibility = 'organization' | 'team';
@@ -79,13 +81,20 @@ export async function readDocumentSnapshot<Book extends { id: string }, Stored e
     unavailable(): Error;
   },
   readRows: typeof readEditionRows = readEditionRows,
+  materialize?: EditionContent['materialize'],
 ) {
   const rows = await readRows<Book, Stored>(db, scope, cutoff);
   const evidence = await policy.readEvidence?.(rows.flatMap(({ edition }) => edition ? [edition.id] : []));
-  const index = indexDocumentVersions(rows, {
-    allowBook: book => policy.allowBook?.(book) ?? true,
-    projectEdition: row => policy.projectEdition(row, evidence?.get(row.edition.id)),
-  });
+  const allowBook = (book: Book) => policy.allowBook?.(book) ?? true;
+  const projectEdition = (row: EditionRow<Book, Stored> & { edition: Stored }) =>
+    policy.projectEdition(row, evidence?.get(row.edition.id));
+  const permitted = materialize ? await Promise.all(rows.map(async row => {
+    if (row.edition && allowBook(row.book) && projectEdition({ ...row, edition: row.edition })) {
+      return { ...row, edition: await materialize(row.edition) };
+    }
+    return { ...row, edition: null };
+  })) : rows;
+  const index = indexDocumentVersions(permitted, { allowBook, projectEdition });
   return { at, ...index, book(id: string) {
     const book = index.books.get(id);
     if (!book) throw policy.unavailable();
@@ -119,7 +128,7 @@ type ScopedEdition<Content> = { id: string; document_id: string; number: number;
 
 export async function workspaceEditions<Content>(db: Database, workspace: string, versions: readonly string[]) {
   if (!versions.length) return new Map<string, ScopedEdition<Content>>();
-  const { rows } = await db.query<ScopedEdition<Content>>(`SELECT e.id, e.document_id, e.number, e.content, d.team_id, d.visibility, a.effective_at
+  const { rows } = await db.query<ScopedEdition<Content>>(`SELECT e.id, e.document_id, e.number, e.content, to_jsonb(e)->'content_location' AS content_location, d.team_id, d.visibility, a.effective_at
     FROM document_editions e JOIN documents d ON d.id = e.document_id
     LEFT JOIN effective_editions a ON a.document_id = d.id AND a.version_id = e.id
     WHERE d.workspace_id = $1 AND e.id = ANY($2::text[])`, [workspace, versions]);
@@ -128,7 +137,7 @@ export async function workspaceEditions<Content>(db: Database, workspace: string
 
 export async function scheduledDocumentEditions<Content>(db: Database, workspace: string, documents: readonly string[], at: Date) {
   if (!documents.length) return [];
-  const { rows } = await db.query<ScopedEdition<Content> & { effective_at: Date }>(`SELECT e.id, e.document_id, e.number, e.content,
+  const { rows } = await db.query<ScopedEdition<Content> & { effective_at: Date }>(`SELECT e.id, e.document_id, e.number, e.content, to_jsonb(e)->'content_location' AS content_location,
       d.team_id, d.visibility, a.effective_at
     FROM documents d JOIN effective_editions a ON a.document_id = d.id JOIN document_editions e ON e.id = a.version_id
     WHERE d.workspace_id = $1 AND d.id = ANY($2::text[]) AND (a.effective_at > $3 OR a.effective_at = (
@@ -224,13 +233,16 @@ export async function insertEdition<Row extends QueryResultRow>(db: Database, in
 export async function importEdition(db: Database, input: {
   documentId: string; workspaceId: string; kind: string; title: string; teamId?: string;
   versionId: string; number: number; parentId?: string; authorId: string; createdAt: string; content: object;
-}) {
+}, prepare?: (db: Database, documentId: string, versionId: string, content: object) =>
+  Promise<{ metadata: object; persist(db: Database): Promise<void> }>) {
   await db.query(`INSERT INTO documents (id, workspace_id, document_type, title, team_id, visibility)
     VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT(id) DO NOTHING`,
   [input.documentId, input.workspaceId, input.kind, input.title, input.teamId ?? null, input.teamId ? 'team' : 'organization']);
-  await db.query(`INSERT INTO document_editions (id, document_id, number, parent_version_id, author_id, created_at, content)
+  const prepared = await prepare?.(db, input.documentId, input.versionId, input.content);
+  const inserted = await db.query(`INSERT INTO document_editions (id, document_id, number, parent_version_id, author_id, created_at, content)
     VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(id) DO NOTHING`,
-  [input.versionId, input.documentId, input.number, input.parentId ?? null, input.authorId, input.createdAt, input.content]);
+  [input.versionId, input.documentId, input.number, input.parentId ?? null, input.authorId, input.createdAt, prepared?.metadata ?? input.content]);
+  if (inserted.rowCount) await prepared?.persist(db);
   await db.query(`INSERT INTO effective_editions (document_id, version_id, effective_at)
     VALUES ($1,$2,$3) ON CONFLICT (version_id) DO NOTHING`, [input.documentId, input.versionId, input.createdAt]);
 }
@@ -277,10 +289,10 @@ export async function saveDocumentVersion<Row extends QueryResultRow>(transactio
   invalidBase(current: string | null): Error;
   prepare(): Omit<EditionInput, 'id' | 'documentId' | 'base'> | Promise<Omit<EditionInput, 'id' | 'documentId' | 'base'>>;
   idPrefix?: string;
-}) {
+}, write: typeof insertEdition = insertEdition) {
   if (request.currentVersionId !== request.baseVersionId) throw request.invalidBase(request.currentVersionId);
   const prepared = await request.prepare();
-  return insertEdition<Row>(transaction, {
+  return write<Row>(transaction, {
     ...prepared, id: (request.idPrefix ?? '') + randomUUID(), documentId: request.documentId, base: request.baseVersionId,
   });
 }
@@ -290,6 +302,12 @@ export const documentVersions = {
   shareEditionForReview,
   readEditionRows, readDocumentSnapshot, selectEffectiveEditions, exactEditionsVisible, targetsVisible, effectiveVersionIds, workspaceDocumentIds, workspaceEditions, scheduledDocumentEditions, authoredEditionsPresent, indexDocumentVersions, pageDocumentVersions, readVersionComparison,
   listStoredEditions, readHeadEditionId, readStoredEdition, insertEdition, saveDocumentVersion, recordEffectiveEdition,
+  async openedEdition<Row extends QueryResultRow>(row: Row): Promise<Row> {
+    const { content_location: pointer, ...rest } = row;
+    if (pointer) throw new PublishingError(503, 'The configured provider cannot read committed TreeDX edition content.');
+    return rest as unknown as Row;
+  },
+  async retainArchivedEdition(_db: Database, _id: string): Promise<void> {},
 };
 
 export type DocumentVersions = typeof documentVersions;

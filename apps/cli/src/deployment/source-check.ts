@@ -6,7 +6,7 @@ export function checkSource(flags: readonly string[], root = process.cwd()) {
   const roots = flags.filter(flag => flag !== '--no-page-styles');
   const javascript = /\.(?:[cm]?js|jsx)$/;
   const source = /\.(?:[cm]?[jt]sx?|astro|css)$/;
-  const sdkOutput = resolve(root, 'packages/sdk/dist') + sep;
+  const generated = ['packages/sdk/dist', 'apps/platfolio/dist'].map(path => resolve(root, path) + sep);
   const report = (path: string, message: string) => {
     console.error(relative(root, path) + ' ' + message);
     process.exitCode = 1;
@@ -20,7 +20,7 @@ export function checkSource(flags: readonly string[], root = process.cwd()) {
     for (const file of readdirSync(directory, { recursive: true, withFileTypes: true })) {
       if (!file.isFile() || !source.test(file.name)) continue;
       const path = join(file.parentPath, file.name);
-      if (path.startsWith(sdkOutput)) continue;
+      if (generated.some(root => path.startsWith(root)) || relative(root, path).split(sep).includes('node_modules')) continue;
       if (javascript.test(file.name)) {
         report(path, 'must be authored in TypeScript.');
       }

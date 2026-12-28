@@ -8,7 +8,10 @@ const root = new URL('../', import.meta.url);
 const read = (name: string) => readFileSync(new URL(name, root), 'utf8');
 const design = read('docs/design-index.md');
 const gallery = read('docs/mockups/README.md');
-const routes = parse(read('apps/web/specs/sitemap.yaml')).routes as Record<string, { path: string; operations: string[] }>;
+const routes = {
+  ...parse(read('apps/web/specs/sitemap.yaml')).routes,
+  ...parse(read('apps/web/specs/knowledge-sitemap.yaml')).routes,
+} as Record<string, { path: string; operations: string[] }>;
 for (const [id, route] of Object.entries(routes)) {
   assert.ok(design.includes(route.path), `Document the ${id} route at ${route.path}.`);
   for (const operation of route.operations) assert.ok(design.includes('`' + operation + '`'), `Document the ${operation} operation.`);
@@ -23,7 +26,10 @@ const handlers = (await Promise.all(features.map(async ({ name }) => {
 for (const { id, path } of handlers) {
   assert.ok(design.includes('`' + id + '`') && design.includes(path), `Document the native ${id} handler at ${path}.`);
 }
-const { paths } = parse(read('apps/api/specs/openapi.yaml')) as { paths: Record<string, Record<string, { operationId?: string }>> };
+const paths = {
+  ...parse(read('apps/api/specs/openapi.yaml')).paths,
+  ...parse(read('apps/api/specs/knowledge-openapi.yaml')).paths,
+} as Record<string, Record<string, { operationId?: string }>>;
 const operations = Object.values(paths).flatMap(path => Object.values(path).flatMap(entry => entry.operationId ?? []));
 for (const operation of operations) assert.ok(design.includes('`' + operation + '`'), `Document the ${operation} HTTP binding.`);
 const { resources, tools } = parse(read('apps/mcp/specs/mcp.yaml')) as {

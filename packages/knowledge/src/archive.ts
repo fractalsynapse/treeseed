@@ -1,3 +1,5 @@
+import type { ReleaseService } from '../../publication/src/release-service.ts';
+import type { DocumentVersions } from './documents.ts';
 import type { PoolClient } from 'pg';
 
 export type ArchiveStorageRow = Record<string, string | null>;
@@ -85,7 +87,8 @@ export async function inspectArchiveSchema(db: Pick<PoolClient, 'query'>, bindin
   const names = new Map(bindings.map(binding => [archiveRecords(binding).schemaRelation, binding.name]));
   const { rows: tables } = await db.query<{ tablename: string }>("SELECT tablename FROM pg_tables WHERE schemaname='public'");
   const infrastructure = new Set(['installation_workspace', 'idempotent_writes', 'publication_previews',
-    'treeseed_schema_migrations', 'tree_users', 'browser_sessions', 'oidc_handoffs', 'tree_members', 'tree_collections']);
+    'treeseed_schema_migrations', 'tree_users', 'browser_sessions', 'oidc_handoffs', 'tree_members', 'tree_collections',
+    'tree_content_artifacts', 'tree_knowledge_publications', 'tree_knowledge_connections', 'tree_knowledge_imports']);
   if (tables.some(({ tablename }) => !names.has(tablename) && !infrastructure.has(tablename) && !exclusions.has(tablename))) {
     throw new Error('The database contains records without an archive disposition.');
   }
@@ -111,11 +114,35 @@ export async function readArchiveIds(db: PoolClient, table: ArchiveBinding) {
   return archiveRecords(table).ids(db);
 }
 
-export async function* readArchiveTable(db: PoolClient, table: ArchiveRelation, references: readonly ArchiveReference[], scope: ArchiveScope) {
+export async function* readArchiveTable(db: PoolClient, table: ArchiveRelation, references: readonly ArchiveReference[], scope: ArchiveScope, openEdition?: DocumentVersions['openedEdition'], openRelease?: ReleaseService['openedRelease']) {
   const supplement = table.supplement;
   const supplementalFields = new Set(supplement?.fields);
   const columns = table.columns.filter(column => !supplementalFields.has(column));
   for await (const rows of archiveRecords(table).read(db, table.keys, columns, scope)) {
+    if (openEdition && table.resource === 'edition' && columns.includes('content')) {
+      const { rows: editions } = await db.query<{ id: string; content_location: object | null }>(
+        "SELECT id,to_jsonb(e)->'content_location' AS content_location FROM document_editions e WHERE id=ANY($1::text[])", [rows.map(row => row.id)]);
+      const locators = new Map(editions.map(row => [row.id, row.content_location]));
+      for (const row of rows) {
+        const locator = locators.get(row.id ?? '');
+        if (locator) {
+          const edition = await openEdition({ content_location: locator, content: undefined as object | undefined });
+          row.content = JSON.stringify(edition.content);
+        }
+      }
+    }
+    if (openRelease && table.resource === 'release' && columns.includes('payload')) {
+      const { rows: releases } = await db.query<{ id: string; payload_location: object | null }>(
+        "SELECT id,to_jsonb(p)->'payload_location' AS payload_location FROM publications p WHERE id=ANY($1::text[])", [rows.map(row => row.id)]);
+      const locators = new Map(releases.map(row => [row.id, row.payload_location]));
+      for (const row of rows) {
+        const locator = locators.get(row.id ?? '');
+        if (locator) {
+          const release = await openRelease({ payload_location: locator, payload: undefined as object | undefined });
+          row.payload = JSON.stringify(release.payload);
+        }
+      }
+    }
     if (supplement) {
       const fieldsById = await supplement.read(db, rows.map(row => row[supplement.key]!));
       for (const row of rows) {

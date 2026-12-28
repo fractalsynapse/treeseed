@@ -1,0 +1,76 @@
+name: Attest the TreeSeed integration for Platfolio
+
+on:
+  push:
+    tags: ['platfolio-integration-*']
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: github.repository == 'fractalsynapse/treeseed' && github.event.created && !github.event.deleted
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      artifact: ${{ steps.package.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Verify the reviewed release tag
+        shell: bash
+        run: |
+          version=$(jq -er '.version' apps/platfolio/package.json)
+          version_pattern='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+          [[ "$version" =~ $version_pattern && "$GITHUB_REF_NAME" == "platfolio-integration-$version" ]]
+          git merge-base --is-ancestor HEAD refs/remotes/origin/main
+      - run: npm ci --ignore-scripts
+      - run: npm install --prefix apps/platfolio --ignore-scripts --package-lock=false
+      - run: npm run --prefix apps/platfolio test
+      - name: Pack the tested integration
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/platfolio-integration"
+          npm pack ./apps/platfolio --pack-destination "$RUNNER_TEMP/platfolio-integration"
+      - uses: actions/upload-artifact@v7
+        id: package
+        with:
+          path: ${{ runner.temp }}/platfolio-integration/*.tgz
+          if-no-files-found: error
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    permissions:
+      contents: read
+      attestations: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.verify.outputs.artifact }}
+          path: ${{ runner.temp }}/platfolio-integration
+      - uses: actions/attest@v4
+        with:
+          subject-path: ${{ runner.temp }}/platfolio-integration/*.tgz
+      - name: Publish the attested package
+        shell: bash
+        run: |
+          packages=("$RUNNER_TEMP"/platfolio-integration/*.tgz)
+          [[ ${#packages[@]} -eq 1 && -f "${packages[0]}" ]]
+          npm publish "${packages[0]}" --access public

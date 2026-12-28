@@ -4,6 +4,7 @@ import { browserSessionTokens } from '../../../../packages/access/src/session-to
 import { keycloakPasswordReset } from '../../../../packages/access/src/identity.ts';
 import { publishingIdentityDestination } from '../../../../packages/access/src/publishing-identity.ts';
 import { PublishingError } from '../../../../packages/runtime/src/record-input.ts';
+import { defaultPublishingClientId } from '../../../../packages/runtime/src/config.ts';
 import type { SignInDetails } from '../../../../packages/access/src/account-provider.ts';
 import { publishingNoticeChoices } from '../../../../packages/workspace/src/default-notice-policy.ts';
 import { brandSlots } from '../../../../packages/workspace/src/branding-contract.ts';
@@ -40,7 +41,7 @@ export function defaultIdentityPages(ctx: Context, client: SharedPageClient): Pa
       recoveryPath: recovery, continueEndpoint: api('createContinuation'), primaryProvider: 'local', directSignIn: '/auth/sign-in',
       choices: [{ provider: 'local', label: 'Use your TreeSeed account' }],
       introduction: 'Sign in to your publishing workspace.', accountMismatch: 'This sign-in does not match a workspace account.',
-      resetHref: identity && keycloakPasswordReset(identity.issuer, 'treeseed-web').href,
+      resetHref: identity && keycloakPasswordReset(identity.issuer, identity.clientId ?? defaultPublishingClientId).href,
       resetLabel: 'Reset password', resetIntro: 'Reset the password you use to sign in to TreeSeed.',
       primaryRecoveryLabel: 'Recover a workspace account', primaryRecoveryHelp: 'Get a reset link for your workspace account.',
       safeResume: value => publishingIdentityDestination(value),

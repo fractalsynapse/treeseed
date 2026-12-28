@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { mkdir, readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { localArtifacts } from '../artifacts.ts';
+import { localArtifacts, type ArtifactStore } from '../artifacts.ts';
 import { xmlId } from './snapshots.ts';
 import { xmlText } from './format.ts';
 const shaPattern = /^[0-9a-f]{64}$/;
@@ -42,11 +42,14 @@ async function* base64(stream: ReadableStream<Uint8Array>) {
   if (spill.length) yield spill.toString('base64');
 }
 
-export async function historicalFiles(directory: string) {
+export async function historicalFiles(directory: string, retained?: {
+  markdown: ArtifactStore; xml: ArtifactStore; blobs: ArtifactStore;
+  collect(retained: ReadonlySet<string>, olderThan: Date): Promise<void>;
+}) {
   await mkdir(directory, { recursive: true });
-  const store = localArtifacts(directory, 'blob');
-  const legacy = localArtifacts(directory);
-  const xml = localArtifacts(directory, 'xml');
+  const store = retained?.blobs ?? localArtifacts(directory, 'blob');
+  const legacy = retained?.markdown ?? localArtifacts(directory);
+  const xml = retained?.xml ?? localArtifacts(directory, 'xml');
   async function storeContent(content: AsyncIterable<string | Uint8Array> | Iterable<string | Uint8Array>) {
     const temp = xmlId('content');
     try {
@@ -66,10 +69,11 @@ export async function historicalFiles(directory: string) {
   }
   return {
     storeContent,
-    async collect(retained: ReadonlySet<string>, olderThan: Date) {
+    async collect(keep: ReadonlySet<string>, olderThan: Date) {
+      if (retained) return retained.collect(keep, olderThan);
       for (const filename of await readdir(directory)) {
         const id = filename.endsWith('.blob') ? filename.slice(0, -5) : '';
-        if ((!shaPattern.test(id) && !/^xml_content_[a-f0-9-]+$/.test(id)) || retained.has(id)) continue;
+        if ((!shaPattern.test(id) && !/^xml_content_[a-f0-9-]+$/.test(id)) || keep.has(id)) continue;
         if ((await stat(join(directory, filename))).mtime < olderThan) await store.remove(id);
       }
     },

@@ -9,6 +9,7 @@ declare module 'cordis' {
 
 export default definePlugin({
   provides: ['publishingDocumentVersions'],
+  defaultProvider: true,
   apply(ctx) {
     ctx.provide('publishingDocumentVersions', documentVersions);
   },

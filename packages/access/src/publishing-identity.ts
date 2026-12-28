@@ -4,6 +4,7 @@ import { createBrowserIdentity } from './identity.ts';
 import { oidcBrowserFlow, verifiedSubject } from './browser-flow.ts';
 import { digestBrowserToken as digest, issueBrowserToken as token } from './session-tokens.ts';
 import { inTransaction } from '../../runtime/src/postgres.ts';
+import { defaultPublishingClientId } from '../../runtime/src/config.ts';
 import { issueSession } from './session-workflow.ts';
 import { authenticatedAt } from './sign-in-changes.ts';
 import type { OidcHandoffs } from './oidc-handoffs.ts';
@@ -19,9 +20,10 @@ export function publishingIdentityDestination(value?: string) {
 
 export type Actor = { id: string; email: string; administrator: boolean };
 
-export async function publishingIdentity(pool: Pool, sessions: BrowserSessionStorage, handoffs: OidcHandoffs, origin: URL, issuer: URL, identityOrigin: URL, administratorEmail: string) {
+export async function publishingIdentity(pool: Pool, sessions: BrowserSessionStorage, handoffs: OidcHandoffs,
+  origin: URL, issuer: URL, identityOrigin: URL, administratorEmail: string, clientId = defaultPublishingClientId) {
   const callback = new URL('/auth/callback', origin);
-  const browser = await createBrowserIdentity({ issuer, backchannel: identityOrigin, clientId: 'treeseed-web', callback });
+  const browser = await createBrowserIdentity({ issuer, backchannel: identityOrigin, clientId, callback });
 
   const browserFlow = oidcBrowserFlow<{ account?: { subject: string; identity: string; session: string; editor: 'email' | 'password' }; destination?: string }>(browser, handoffs, 'publication');
 

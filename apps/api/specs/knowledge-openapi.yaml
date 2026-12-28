@@ -1,0 +1,35 @@
+paths:
+  /work/groups/{group}/knowledge:
+    parameters:
+      - name: group
+        in: path
+        required: true
+        schema: {type: string}
+    get:
+      operationId: publishingKnowledge
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: 'publishing:browser', effect: read}
+      responses:
+        '200':
+          description: Catalog search, exact release review, saved pin, or sync receipt
+        '303':
+          description: Sign in
+        '404':
+          description: Group, pin, or release unavailable
+    post:
+      operationId: submitPublishingKnowledge
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: 'publishing:browser', effect: write}
+      responses:
+        '200':
+          description: Browser response
+        '303':
+          description: Redirect to the saved pin or sync receipt
+        '400':
+          description: Invalid action or release confirmation
+        '403':
+          description: Browser origin or group role denied
+        '404':
+          description: Group, pin, or release unavailable
+        '409':
+          description: The release differs from the reviewed checksum

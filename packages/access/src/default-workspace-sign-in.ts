@@ -1,5 +1,5 @@
 import { definePlugin } from '../../sdk/src/sdk.ts';
-import { publishingOrigin } from '../../runtime/src/config.ts';
+import { defaultPublishingClientId, publishingOrigin } from '../../runtime/src/config.ts';
 import { browserSignInCookies } from './browser-flow.ts';
 import { accessPath } from './default-workspace-access.ts';
 import { publishingBrokerClaim, publishingIdentityDestination } from './publishing-identity.ts';
@@ -19,14 +19,14 @@ export default definePlugin({
     const origin = publishingOrigin();
     const cookies = browserSignInCookies(origin, { proof: 'treeseed_signin', session: 'treeseed_session' });
     const identity = () => ctx.publishingIdentity(origin);
-    const { issuer, backchannel } = ctx.installedIdentityPolicy;
+    const { issuer, backchannel, clientId = defaultPublishingClientId } = ctx.installedIdentityPolicy;
     const { publishingAccess: access, workspaceIdentityConnections: connections } = ctx;
     let extended: ReturnType<typeof workspaceAccountSignIn> | undefined;
     const proofFlow = () => extended ??= workspaceAccountSignIn({
       pool: ctx.publishingDatabase, storage: ctx.browserSessionStorage, handoffs: ctx.oidcHandoffs,
       browserIdentity: ctx.browserIdentity, data: ctx.publishingDataAccess,
     }, {
-      origin, issuer, backchannel, clientId: 'treeseed-web', callback: '/auth/identity/callback', scope: 'publication-identity',
+      origin, issuer, backchannel, clientId, callback: '/auth/identity/callback', scope: 'publication-identity',
       cookies: { proof: 'treeseed_identity_proof', session: 'treeseed_session' },
       sessions: ctx.installedWorkspaceIdentity.sessions, localProvider: 'local', providerClaim: publishingBrokerClaim,
       aliases: Object.fromEntries(Object.entries(ctx.publishingBrokers.references).map(([id, { alias }]) => [id, alias ?? id])),

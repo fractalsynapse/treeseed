@@ -21,7 +21,7 @@ import * as reader from '../../publication/src/public-reader.ts';
 import { accountRecoverySummaries } from '../../access/src/identity-recovery.ts';
 import { readProjection } from './read-projections.ts';
 import { releaseAudit } from '../../publication/src/release-audit.ts';
-import { importPublicRelease, readPublishedMarkdown } from '../../publication/src/releases.ts';
+import { importPublicRelease } from '../../publication/src/releases.ts';
 import { commitIntent } from './idempotency.ts';
 import * as workspaceBackups from '../../knowledge/src/xml/workspace-backups.ts';
 import { historicalWorkspaceRestore } from '../../knowledge/src/xml/historical-restore.ts';
@@ -40,10 +40,26 @@ export async function participantGrantImpact(db: Pick<import('pg').Pool, 'query'
 }
 
 export function publishingDataAccess(versions: DocumentVersions, releases: ReleaseService, groups: WorkingGroups) {
-  return { versions, releases, projects: workspaceProjectReads, workspaces: { ...workspaces, ...paging, findWorkspaceParticipant, participantChoices, participantDisplayNames, participantExists,
+  const materializedArchive: typeof archive = {
+    ...archive,
+    readArchiveTable: (db, relation, refs, scope) => archive.readArchiveTable(db, relation, refs, scope, versions.openedEdition, releases.openedRelease),
+    insertArchiveRows: async (db, relation, columns, rows, structured, overriding) => {
+      await archive.insertArchiveRows(db, relation, columns, rows, structured, overriding);
+      if (relation.resource === 'edition') for (const row of rows) {
+        if (row.id) await versions.retainArchivedEdition(db, row.id);
+      }
+      if (relation.resource === 'release') for (const row of rows) {
+        if (row.id) await releases.retainArchivedRelease(db, row.id);
+      }
+    },
+  };
+  return { versions, releases, archive: materializedArchive, projects: workspaceProjectReads, workspaces: { ...workspaces, ...paging, findWorkspaceParticipant, participantChoices, participantDisplayNames, participantExists,
     persistedWorkspaceDirectory: groups.directory, saveWorkspaceGroup: groups.save, namedChoices, saveSignInPresentation,
-    brandAssets: workspaceBrandAssets('organization_brand_assets') }, notices, xml, exports, reader: { ...reader, readPublishedMarkdown },
-    workspaceBackups, releaseAudit, identities: { ...participantIdentities, accountRecoverySummaries }, accountIntents, identityConnections, readProjection, importPublicRelease, commitIntent, archive, identityRestore, documentDraftTasks,
+    brandAssets: workspaceBrandAssets('organization_brand_assets') }, notices, xml, exports, reader: { ...reader, readPublishedMarkdown: releases.readPublishedMarkdown,
+    loadPublicationSnapshot: <Payload, Snapshot>(...[db, workspace, build, slug, fields]:
+      Parameters<typeof reader.loadPublicationSnapshot<Payload, Snapshot>>) =>
+      reader.loadPublicationSnapshot(db, workspace, build, slug, fields, releases.readReleaseTimeline) },
+    workspaceBackups, releaseAudit, identities: { ...participantIdentities, accountRecoverySummaries }, accountIntents, identityConnections, readProjection, importPublicRelease, commitIntent, identityRestore, documentDraftTasks,
     capabilityGrants: capabilityGrantStore(), sponsoredGrants: agentGrantRecords, participantGrantImpact, invitationQueue, historicalWorkspaceRestore, xmlImports, xmlRestorations };
 }
 

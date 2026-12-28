@@ -1,0 +1,70 @@
+{
+  "name": "@platfolio/treeseed",
+  "version": "1.0.0",
+  "description": "TreeSeed collection exports for Platfolio's Knowledge marketplace",
+  "type": "module",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fractalsynapse/treeseed.git",
+    "directory": "apps/platfolio"
+  },
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    "import": "./dist/index.mjs"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "platfolioIntegration": {
+    "format": 1,
+    "sdk": "1.0.0",
+    "entry": "./dist/index.mjs",
+    "capabilities": [
+      {
+        "name": "marketplace-catalog",
+        "targets": [
+          {
+            "role": "hub",
+            "process": "api"
+          }
+        ],
+        "permissions": [
+          {
+            "operation": "serve-catalog",
+            "resource": "catalog",
+            "access": "execute"
+          }
+        ]
+      }
+    ],
+    "marketplaceCatalog": {
+      "kind": "knowledge",
+      "title": "Knowledge"
+    },
+    "settings": {
+      "database-url": "credentialRef",
+      "r2-endpoint": "string",
+      "r2-bucket": "string",
+      "r2-access-key-id": "credentialRef",
+      "r2-secret-access-key": "credentialRef"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && esbuild plugin/index.ts --bundle --platform=node --format=esm --target=node22 --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\" --outfile=dist/index.mjs",
+    "test": "npm run build && node --test test/*.test.ts",
+    "backfill:r2": "node maintenance/backfill-r2.ts",
+    "rehearse:r2": "node --test rehearsal/r2-storage.test.ts"
+  },
+  "devDependencies": {
+    "@platfolio/plugin-sdk": "1.0.0",
+    "aws4fetch": "1.0.20",
+    "esbuild": "0.28.2",
+    "zod": "^4.6.7"
+  }
+}

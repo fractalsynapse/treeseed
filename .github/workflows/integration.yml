@@ -3,6 +3,12 @@ name: Integration
 on:
   push:
     branches: [staging]
+  workflow_dispatch:
+    inputs:
+      staging-commit:
+        description: Exact TreeSeed staging commit for a signed Platfolio integration candidate
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -14,7 +20,7 @@ concurrency:
 jobs:
   staging:
     name: Check and publish staging image
-    if: github.repository == 'fractalsynapse/treeseed' && !github.event.deleted
+    if: github.repository == 'fractalsynapse/treeseed' && github.event_name == 'push' && !github.event.deleted
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: staging
@@ -61,3 +67,70 @@ jobs:
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           docker pull "$TREESEED_AUDIT_IMAGE"
           npm run audit:publishing -- light
+
+  platfolio-candidate:
+    name: Test and attest the Platfolio integration candidate
+    if: github.repository == 'fractalsynapse/treeseed' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/staging'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Verify the requested staging commit
+        env:
+          STAGING_COMMIT: ${{ inputs.staging-commit }}
+        run: test "$GITHUB_SHA" = "$STAGING_COMMIT"
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Check out the reviewed Platfolio SDK source
+        uses: actions/checkout@v7
+        with:
+          repository: fractalsynapse/platfolio
+          ref: 3cdc0bf7fb853a537d934f92f4750118e30ce0dd
+          path: platfolio-sdk-source
+          persist-credentials: false
+      - name: Pack the reviewed Platfolio SDK without publishing
+        working-directory: platfolio-sdk-source
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+          pnpm run plugin:sdk:build
+          npm pack ./packages/plugin-sdk --pack-destination "$RUNNER_TEMP"
+      - run: npm ci --ignore-scripts
+      - name: Test the release with the pinned SDK
+        run: |
+          npm install --prefix apps/platfolio --ignore-scripts --no-save --package-lock=false "$RUNNER_TEMP/platfolio-plugin-sdk-1.0.0.tgz"
+          npm run --prefix apps/platfolio test
+      - name: Pack the candidate and bind its exact bytes to this staging run
+        run: |
+          set -euo pipefail
+          output="$RUNNER_TEMP/platfolio-candidate"
+          mkdir "$output"
+          version="$(jq -er '.version' apps/platfolio/package.json)-staging.$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT"
+          npm pkg set --prefix apps/platfolio "version=$version"
+          npm pack ./apps/platfolio --pack-destination "$output"
+          packages=("$output"/*.tgz)
+          [[ ${#packages[@]} -eq 1 && -f "${packages[0]}" ]]
+          mv "${packages[0]}" "$output/integration.tgz"
+          digest="$(sha256sum "$output/integration.tgz" | cut -d ' ' -f 1)"
+          jq -n --arg package "$(jq -er '.name' apps/platfolio/package.json)" --arg version "$version" \
+            --arg commit "$GITHUB_SHA" --arg runId "$GITHUB_RUN_ID" --argjson attempt "$GITHUB_RUN_ATTEMPT" \
+            --arg tarballDigest "sha256:$digest" \
+            '{format: 1, package: $package, version: $version, commit: $commit, runId: $runId, attempt: $attempt, tarballDigest: $tarballDigest}' \
+            > "$output/candidate.json"
+      - uses: actions/attest@v4
+        with:
+          subject-path: ${{ runner.temp }}/platfolio-candidate/candidate.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: platfolio-candidate-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/platfolio-candidate/
+          if-no-files-found: error
+          retention-days: 14

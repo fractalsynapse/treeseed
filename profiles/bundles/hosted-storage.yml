@@ -1,0 +1,19 @@
+required:
+  - treeDxContentStorage
+  - publishingDocumentVersions
+  - publishingReleaseService
+  - publishingExportStorage
+patches:
+  - insert:
+      - id: hosted-content-storage
+        name: ../../packages/knowledge/src/treedx-content-storage.js
+        config: { fromDeployment: true }
+      - id: hosted-edition-content
+        name: ../../packages/knowledge/src/treedx-document-versions.js
+        config: { fromDeployment: true }
+      - id: hosted-release-content
+        name: ../../packages/publication/src/treedx-release-service.js
+        config: { fromDeployment: true }
+      - id: hosted-export-storage
+        name: ../../packages/knowledge/src/treedx-export-storage.js
+        config: { fromDeployment: true }

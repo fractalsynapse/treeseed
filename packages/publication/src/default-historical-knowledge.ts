@@ -1,3 +1,4 @@
+import type {} from '../../knowledge/src/document-versions.ts';
 import { randomUUID } from 'node:crypto';
 import { definePlugin } from '../../sdk/src/sdk.ts';
 import { publishingOrigin } from '../../runtime/src/config.ts';
@@ -14,7 +15,7 @@ import { requirePublishingAdministrator } from './publishing-transfers.ts';
 export default definePlugin({
   catalogScoped: true,
   defaultProvider: true,
-  inject: ['publishingExportStorage'],
+  inject: ['publishingExportStorage', 'publishingDocumentVersions', 'publishingReleaseService'],
   provides: ['historicalKnowledgePolicy'],
   prepareRequires: ['publishingDataAccess'],
   async prepare(db, ctx) {
@@ -45,7 +46,7 @@ export default definePlugin({
         snapshotId: randomUUID,
         maximumBytes: knowledgeFileLimits.archive,
         async capture(db) {
-          const { archive: records, blobs } = await capturePublishingArchive(db, ctx.publishingExportStorage.archive);
+          const { archive: records, blobs } = await capturePublishingArchive(db, ctx.publishingExportStorage.archive, ctx.publishingDocumentVersions, ctx.publishingReleaseService);
           return { records, blobs };
         },
         saved: (db, snapshot) => db.query(`INSERT INTO tree_transfer_exports (id, group_id, profile, owner_id, created_at, sha256, bytes)
