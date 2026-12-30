@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Pool } from 'pg';
 import { backfillEditionContent } from '../src/treedx-edition-backfill.ts';
-import { TreeDxClient, type TreeDxRequest, type Transport } from '@treeseed/treedx';
+import { TreeDxClient, type TreeDxRequest, type Transport } from '@fractalsynapse/treedx';
 import { treeDxArtifacts } from '../src/treedx-artifacts.ts';
 import { treeDxContentStorage } from '../src/treedx-content-storage.ts';
 

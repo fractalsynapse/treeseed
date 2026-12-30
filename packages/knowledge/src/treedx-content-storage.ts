@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { TreeDxApiError, TreeDxClient } from '@treeseed/treedx';
+import { TreeDxApiError, TreeDxClient } from '@fractalsynapse/treedx';
 import { PublishingError } from '../../runtime/src/record-input.ts';
 import { definePlugin } from '../../sdk/src/sdk.ts';
 import { treeDxBindingSchema, treeDxBindingValue } from './treedx-binding.ts';
