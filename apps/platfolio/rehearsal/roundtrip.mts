@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {mkdir, writeFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
-import {TreeDxClient} from '@treeseed/treedx';
+import {TreeDxClient} from '@fractalsynapse/treedx';
 import {stringify} from 'yaml';
 import {profileLock, resolveLockedProfile, resolveProfile, type PluginPlan} from '@fractalsynapse/treeseed/profile';
 import {migrateProfile, mountProfile, runPluginCommand} from '@fractalsynapse/treeseed/runtime';

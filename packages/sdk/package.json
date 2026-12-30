@@ -264,7 +264,7 @@
     "@fontsource-variable/space-grotesk": "5.3.0",
     "@hono/node-server": "2.1.11",
     "@modelcontextprotocol/server": "2.4.0",
-    "@treeseed/treedx": "0.3.0-rc.18",
+    "@fractalsynapse/treedx": "0.3.0",
     "@types/pg": "8.23.1",
     "ajv": "8.20.0",
     "ajv-formats": "3.0.1",

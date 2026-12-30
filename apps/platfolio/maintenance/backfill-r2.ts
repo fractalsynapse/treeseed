@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
-import { TreeDxClient } from '@treeseed/treedx';
+import { TreeDxClient } from '@fractalsynapse/treedx';
 import { Pool } from 'pg';
 import { z } from 'zod';
 import type { KnowledgePublicationInput, KnowledgeStorage } from '../plugin/catalog.ts';
