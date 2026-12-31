@@ -3,9 +3,10 @@ import PageFrame from '../../../../packages/ui/src/public/PageFrame.astro';
 import NavigationIcon from '../../../../packages/ui/src/workspace/NavigationIcon.astro';
 import treeseedLogo from '../../../../packages/ui/src/assets/treeseed-logo.png';
 const { title, body, signedIn } = Astro.props;
-const { publishingAccountUrl = '/work/account', publishingBrandProfile, publishingBrandPage } = Astro.locals as {
+const { publishingAccountUrl = '/work/account', publishingBrandProfile, publishingBrandPage, publishingResearchPage } = Astro.locals as {
   publishingAccountUrl?: string;
   publishingBrandProfile?: () => Promise<import('../../../../packages/workspace/src/branding-contract.ts').BrandProfile>;
+  publishingResearchPage?: boolean;
   publishingBrandPage?: (request: Request) => Promise<object | null>;
 };
 const profile = (await publishingBrandProfile?.())?.profile;
@@ -21,6 +22,7 @@ const admin = workspace && Boolean(await publishingBrandPage?.(Astro.request));
 const rail = [
   { name: 'Workspace', icon: 'home', href: '/work', current: path === '/work' && !Astro.url.hash },
   { name: 'Find knowledge', icon: 'search', href: '/work/search', current: path === '/work/search' },
+  { name: 'Saved references', icon: 'bookmark', href: '/work/research', current: path === '/work/research' },
   { name: 'Books', icon: 'books', href: '/work#working-groups', current: path.startsWith('/work/groups/') || path.startsWith('/work/books/') },
   { name: 'Collections', icon: 'collections', href: '/work#collections', current: path.startsWith('/work/collections/') },
   { name: 'Public library', icon: 'library', href: '/', current: false },
@@ -57,7 +59,7 @@ const headerLinks = [
     <div class:list={[{ 'workspace-layout': workspace, 'public-layout': !workspace }]} data-publishing-shell={workspace ? '' : undefined}>
       {workspace && (
         <nav id="publishing-rail" class="workspace-rail" aria-label="Workspace navigation">
-          {rail.map(link => <a href={link.href} aria-label={link.name} aria-current={link.current ? 'location' : undefined}>
+          {rail.filter(link => link.icon !== 'bookmark' || publishingResearchPage).map(link => <a href={link.href} aria-label={link.name} aria-current={link.current ? 'location' : undefined}>
             <NavigationIcon name={link.icon} /><span class="rail-label">{link.name}</span>
             <span class="shell-tooltip" aria-hidden="true">{link.name}</span>
           </a>)}
@@ -92,5 +94,6 @@ const headerLinks = [
 <script>
   // Keep the navigation module external for publishing pages with a self-only script policy.
   if (document.querySelector('[data-publishing-shell]')) void import('./publishing-navigation.js');
+  if (document.querySelector('[data-homepage-order]')) void import('./publishing-homepage-order.js');
   if (document.querySelector('[data-publication-reader]')) void import('./publishing-reader-controls.js');
 </script>

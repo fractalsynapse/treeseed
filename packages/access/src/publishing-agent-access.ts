@@ -123,6 +123,19 @@ function publishingAgentAccess(ctx: Context, agents: Map<string, AgentRegistrati
       ...(row.grant_id && (state === 'approved' || state === 'exhausted') && { grant: effectiveGrant(row) }) };
   }
 
+  async function requireEditionGrant(db: Query, agent: PublishingAgent, group: string, edition: string, grantId: string) {
+    if (!await activeSponsor(db, agent.sponsor, group, true)) throw grantsLost();
+    const grant = await agentGrantRecords.lock(db, { id: agent.sponsor, workspaceId }, grantId);
+    if (!grant || grant.agent_id !== agent.subject || grant.team_id !== group ||
+      !grant.scopes.includes(capability) || !grant.target_ids.includes(edition)) throw scopeRequired();
+    const { rows: [request] } = await db.query<{ one_use: boolean }>(
+      'SELECT one_use FROM publishing_agent_scope_requests WHERE grant_id=$1 AND agent_client=$2', [grantId, agent.client]);
+    if (!request) throw scopeRequired();
+    if (grant.revoked_at) throw grantsLost();
+    if (grant.expires_at <= new Date()) throw new PublishingAgentProblem('grant_expired', 'This grant has expired.');
+    return request;
+  }
+
   return {
     async identify(request: Request): Promise<PublishingAgent | null> {
       if (!agents.size) return null;
@@ -195,15 +208,7 @@ function publishingAgentAccess(ctx: Context, agents: Map<string, AgentRegistrati
 
     async edition(agent: PublishingAgent, group: string, edition: string, grantId: string, key: string) {
       return inTransaction(pool, async db => {
-        if (!await activeSponsor(db, agent.sponsor, group, true)) throw grantsLost();
-        const grant = await agentGrantRecords.lock(db, { id: agent.sponsor, workspaceId }, grantId);
-        if (!grant || grant.agent_id !== agent.subject || grant.team_id !== group ||
-          !grant.scopes.includes(capability) || !grant.target_ids.includes(edition)) throw scopeRequired();
-        const { rows: [request] } = await db.query<{ one_use: boolean }>(
-          'SELECT one_use FROM publishing_agent_scope_requests WHERE grant_id=$1 AND agent_client=$2', [grantId, agent.client]);
-        if (!request) throw scopeRequired();
-        if (grant.revoked_at) throw grantsLost();
-        if (grant.expires_at <= new Date()) throw new PublishingAgentProblem('grant_expired', 'This grant has expired.');
+        const request = await requireEditionGrant(db, agent, group, edition, grantId);
         if (request.one_use) {
           const { rows: [receipt] } = await db.query<{ request_key: string }>(
             'SELECT request_key FROM publishing_agent_read_receipts WHERE grant_id=$1', [grantId]);
@@ -214,6 +219,14 @@ function publishingAgentAccess(ctx: Context, agents: Map<string, AgentRegistrati
         if (!exact) throw unavailable();
         return exact;
       });
+    },
+
+    async reusableEdition(db: Query, agent: PublishingAgent, group: string, edition: string, grantId: string) {
+      const request = await requireEditionGrant(db, agent, group, edition, grantId);
+      if (request.one_use) throw scopeRequired();
+      const [exact] = await ctx.publishingBooks.pinnedEditions(db, group, [edition]);
+      if (!exact) throw unavailable();
+      return exact;
     },
 
     async people(sponsor: string, group: string) {

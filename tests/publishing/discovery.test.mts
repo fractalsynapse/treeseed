@@ -51,7 +51,7 @@ async function publish(page: Page, collection: string, edition: string) {
   return (await submitAction(page, collection + '/publish', { review })).headers().location;
 }
 
-test('both homes lead to exact passages and public MCP returns the same citation as the reader', { skip: !origin }, async () => {
+test('both homes lead to exact passages, saved references, and the selected featured collections', { skip: !origin }, async () => {
   const browser = await chromium.launch();
   const context = await browser.newContext({ baseURL: origin, permissions: ['clipboard-read', 'clipboard-write'] });
   const admin = await context.newPage();
@@ -101,6 +101,33 @@ test('both homes lead to exact passages and public MCP returns the same citation
 
     await visitor.goto('/');
     await captureMockup(visitor, 'discovery-public-home');
+    await admin.goto('/work/branding');
+    const settings = admin.getByRole('heading', { name: 'Homepage collections', exact: true });
+    await expect(settings).toBeVisible();
+    const revision = await admin.locator('#homepage-collections input[name=revision]').inputValue();
+    await admin.getByRole('checkbox', { name: 'Field station training' }).check();
+    await admin.getByRole('checkbox', { name: 'Orchard field guides' }).check();
+    const orchardHandle = admin.getByRole('button', { name: 'Reorder Orchard field guides' });
+    const trainingHandle = admin.getByRole('button', { name: 'Reorder Field station training' });
+    await orchardHandle.focus();
+    await orchardHandle.press('ArrowUp');
+    await expect(admin.getByRole('list', { name: 'Homepage collection order' }).getByRole('listitem').nth(1)).toContainText('Orchard');
+    await orchardHandle.dragTo(trainingHandle, { targetPosition: { x: 12, y: 4 } });
+    await expect(admin.getByRole('list', { name: 'Homepage collection order' }).getByRole('listitem').first()).toContainText('Orchard');
+    await captureMockup(admin, 'discovery-homepage-settings');
+    await admin.getByRole('button', { name: 'Save homepage collections' }).click();
+    await expect(admin.getByRole('status')).toHaveText('Homepage collections saved.');
+    await submitAction(admin, '/work/branding', { revision }, 409);
+    await submitAction(reader, '/work/branding', { revision }, 403);
+
+    await visitor.goto('/');
+    await expect(visitor.locator('.collection-card h2')).toHaveText(['Orchard field guides', 'Field station training']);
+    await captureMockup(visitor, 'discovery-featured-home');
+    await visitor.getByRole('link', { name: 'Browse all collections' }).click();
+    await expect(visitor.locator('.collection-card h2')).toHaveText(['Field station training', 'Garden orientation', 'Orchard field guides']);
+    await visitor.getByRole('searchbox', { name: 'Search knowledge' }).fill('Garden orientation');
+    await visitor.getByRole('button', { name: 'Search', exact: true }).click();
+    await expect(visitor.getByRole('link', { name: /Garden orientation/ })).toBeVisible();
     await visitor.getByRole('searchbox', { name: 'Search knowledge' }).fill('mulch moisture check');
     await visitor.getByRole('button', { name: 'Search', exact: true }).click();
     const publicResult = visitor.getByRole('link', { name: 'Orchard season handbook', exact: true });
@@ -162,6 +189,26 @@ test('both homes lead to exact passages and public MCP returns the same citation
     await reader.waitForURL(origin + privateAddress);
     await expect(reader.getByRole('link', { name: 'Edition 1', exact: true })).toHaveAttribute('aria-current', 'page');
     await captureMockup(reader, 'discovery-workspace-exact');
+    await reader.getByRole('button', { name: 'Save reference', exact: true }).click();
+    await expect(reader.getByRole('status')).toHaveText('Reference saved.');
+    await captureMockup(reader, 'discovery-reference-saved');
+    await reader.goto(bookPath + '?edition=' + first + '#book-' + first);
+    await reader.getByRole('button', { name: 'Save reference', exact: true }).click();
+    await expect(reader.getByRole('status')).toHaveText('Reference saved.');
+    await reader.goto('/read/orchard-field-guides#edition-' + latest + '-soil-and-water');
+    await reader.getByRole('button', { name: 'Save reference', exact: true }).click();
+    await expect(reader.getByRole('status')).toHaveText('Reference saved.');
+    await reader.getByRole('link', { name: 'Saved references' }).click();
+    await expect(reader.getByRole('heading', { name: 'Saved references', exact: true })).toBeVisible();
+    const cards = reader.locator('.research-list > li');
+    await expect(cards).toHaveCount(3);
+    await expect(cards.nth(0).getByRole('link')).toHaveAttribute('href', origin + passage);
+    await expect(cards.nth(1).getByRole('link')).toHaveAttribute('href', origin + bookPath + '?edition=' + first);
+    await expect(cards.nth(2).getByRole('link')).toHaveAttribute('href', origin + privateAddress);
+    await captureMockup(reader, 'discovery-saved-references');
+    await admin.goto('/work/research');
+    await expect(admin.getByText('No references on this page.')).toBeVisible();
+    await reader.goto(privateAddress);
     await reader.getByRole('link', { name: 'Edition 2', exact: true }).click();
     await expect(reader.getByText(/Use the updated/)).toBeVisible();
 
@@ -197,6 +244,19 @@ test('both homes lead to exact passages and public MCP returns the same citation
     assert.equal((await visitor.request.get(release1)).status(), 200);
     assert.equal((await mcp.callTool({ name: 'getReleasePassage', arguments: locator })).isError, true);
     assert.deepEqual((await invoke<{ items: unknown[] }>('searchKnowledge', { q: 'mulch moisture check' })).items, []);
+    await visitor.goto('/');
+    await expect(visitor.locator('.collection-card h2')).toHaveText(['Field station training']);
+    await reader.goto('/work/research');
+    await expect(reader.getByText('Reference unavailable')).toHaveCount(1);
+    await reader.locator('.research-list > li').filter({ hasText: 'Reference unavailable' }).getByRole('button', { name: 'Remove saved reference' }).click();
+    await expect(reader.locator('.research-list > li')).toHaveCount(2);
+    await admin.goto('/work/branding');
+    await admin.getByRole('checkbox', { name: 'Field station training' }).uncheck();
+    await admin.getByRole('button', { name: 'Save homepage collections' }).click();
+    await expect(admin.getByRole('status')).toHaveText('Homepage collections saved.');
+    await visitor.goto('/');
+    await expect(visitor.locator('.collection-card h2')).toHaveCount(0);
+    await expect(visitor.getByRole('link', { name: 'Browse all collections' })).toBeVisible();
   } finally {
     await Promise.all([mcp.close(), browser.close()]);
   }

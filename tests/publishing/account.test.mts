@@ -202,7 +202,7 @@ test('the TreeSeed account edits credentials in its workspace and verifies a new
     const admin = await browser.newPage({ baseURL: origin });
     await signIn(admin, 'admin');
     await admin.goto('/work/branding');
-    await admin.getByRole('heading', { name: 'Workspace branding' }).waitFor();
+    await admin.getByRole('heading', { name: 'Workspace settings' }).waitFor();
     await captureMockup(admin, 'workspace-branding');
     const logo = await sharp({ create: { width: 24, height: 24, channels: 4, background: '#265443' } }).png().toBuffer();
     const secondAdmin = reviewing ? await browser.newPage({ baseURL: origin }) : undefined;

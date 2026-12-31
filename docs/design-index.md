@@ -43,7 +43,7 @@ Public MCP results supply the collection slug, exact release, edition, and optio
 | Agent → sponsor’s saved references | MCP `saveResearchReference` uses the exact keys returned by discovery. | An enrolled agent saves an exact public edition or section for its registered sponsor. For private material use the exact edition and an active reusable grant. One-time grants retain their original read behavior. Both channels deduplicate equivalent locators. |
 | Workspace settings → public home | `saveHomepageCollections` posts `revision` and checked `collection` slugs in display order to `/work/branding`. `library` supports `browse=all`. | Administrators can check, uncheck, and reorder choices with drag handles or arrow keys. Saving an empty selection shows no featured cards. Upgraded sites retain the ordinary catalog until configured. Unavailable releases never appear on home. The complete public catalog and search stay available. A stale revision needs review. |
 
-[Explorer and mockup audit](file:///home/adrian/.codex/visualizations/2026/12/22/01a29b41-92d4-7693-ad37-2546482faf4b/review-index.html)
+[Browser acceptance](../tests/publishing/discovery.test.mts) · [Agent acceptance](../tests/publishing/agent-access.test.mts)
 
 ### Public library
 
@@ -227,7 +227,7 @@ Show publication and withdrawal events scoped by current group access and the pa
 
 `GET /work/branding` · Installation administrator
 
-Offer separate logo, wordmark, and favicon PNG slots, each up to 1 MiB and 2048 pixels per side. Preview the selected file before saving. A revision conflict retains the selected file and offers **Review current settings**. The header preview reflects saved assets. A standalone favicon takes precedence over the logo. The default returns as slots are removed.
+Offer separate logo, wordmark, and favicon PNG slots, each up to 1 MiB and 2048 pixels per side. Preview the selected file before saving. A revision conflict retains the selected file and offers **Review current settings**. The header preview reflects saved assets. A standalone favicon takes precedence over the logo. The default returns as slots are removed. The Workspace settings page also manages the public home selection and order.
 
 | State | Start and action | Check |
 | --- | --- | --- |
@@ -316,6 +316,8 @@ These endpoints transition a page or return browser data. The preceding page sta
 | --- | --- | --- |
 | `POST /work/groups` | `createPublishingGroup` | Redirect to Workspace or show invalid input or duplicate name. |
 | `POST /work/groups/{group}/members` | `setPublishingGroupMember` | Redirect to current roster after assignment or removal. |
+| `POST /work/research` | `changePublishingSavedReference` | Save an exact locator or remove one owned by the signed-in reader. |
+| `POST /work/branding` | `saveHomepageCollections` | Save the checked order or reload available choices after a conflict. |
 | `POST /work/books` | `savePublishingEdition` | Redirect to the latest saved book, or show stale edition, denied role, unavailable record, or invalid input. |
 | `POST /work/collections` | `createPublishingCollection` | Redirect to collection history or reject an invalid or existing slug. |
 | `POST /work/collections/{id}/preview` | `previewPublishingCollection` | Render reviewed pins and order. |

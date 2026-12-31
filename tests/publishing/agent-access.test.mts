@@ -110,6 +110,19 @@ test('a sponsor can approve, use and revoke exact edition access from People thr
     await admin.goto(second.headers().location);
     const otherEdition = await admin.locator('input[name=base]').inputValue();
 
+    const publicCollection = (await submitAction(admin, '/work/collections', {
+      group, title: 'Compost Field Guides', slug: 'compost-field-guides',
+    })).headers().location;
+    const preview = await admin.request.post(publicCollection + '/preview', {
+      form: { editions: target }, headers: { Origin: origin! },
+    });
+    assert.equal(preview.status(), 200);
+    const review = /name="review" value="([^"]+)"/.exec(await preview.text())?.[1];
+    assert.ok(review);
+    const release = (await submitAction(admin, publicCollection + '/publish', { review })).headers().location.split('/').at(-1)!;
+    const pinnedPublic = { edition: target, release, slug: 'compost-field-guides', section: 'before-a-rainstorm' };
+    const publicSaved = success(await invoke<{ url: string }>(robin, 'saveResearchReference', pinnedPublic));
+    assert.match(publicSaved.url, /before-a-rainstorm$/);
     const current = () => invoke<{ grants: unknown[] }>(robin, 'getMyGrant', { group });
     const search = (client: Client) => invoke<{ items: { edition: string; grantId: string; groupId: string }[] }>(client, 'searchKnowledge',
       { q: 'wrung-out sponge', scope: 'workspace', group });
@@ -122,6 +135,8 @@ test('a sponsor can approve, use and revoke exact edition access from People thr
     const lookup = (client: Client, requestId: string) => invoke<Request>(client, 'getAgentScopeRequest', { requestId });
     const read = (client: Client, grant: string, edition: string, key: string) =>
       invoke<{ id: string; markdown: string }>(client, 'getAgentEdition', { group, edition, grant, key });
+    const save = (client: Client, grant: string, edition = target, section = 'compost-care') =>
+      invoke<{ reference: string; edition: string; url: string; section?: string }>(client, 'saveResearchReference', { group, edition, section, grant });
     const key = randomUUID();
     const awaiting = success(await newRequest(key, target, 1));
     assert.equal(awaiting.status, 'awaiting_sponsor');
@@ -160,6 +175,7 @@ test('a sponsor can approve, use and revoke exact edition access from People thr
     await submitAction(sponsor, mutation, { ...fields, action: 'approve', key: randomUUID() }, 409);
     const approved = success(await lookup(robin, awaiting.requestId));
     const grant = approved.grant!.grantId;
+    await denied(save(robin, grant), 'scope_required');
     assert.equal(approved.status, 'approved');
     assert.equal(approved.grant?.remainingUses, 1);
     assert.deepEqual(success(await search(robin)).items, []);
@@ -182,6 +198,7 @@ test('a sponsor can approve, use and revoke exact edition access from People thr
     await sponsor.getByRole('button', { name: 'Revoke access', exact: true }).click();
     await sponsor.getByText('Agent access revoked.', { exact: true }).waitFor();
     await captureMockup(sponsor, 'agent-grant-revoked');
+    await denied(save(robin, grant), 'grant_revoked');
     await denied(read(robin, grant, target, requestKeys[winner]!), 'grant_revoked');
     assert.equal(success(await lookup(robin, awaiting.requestId)).status, 'revoked');
     assert.deepEqual(success(await current()).grants, []);
@@ -212,6 +229,16 @@ test('a sponsor can approve, use and revoke exact edition access from People thr
     assert.equal(privateHit?.edition, target);
     assert.equal(privateHit?.grantId, finalGrant);
     assert.equal(privateHit?.groupId, group);
+    const saved = success(await save(robin, finalGrant));
+    assert.equal(saved.edition, target);
+    assert.equal(saved.section, 'compost-care');
+    assert.equal(success(await save(robin, finalGrant)).reference, saved.reference);
+    await denied(save(sparrow, finalGrant), 'scope_required');
+    await denied(save(robin, finalGrant, otherEdition), 'scope_required');
+    await denied(save(robin, finalGrant, target, 'missing-section'), 'not_found');
+    await sponsor.goto('/work/research');
+    assert.equal(await sponsor.getByRole('link', { name: 'Compost care', exact: true }).getAttribute('href'), saved.url);
+    await captureMockup(sponsor, 'agent-saved-reference');
     const discoveredEdition = success(await invoke<{ id: string }>(robin, 'getAgentEdition', {
       group: privateHit.groupId, edition: privateHit.edition, grant: privateHit.grantId, key: randomUUID(),
     }));
@@ -219,6 +246,9 @@ test('a sponsor can approve, use and revoke exact edition access from People thr
     assert.deepEqual(success(await search(sparrow)).items, []);
     await submitAction(admin, mutation, { ...fields, action: 'revoke', record: finalGrant, reason: 'Other sponsor' }, 403);
     await submitAction(admin, groupPath + '/members', { email: 'reader@treeseed.local', role: 'remove' });
+    await denied(save(robin, finalGrant), 'grant_revoked');
+    await sponsor.reload();
+    await sponsor.getByText('Reference unavailable', { exact: true }).waitFor();
     await denied(read(robin, finalGrant, target, randomUUID()), 'grant_revoked');
     assert.deepEqual(success(await search(robin)).items, []);
     assert.deepEqual(success(await current()).grants, []);

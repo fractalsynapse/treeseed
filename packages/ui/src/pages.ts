@@ -22,14 +22,16 @@ export function editor(group: string, options: Edition[], edition?: Edition) {
 
 type ReleaseReference = {
   title: string; exact: string; canonical?: string; publishedAt?: string; download: string; xml?: string; selected?: string;
+  save?: { slug: string; release: string };
   versions?: readonly { id: string; title: string; publishedAt: Date; current: boolean; number: number; path: string }[];
 };
-type WorkspaceReference = { canonical: string };
-type CitationOption = { anchor: string; url: string; label: string; citation: string };
+type WorkspaceReference = { canonical: string; save?: boolean };
+type CitationOption = { anchor: string; url: string; label: string; citation: string; edition?: string; book?: string; section?: string };
 
 const readerIcons = {
   fullscreen: 'M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5',
   exit: 'M4 9h5V4m6 0v5h5M9 20v-5H4m16 0h-5v5',
+  bookmark: 'M6 4h12v16l-6-4-6 4z',
   cite: 'M4 6h6v6H6c0 3-1 4-2 5m10-11h6v6h-4c0 3-1 4-2 5',
   versions: 'M12 4 3 9l9 5 9-5-9-5zm-9 9 9 5 9-5m-18 4 9 5 9-5',
 };
@@ -55,11 +57,11 @@ export function releaseReader(release: Pick<Release, 'manifest'>, reference?: Re
     for (const { book, content } of rendered) {
       const anchor = bookAnchor(book.id);
       const url = canonical + '#' + anchor;
-      citationOptions.push({ anchor, url, label: 'Book · ' + book.title, citation: editionCitation(book, url, context) });
+      citationOptions.push({ anchor, url, edition: book.id, book: book.book_id, label: 'Book · ' + book.title, citation: editionCitation(book, url, context) });
       for (const section of content.passages) {
         const anchor = sectionAnchor(book.id, section.id);
         const url = canonical + '#' + anchor;
-        citationOptions.push({ anchor, url, label: 'Section · ' + section.title,
+        citationOptions.push({ anchor, url, edition: book.id, book: book.book_id, section: section.id, label: 'Section · ' + section.title,
           citation: editionCitation(book, url, context, section.title) });
       }
     }
@@ -76,6 +78,9 @@ export function releaseReader(release: Pick<Release, 'manifest'>, reference?: Re
         </select>
       </label>
       <div class="publication-reading-actions">
+        ${reference?.save || workspace?.save ? html`<button type="button" class="shell-icon" aria-label="Save reference"
+          title="Save reference" data-reader-save data-slug="${reference?.save?.slug ?? ''}"
+          data-release="${reference?.save?.release ?? ''}" hidden>${readerIcon('bookmark')}</button>` : ''}
         ${reference?.versions && reference.versions.length > 1 ? html`
           <a class="shell-icon" href="#reader-releases" aria-label="Release versions" title="Release versions">${readerIcon('versions')}</a>` : ''}
         <button type="button" class="shell-icon" aria-label="Cite" title="Cite" data-reader-cite hidden>${readerIcon('cite')}</button>
@@ -83,6 +88,8 @@ export function releaseReader(release: Pick<Release, 'manifest'>, reference?: Re
           <span data-enter-fullscreen>${readerIcon('fullscreen')}</span><span data-exit-fullscreen hidden>${readerIcon('exit')}</span>
         </button>
       </div>
+      ${reference?.save || workspace?.save ? html`<div class="reader-save-feedback" data-reader-save-feedback hidden>
+        <span role="status" data-reader-save-status></span> <a href="/work/research">Saved references</a></div>` : ''}
     </div>` : ''}
     <div class="release-layout${reference ? '' : ' release-preview'}">
       <nav class="release-toc" aria-label="Contents"><h2>Contents</h2><ol>${rendered.map(({ book, content }) => html`
@@ -111,7 +118,8 @@ export function releaseReader(release: Pick<Release, 'manifest'>, reference?: Re
     ${citationOptions.length ? html`<dialog class="reader-citation-dialog" data-reader-citation aria-labelledby="reader-citation-title">
       <h2 id="reader-citation-title">Cite what you read</h2>
       <label>What to cite<select data-choose-citation>${citationOptions.map(option =>
-        html`<option value="${option.url}" data-anchor="${option.anchor}" data-citation="${option.citation}">${option.label}</option>`)}</select></label>
+        html`<option value="${option.url}" data-anchor="${option.anchor}" data-edition="${option.edition ?? ''}"
+          data-book="${option.book ?? ''}" data-section="${option.section ?? ''}" data-citation="${option.citation}">${option.label}</option>`)}</select></label>
       <label>Citation<textarea rows="5" readonly data-citation-text></textarea></label>
       <p role="status" data-citation-status></p>
       <div class="reader-dialog-actions">

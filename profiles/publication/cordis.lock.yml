@@ -1,5 +1,5 @@
 version: 1
-digest: e89b1e9eefa18d0d61a633130d783519b4999527ffe6aacafb24200184bffe16
+digest: cc39ea4e4fea9a4c9f42e77d054896c360a07bc9461205de33c49871d86cdecd
 name: publication
 plugins:
   - publishing-database
@@ -52,6 +52,8 @@ plugins:
   - workspace-account-assembly
   - default-workspace-sign-in
   - invitation-account-delivery
+  - publishing-research-references
+  - publishing-homepage-collections
   - publishing-search
   - publishing-browser
   - published-collection-operations
@@ -105,6 +107,8 @@ routes:
     pattern: /work/account
   - id: branding
     pattern: /work/branding
+  - id: saved-references
+    pattern: /work/research
   - id: search
     pattern: /work/search
   - id: notices
@@ -114,6 +118,9 @@ routes:
   - id: publishing-transfers
     pattern: /work/transfers
 operations:
+  - id: saveResearchReference
+    owner: publishing-research-references
+    replace: false
   - id: searchKnowledge
     owner: publishing-search
     replace: false
@@ -174,7 +181,16 @@ operations:
   - id: withdrawPublishingCollection
     owner: publishing-workspace-web
     replace: false
+  - id: saveHomepageCollections
+    owner: publishing-branding-web
+    replace: false
   - id: publishingSearch
+    owner: publishing-search-web
+    replace: false
+  - id: publishingSavedReferences
+    owner: publishing-search-web
+    replace: false
+  - id: changePublishingSavedReference
     owner: publishing-search-web
     replace: false
   - id: publishingNotices
@@ -238,3 +254,7 @@ migrations:
     checksum: ee256ccc2e3ac70fe38969c8891c8d37bf75ce2f5a612e8bba4a0b5593c4e77a
   - id: publishing-agent-access/019_publishing_agent_access.sql
     checksum: de684ffb501ed78407b34ea11189d6a540555bc82872c7628435a4afa3ba6f17
+  - id: publishing-research-references/020_publishing_research_references.sql
+    checksum: 147951741ddbb2d3ed535b51ea2f3bd5d1bfe8defe7b1641304dd4726e728478
+  - id: publishing-homepage-collections/021_publishing_homepage_collections.sql
+    checksum: 57426788e2d4b4ac9ecbf455e0fd9755ed3b44348eba8164c69d2c52a49a5a7d

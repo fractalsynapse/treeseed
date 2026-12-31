@@ -56,6 +56,10 @@ patches:
         name: ../../packages/access/src/publishing-accounts.js
       - id: publishing-branding
         name: ../../packages/workspace/src/publishing-branding.js
+      - id: publishing-research-references
+        name: ../../packages/knowledge/src/research-references.js
+      - id: publishing-homepage-collections
+        name: ../../packages/publication/src/homepage-collections.js
       - id: publishing-search
         name: ../../packages/knowledge/src/publishing-search.js
       - id: publishing-notices

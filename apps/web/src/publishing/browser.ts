@@ -21,6 +21,8 @@ import { noticeBrowser } from './notices.ts';
 import { brandBrowser } from './branding.ts';
 import type { EditionVersions } from '../../../../packages/knowledge/src/publishing-search.ts';
 import { publicReleasePath, workspaceEditionPath } from '../../../../packages/knowledge/src/publishing-references.ts';
+import { changeSavedReference, savedReferences } from './research.ts';
+import type {} from '../../../../packages/publication/src/homepage-collections.ts';
 import { discoveryResults, knowledgeSearchForm } from './discovery.ts';
 import { publicReaderDestination } from '../../../../packages/publication/src/public-reader.ts';
 import { accountBrowser } from './account.ts';
@@ -37,6 +39,8 @@ export type BrowserAdapters = {
   accounts: Context['publishingAccounts'];
   branding: Context['publishingBranding'];
   search: Context['publishingSearch'];
+  references: Context['publishingResearchReferences'];
+  homepage: Context['publishingHomepageCollections'];
   notices: Context['publishingNotices'];
   signIn: Context['workspaceSignIn'];
   knowledge: BrowserKnowledgeExchange;
@@ -74,7 +78,7 @@ const browserHeaders = {
   'Cache-Control': 'no-store',
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'same-origin',
-  'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' https:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+  'Content-Security-Policy': "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' https:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
 };
 
 function redirect(location: string, status: number, headers = new Headers()) {
@@ -87,7 +91,7 @@ async function readForm(request: Request): Promise<Fields> {
 }
 
 export function publishingBrowser(origin: URL, identity: Identity, { groups: groupService, books: bookService, collections: collectionService }: Services,
-  presentation: PublishingPresentation, { transfers, accounts, branding, search, notices, signIn, knowledge, knowledgePage, agentAccess, access }: Partial<BrowserAdapters>) {
+  presentation: PublishingPresentation, { transfers, accounts, branding, search, references, homepage, notices, signIn, knowledge, knowledgePage, agentAccess, access }: Partial<BrowserAdapters>) {
   const { css, editor, page, releaseReader } = presentation;
   const sessionName = 'treeseed_session';
   const signInCookies = browserSignInCookies(origin, { proof: 'treeseed_signin', session: sessionName });
@@ -117,6 +121,17 @@ export function publishingBrowser(origin: URL, identity: Identity, { groups: gro
     return adapter;
   }
   const operations: Record<string, BrowserOperation> = {
+    publishingSavedReferences: async ({ request, actor }) => view('Saved references',
+      await savedReferences(requireAdapter(references, 'references'), actor!, new URL(request.url)), actor),
+    changePublishingSavedReference: ({ request, actor }) =>
+      changeSavedReference(requireAdapter(references, 'references'), actor!, request),
+    saveHomepageCollections: async ({ request, actor }) => {
+      const form = await request.formData();
+      const slugs = form.getAll('collection');
+      if (slugs.some(value => typeof value !== 'string')) throw new PublishingError(400, 'Choose published collections from the list.');
+      await requireAdapter(homepage, 'homepage').save(actor!, Number(form.get('revision')), slugs as string[]);
+      return redirect('/work/branding?homepage=saved#homepage-collections', 303);
+    },
     publishingKnowledge: ({ request, params, actor }) => requireAdapter(groupKnowledge, 'knowledge')(request, actor!, params.group!),
     submitPublishingKnowledge: ({ request, params, actor }) => requireAdapter(groupKnowledge, 'knowledge')(request, actor!, params.group!),
     publishingTransfers: ({ request, actor }) => requireAdapter(transferPage, 'transfers')(request, actor!),
@@ -146,15 +161,23 @@ export function publishingBrowser(origin: URL, identity: Identity, { groups: gro
     library: async ({ request }) => {
       const query = new URL(request.url).searchParams;
       const q = query.get('q')?.trim().slice(0, 160) ?? '';
-      const { items, nextCursor } = await requireAdapter(search, 'search').library(q, query.get('cursor') ?? undefined);
+      const browse = query.get('browse') === 'all';
+      const featured = !q && !browse && !query.has('cursor') ? await homepage?.featured() : null;
+      const { items, nextCursor } = featured == null
+        ? await requireAdapter(search, 'search').library(q, query.get('cursor') ?? undefined)
+        : { items: [], nextCursor: null };
+      const cards = featured?.map(item => ({ ...item, url: '/read/' + item.slug })) ?? items;
       return view('Published collections', html`${knowledgeSearchForm('/', { query: q })}
-        ${items.length && q ? discoveryResults(items, true) : items.length ? html`<ul class="collection-grid">${items.map(collection =>
+        ${featured != null ? html`<div class="featured-collections-heading">
+          ${featured.length ? html`<h2>Featured collections</h2>` : ''}
+          <a class="secondary-action" href="/?browse=all">Browse all collections</a></div>` : ''}
+        ${items.length && q ? discoveryResults(items, true) : cards.length ? html`<ul class="collection-grid">${cards.map(collection =>
         html`<li class="collection-card"><a href="${collection.url}"><h2>${collection.title}</h2>
           <span class="card-action">Read collection <span aria-hidden="true">→</span></span></a></li>`)}</ul>`
-        : html`<section class="panel empty-state"><h2>${q ? 'No collections match your search' : 'No collections have been published yet'}</h2>
+        : featured != null ? '' : html`<section class="panel empty-state"><h2>${q ? 'No collections match your search' : 'No collections have been published yet'}</h2>
           ${q ? html`<a href="/">Clear search</a>` : html`<p class="secondary">Collections appear here after a working group publishes a release.</p>
           <a class="primary-action" href="/work">Open workspace</a>`}</section>`}
-        ${nextCursor ? html`<a href="?${new URLSearchParams({q,cursor:nextCursor})}" class="secondary-action">Next page</a>` : ''}`);
+        ${nextCursor ? html`<a href="?${new URLSearchParams({q,cursor:nextCursor,...(browse && { browse: 'all' })})}" class="secondary-action">Next page</a>` : ''}`);
     },
     downloadRelease: async ({ request, params, actor }) => {
       const release = await collectionService.publicRelease(params.slug!, params.release!);
@@ -170,12 +193,13 @@ export function publishingBrowser(origin: URL, identity: Identity, { groups: gro
       if (external && externalReader?.origin !== origin.origin) return redirect(external, 302);
       const exact = publicReleasePath(slug, release.id);
       const versions = await collectionService.publicVersions(slug);
+      const reader = references ? await identity.actor(cookie(request, sessionName)) : undefined;
       return view(release.title, releaseReader(release, {
         title: release.title, exact, canonical: new URL(exact, origin).href, publishedAt: release.created_at.toISOString(),
         download: `${exact}/download`, xml: `${exact}/download.xml`, versions: versions.map(version => ({
           ...version, path: publicReleasePath(slug, version.id),
-        })), selected: release.id,
-      }));
+        })), selected: release.id, save: reader ? { slug, release: release.id } : undefined,
+      }), reader);
     },
 
     workspace: async ({ request, params, actor }) => {
@@ -270,7 +294,7 @@ export function publishingBrowser(origin: URL, identity: Identity, { groups: gro
           ${change.kind !== 'Added' ? html`<div><h4>Edition ${baseline.number}</h4><pre>${change.before}</pre></div>` : ''}
           ${change.kind !== 'Removed' ? html`<div><h4>Edition ${selected.number}</h4><pre>${change.after}</pre></div>` : ''}
           </div>`}</section>`) : html`<p>No changes to the document text.</p>`}</section>`
-        : releaseReader({ manifest: [selected] }, undefined, { canonical: new URL(workspaceEditionPath(selected.book_id, selected.id), origin).href })}
+        : releaseReader({ manifest: [selected] }, undefined, { canonical: new URL(workspaceEditionPath(selected.book_id, selected.id), origin).href, save: Boolean(references) })}
         ${editable && current && selected.id === current.id ? editor(group, await bookService.groupEditions(actor!, group), current) : ''}`, actor);
     },
     createPublishingCollection: async ({ request, params, actor }) => {
@@ -358,6 +382,10 @@ export function publishingBrowser(origin: URL, identity: Identity, { groups: gro
       return { ...account, noticePreferences: await preferences.preferences(actor), noticeOptions: preferences.options };
     },
     brandPage: (request: Request) => requireAdapter(manageBrand, 'branding').page(request),
+    async homepageSettings(request: Request) {
+      const actor = await identity.actor(cookie(request, sessionName));
+      return actor?.administrator ? homepage?.settings(actor) : undefined;
+    },
     async transferPreview(request: Request, id: string) {
       const actor = await identity.actor(cookie(request, sessionName));
       return actor ? requireAdapter(transfers, 'transfers').preview(actor, id) : null;

@@ -12,6 +12,7 @@ const native: NativeRoute[] = [
 ];
 const workspaceAdapters = (ctx: Context) => ({
   transfers: ctx.publishingTransfers,
+  references: ctx.get('publishingResearchReferences'),
   signIn: ctx.workspaceSignIn,
   knowledgePage: ctx.treeseedProfile.routes.some(route => route.id === 'publishing-knowledge'),
   agentAccess: ctx.get('publishingAgentAccess'),

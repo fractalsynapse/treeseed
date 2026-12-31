@@ -18,7 +18,8 @@ export default definePlugin({
     {id: 'current-release', pattern: '/read/[slug]', entrypoint: './../pages/current-release.astro'},
   ],
   operations: publishingPageOperations(['library', 'exactRelease', 'currentRelease', 'downloadRelease', 'downloadReleaseXml'],
-    ctx => ({ search: ctx.publishingSearch })),
+    ctx => ({ search: ctx.publishingSearch, references: ctx.get('publishingResearchReferences'),
+      homepage: ctx.get('publishingHomepageCollections') })),
   native,
   nativeHandlers: publishingNativeHandlers(native),
 });

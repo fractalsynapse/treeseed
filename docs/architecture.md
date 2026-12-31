@@ -80,6 +80,8 @@ Enrollment uses `TREESEED_MCP_AGENTS`, a JSON list of `{ "subject", "client", "n
 
 The publishing agent provider resolves the enrolled identity and sends scoped requests to the sponsor's People tab. Approval binds the existing grant record to the exact edition, working group, agent, and expiry. An optional one-use limit is consumed under the same database lock that guards revoke. A retry with the same key can read the same edition while the grant and sponsor's access remain valid. Agent permission operations share the registry and schemas with the other applications. The standalone HTTP gateway accepts browser credentials for human operations. Agent credentials enter through MCP.
 
+The Knowledge provider stores private reference locators by owner. The browser uses the signed-in reader, and MCP uses the enrolled agent’s sponsor. A private agent save uses the same exact-edition and grant locks that protect a read. Saved pointers are resolved under current visibility when the list is opened. Publication owns the revisioned homepage collection order and intersects it with the current public library on each anonymous visit.
+
 Run `npm run audit:publishing -- agent-access` to exercise the People tab and MCP with disposable Keycloak service accounts. The initial `knowledge:read` capability delivers exact saved editions. Provisioning and sponsor enrollment are installation tasks. Additional capabilities need their own resource checks and contract entries.
 
 ## Publishing discovery and citations

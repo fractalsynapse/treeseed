@@ -104,6 +104,39 @@ function enhanceReader(reader: HTMLElement) {
     }
     return best;
   }
+  const save = tools.querySelector<HTMLButtonElement>('[data-reader-save]');
+  if (save) {
+    const feedback = tools.querySelector<HTMLElement>('[data-reader-save-feedback]')!;
+    const saveStatus = tools.querySelector<HTMLElement>('[data-reader-save-status]')!;
+    save.hidden = false;
+    save.addEventListener('click', async () => {
+      const visible = selection.options[visibleCitationIndex()];
+      const target = visible?.dataset.edition ? visible : [...selection.options].find(option => option.dataset.edition);
+      if (!target?.dataset.edition) return;
+      const payload = new URLSearchParams({ action: 'save', edition: target.dataset.edition });
+      if (save.dataset.slug && save.dataset.release) {
+        payload.set('slug', save.dataset.slug);
+        payload.set('release', save.dataset.release);
+      } else if (target.dataset.book) {
+        payload.set('book', target.dataset.book);
+      }
+      if (target.dataset.section) payload.set('section', target.dataset.section);
+      save.disabled = true;
+      feedback.hidden = false;
+      saveStatus.textContent = '';
+      try {
+        const response = await fetch('/work/research', { method: 'POST', body: payload,
+          headers: { Accept: 'application/json' }, redirect: 'manual' });
+        if (!response.ok) throw new Error('The reference could not be saved. Reopen the reader and try again.');
+        saveStatus.textContent = 'Reference saved.';
+      } catch (error) {
+        saveStatus.textContent = error instanceof Error ? error.message : 'The reference could not be saved.';
+      } finally {
+        save.disabled = false;
+      }
+    });
+  }
+
   cite.hidden = false;
   cite.addEventListener('click', () => {
     selection.selectedIndex = visibleCitationIndex();

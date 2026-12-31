@@ -83,7 +83,18 @@ export function publishingEditions(pool: Pool, versions: DocumentVersions, group
     return (await Promise.all(rows.map(row => versions.openedEdition(row)))).map(editionFromRow);
   }
 
-  return { groupEditions, editions, saveEdition, pinnedEditions };
+  async function exactEdition(actor: Actor, book: string, edition: string) {
+    const { rows: [record] } = await pool.query<{ team_id: string }>(
+      'SELECT team_id FROM documents WHERE id=$1 AND workspace_id=$2 AND document_type=$3',
+      [recordId(book), workspaceId, 'book']);
+    if (!record) throw new PublishingError(404, 'Record unavailable.');
+    await groups.requireRole(pool, actor, record.team_id, 'reader');
+    const [exact] = await pinnedEditions(pool, record.team_id, [edition]);
+    if (!exact || exact.book_id !== book) throw new PublishingError(404, 'Edition unavailable.');
+    return exact;
+  }
+
+  return { groupEditions, editions, saveEdition, pinnedEditions, exactEdition };
 }
 
 export type PublishingBooks = ReturnType<typeof publishingEditions>;
