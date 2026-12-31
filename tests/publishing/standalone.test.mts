@@ -313,8 +313,8 @@ test('a group publishes exact linked editions and withdraws their public release
       const unavailable = await visitor.goto(exact);
       assert.equal(unavailable?.status(), 404);
       await captureMockup(visitor, 'collection-unavailable');
-      await admin.goto(collection!);
-      await admin.getByText(`Withdrawn · ${releaseId}`, { exact: true }).waitFor();
+      await admin.goto(collection! + '?tab=history');
+      await admin.getByText('Release 1 · Withdrawn', { exact: true }).waitFor();
       await captureMockup(admin, 'collection-withdrawn');
     }
   } finally {
