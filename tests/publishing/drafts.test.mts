@@ -197,7 +197,7 @@ test('private outline, section writing, exact save, stale recovery, and sponsore
     assert.deepEqual(await call(robin, 'saveBookDraftEdition', { draft: revisionId, revision: updated.revision }), revised);
     await owner.goto(revised.path);
     await expect(owner.getByText(secondText, { exact: true })).toBeVisible();
-    await expect(owner.locator('code .token.property')).toContainText('trail');
+    await expect(owner.locator('code .token.property')).toHaveText(['"trail"', '"minutes"']);
     await expect(owner.getByRole('navigation', { name: 'Contents' }).getByRole('link', { name: firstSection, exact: true }))
       .toHaveAttribute('href', '#edition-' + revised.edition + '-' + selected.id);
     await captureMockup(owner, 'draft-saved-revision');
