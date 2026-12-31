@@ -235,10 +235,24 @@ test('a group publishes exact linked editions and withdraws their public release
       await admin.getByRole('heading', { name: 'Preview · Operations handbook' }).waitFor();
       await captureMockup(admin, 'release-review');
     }
+    const rule = await reader.request.post('/work/account/notification-rules', {
+      headers: { Origin: origin! }, data: { event: 'book-updated', frequency: 'real-time', bookIds: [book!.split('/').at(-1)!] },
+    });
+    assert.equal(rule.status(), 200, await rule.text());
     const exact = await submit(admin, collection + '/publish', { review });
     assert.equal(await submit(admin, collection + '/publish', { review }), exact);
     assert.ok(exact);
     const releaseId = exact.split('/').at(-1)!;
+    if (mailOrigin) {
+      const { expect } = await import('@playwright/test');
+      await expect.poll(async () => {
+        const { messages } = await (await fetch(new URL('/api/v1/messages', mailOrigin))).json() as {
+          messages: { Subject: string; To: { Address: string }[] }[];
+        };
+        return messages.filter(message => message.Subject === 'New TreeSeed book editions' &&
+          message.To.some(recipient => recipient.Address === 'reader@treeseed.local')).length;
+      }, { timeout: 15_000 }).toBe(1);
+    }
     const publicApi = publishingClient(new URL(origin!));
     assert.deepEqual(await publicApi.collections(), [{ slug: 'operations', title: 'Operations handbook' }]);
     const published = await publicApi.release('operations', releaseId);

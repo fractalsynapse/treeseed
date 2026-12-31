@@ -12,7 +12,7 @@ type Change = {
   id: string; kind: CredentialKind; request_digest: string; proposed_value: string | null; provider_snapshot: string;
   code_digest: string | null; single_email_proof: boolean; attempts: number;
   state: 'sending' | 'pending' | 'delivery_failed' | 'replaced' | 'writing' | 'unconfirmed' | 'saved';
-  confirm_key: string | null; created_at: Date; expires_at: Date; saved_at: Date | null;
+  confirm_key: string | null; created_at: Date; expires_at: Date; saved_at: Date | null; secondary_email?: boolean;
 };
 export type AccountIdentity = { id: string; subject: string; session: string; authenticatedAt: Date | null };
 export type AccountActor = { sessionIdentityId?: string | null };
@@ -35,11 +35,17 @@ type Dependencies<Actor extends AccountActor> = {
   pool: Pool; provider: ReturnType<typeof accountSignInProvider>; product: string;
   accountModel?: 'workspace' | 'standalone';
   resolveAccount(db: Pick<Pool, 'query'>, actor: Actor, lock?: boolean): Promise<AccountIdentity>;
-  onVerifiedEmail(db: PoolClient, actor: Actor, identity: AccountIdentity, address: string): Promise<unknown>;
+  onVerifiedEmail(db: PoolClient, actor: Actor, identity: AccountIdentity, address: string, previousPrimary?: string): Promise<unknown>;
   onUnconfirmedEmail(db: PoolClient, actor: Actor, identity: AccountIdentity): Promise<unknown>;
   problem(status: number, code: AccountProblemCode, message: string, details?: { accountSignInChangeReason: AccountSignInChangeReason }, headers?: Record<string, string>): Error;
   unavailableRecord(): Error;
   send: (address: string, code?: string) => Promise<boolean>; secret?: string; now?: () => Date;
+  secondaryEmails?: {
+    available(db: PoolClient, identity: AccountIdentity, address: string): Promise<boolean>;
+    owns(db: PoolClient, identity: AccountIdentity, address: string): Promise<boolean>;
+    save(db: PoolClient, identity: AccountIdentity, address: string): Promise<boolean>;
+    remove(db: PoolClient, identity: AccountIdentity, address: string): Promise<void>;
+  };
 };
 
 const addSeconds = (time: Date, seconds: number) => new Date(time.getTime() + seconds * 1000);
@@ -50,7 +56,7 @@ const receipt = (row: Pick<Change, 'kind'>, saved: Date) => ({ kind: row.kind, s
 const equal = (left: string, right: string) => left.length === right.length && timingSafeEqual(Buffer.from(left), Buffer.from(right));
 
 export function accountSignInChanges<Actor extends AccountActor>({ pool, product, accountModel = 'workspace', provider, send, secret, now = () => new Date(),
-  resolveAccount, onVerifiedEmail, onUnconfirmedEmail, problem, unavailableRecord }: Dependencies<Actor>) {
+  resolveAccount, onVerifiedEmail, onUnconfirmedEmail, problem, unavailableRecord, secondaryEmails }: Dependencies<Actor>) {
   const table = accountModel === 'standalone' ? 'publishing_account_sign_in_changes' : 'account_sign_in_changes';
   const expired = () => problem(409, 'transition_conflict', 'That code expired. Send a new one to try again.', { accountSignInChangeReason: 'code_expired' });
   const wrongCode = () => problem(422, 'invalid_input', 'Check the verification code and try again.', { accountSignInChangeReason: 'code_incorrect' });
@@ -60,6 +66,7 @@ export function accountSignInChanges<Actor extends AccountActor>({ pool, product
   const deliveryFailed = () => problem(503, 'unavailable', `${product} couldn’t deliver the verification code. Try again.`, { accountSignInChangeReason: 'delivery_unavailable' });
   const verifySignIn = () => problem(403, 'not_authorized', 'Verify your sign-in to continue.', { accountSignInChangeReason: 'reauthentication_required' });
   const keyConflict = () => problem(409, 'idempotency_conflict', 'This request key belongs to a different change.');
+  const addressUnavailable = () => problem(409, 'transition_conflict', 'That email address is unavailable. Choose another address.');
   const limit = (seconds: number) => problem(429, 'rate_limited', 'Wait before requesting another verification code.', undefined, { 'Retry-After': String(seconds) });
 
   const key = secret || randomBytes(32);
@@ -85,7 +92,9 @@ export function accountSignInChanges<Actor extends AccountActor>({ pool, product
 
   async function begin(actor: Actor, requested: SignInChange, requestKey: string) {
     const address = requested.email.toLowerCase();
-    const inputDigest = digest(['email', address]);
+    const secondary = requested.purpose === 'secondary';
+    if (secondary && !secondaryEmails) throw unavailableRecord();
+    const inputDigest = secondary ? digest(['secondary-email', address]) : digest(['email', address]);
     const code = String(randomInt(100_000_000)).padStart(8, '0');
     const opened = await locked(actor, async (db, identity) => {
       const time = now();
@@ -107,6 +116,8 @@ export function accountSignInChanges<Actor extends AccountActor>({ pool, product
       if (await writing(db, table, identity, time)) return unconfirmed();
       const { details, snapshot } = await (await provider()).read(identity.subject);
       if (address === details.email?.toLowerCase()) return problem(422, 'invalid_input', 'Enter a different email address.');
+      if (secondaryEmails && !await secondaryEmails.available(db, identity, address)) return addressUnavailable();
+      if (secondary && await secondaryEmails!.owns(db, identity, address)) return problem(409, 'transition_conflict', 'This email is already in your account.');
 
       const row = newChange(time);
       await db.query(`UPDATE ${table} SET state = 'replaced', code_digest = NULL, proposed_value = NULL
@@ -116,6 +127,7 @@ export function accountSignInChanges<Actor extends AccountActor>({ pool, product
         provider_snapshot, code_digest, state, created_at, expires_at, single_email_proof)
         VALUES ($1,$2,$3,$4,$5,'email',$6,$7,$8,'sending',$9,$10,true)`, [row.id, identity.id, identity.session, requestKey, inputDigest,
         address, snapshot, codeDigest(row.id, code), row.created_at, row.expires_at]);
+      if (secondary) await db.query('UPDATE publishing_account_sign_in_changes SET secondary_email = true WHERE id = $1', [row.id]);
       return { result: challenge(row), deliver: true };
     });
     if (!opened.deliver) return opened.result;
@@ -168,10 +180,56 @@ export function accountSignInChanges<Actor extends AccountActor>({ pool, product
         return row.attempts + 1 >= maximumAttempts ? expired() : wrongCode();
       }
       if (await writing(db, table, identity, time)) return unconfirmed();
+      if (row.secondary_email) {
+        if (!hasRecentAuthentication(identity.authenticatedAt, time)) return verifySignIn();
+        if (!row.proposed_value || !await secondaryEmails?.save(db, identity, row.proposed_value)) return addressUnavailable();
+        await db.query(`UPDATE ${table} SET state = 'saved', saved_at = $2, confirm_key = $3, proposed_value = NULL,
+          code_digest = NULL WHERE id = $1`, [row.id, time, requestKey]);
+        return receipt(row, time);
+      }
       await db.query(`UPDATE ${table} SET state = 'writing', confirm_key = $2 WHERE id = $1`, [row.id, requestKey]);
       return null;
     });
     return ready ?? apply(actor, changeId, requestKey);
+  }
+
+  async function promoteEmail(actor: Actor, address: string, requestKey: string) {
+    const aliases = secondaryEmails;
+    if (!aliases) throw unavailableRecord();
+    const inputDigest = digest(['primary-email', address]);
+    const startKey = `primary:${requestKey}`;
+    const ready = await locked(actor, async (db, identity) => {
+      const earlier = await byRequest(db, table, identity, startKey);
+      if (earlier?.request_digest && earlier.request_digest !== inputDigest) return keyConflict();
+      if (earlier?.state === 'saved' && earlier.saved_at) return { saved: receipt(earlier, earlier.saved_at) };
+      if (earlier?.state === 'unconfirmed') return unconfirmed();
+      const time = now();
+      if (!hasRecentAuthentication(identity.authenticatedAt, time)) return verifySignIn();
+      if (await writing(db, table, identity, time)) return unconfirmed();
+      if (!await aliases.owns(db, identity, address)) return unavailableRecord();
+      const { snapshot } = await (await provider()).read(identity.subject);
+      const row = earlier ?? newChange(time);
+      await db.query(`INSERT INTO ${table} (id, identity_id, session_digest, start_key, request_digest, kind, proposed_value,
+        provider_snapshot, state, created_at, expires_at, confirm_key)
+        VALUES ($1,$2,$3,$4,$5,'email',$6,$7,'writing',$8,$9,$10)
+        ON CONFLICT (id) DO UPDATE SET state = 'writing', proposed_value = EXCLUDED.proposed_value, provider_snapshot = EXCLUDED.provider_snapshot,
+          expires_at = EXCLUDED.expires_at, confirm_key = EXCLUDED.confirm_key`,
+      [row.id, identity.id, identity.session, startKey, inputDigest, address, snapshot, time, addSeconds(time, lifetime), requestKey]);
+      return { id: row.id };
+    });
+    if ('saved' in ready) return ready.saved;
+    return apply(actor, ready.id, requestKey);
+  }
+
+  async function removeEmail(actor: Actor, address: string) {
+    const aliases = secondaryEmails;
+    if (!aliases) throw unavailableRecord();
+    await locked(actor, async (db, identity) => {
+      if (await writing(db, table, identity, now())) return unconfirmed();
+      const { details } = await (await provider()).read(identity.subject);
+      if (address === details.email?.toLowerCase()) return problem(409, 'transition_conflict', 'Make another address primary first.');
+      await aliases.remove(db, identity, address);
+    });
   }
 
   async function apply(actor: Actor, changeId: string, requestKey: string, password?: string) {
@@ -192,13 +250,25 @@ export function accountSignInChanges<Actor extends AccountActor>({ pool, product
         await allowRetry(db, table, row.id);
         return verifySignIn();
       }
+      const promotion = row.kind === 'email' && !row.single_email_proof;
+      if (promotion && !hasRecentAuthentication(identity.authenticatedAt, now())) {
+        await allowRetry(db, table, row.id);
+        return verifySignIn();
+      }
+      if (row.kind === 'email' && row.proposed_value && secondaryEmails &&
+        (!await secondaryEmails.available(db, identity, row.proposed_value) ||
+          (promotion && !await secondaryEmails.owns(db, identity, row.proposed_value)))) {
+        await allowRetry(db, table, row.id);
+        return addressUnavailable();
+      }
       const outcome = await connection.write(identity.subject, row.kind, row.proposed_value, password);
       if (outcome === 'saved' || outcome === 'unconfirmed') {
         const updated = row.kind !== 'password' ? (await connection.read(identity.subject).catch(() => undefined))?.details : undefined;
         if ((row.kind === 'password' && outcome === 'saved') || (row.kind === 'username' && updated?.username === row.proposed_value) ||
           (row.kind === 'email' && updated?.email === row.proposed_value && updated.emailVerified)) {
           const saved = now();
-          if (row.kind === 'email' && row.proposed_value) await onVerifiedEmail(db, actor, identity, row.proposed_value);
+          if (row.kind === 'email' && row.proposed_value) await onVerifiedEmail(db, actor, identity, row.proposed_value,
+            promotion && latest.details.emailVerified ? latest.details.email : undefined);
           await db.query(`UPDATE ${table} SET state = 'saved', saved_at = $2, proposed_value = NULL,
             code_digest = NULL WHERE id = $1`, [row.id, saved]);
           return { receipt: receipt(row, saved), notify: row.kind === 'email' ? latest.details.email : undefined };
@@ -218,7 +288,7 @@ export function accountSignInChanges<Actor extends AccountActor>({ pool, product
     return result.receipt;
   }
 
-  return { read, save, begin, confirm };
+  return { read, save, begin, confirm, promoteEmail, removeEmail };
 }
 
 function newChange(time: Date) {

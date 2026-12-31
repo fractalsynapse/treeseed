@@ -6,6 +6,31 @@ import type { NativeHandler } from '../../../../packages/sdk/src/sdk.ts';
 
 type Identity = Awaited<ReturnType<typeof publishingIdentity>>;
 const settings = '/work/account/settings';
+const emailsEndpoint = '/work/account/emails';
+export async function readAccountJson(request: Request): Promise<Record<string, unknown>> {
+  if (request.headers.get('Content-Type')?.split(';')[0] !== 'application/json') throw new SyntaxError();
+  const reader = request.body?.getReader();
+  if (!reader) throw new SyntaxError();
+  let length = 0;
+  const chunks: Uint8Array[] = [];
+  try {
+    for (;;) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      length += chunk.value.byteLength;
+      if (length > 8192) { await reader.cancel(); throw new SyntaxError(); }
+      chunks.push(chunk.value);
+    }
+  } finally { reader.releaseLock(); }
+  const data: unknown = JSON.parse(Buffer.concat(chunks, length).toString('utf8'));
+  if (typeof data !== 'object' || !data || Array.isArray(data)) throw new SyntaxError();
+  return data as Record<string, unknown>;
+}
+
+function emailAddress(value: unknown) {
+  if (typeof value !== 'string' || value.length > 254 || !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(value)) throw new SyntaxError();
+  return value.toLowerCase();
+}
 export function accountBrowser(origin: URL, accounts: Context['publishingAccounts'], identity: Identity,
   cookie: (request: Request) => string | undefined, authorize: (url: string, key: string) => Response) {
   async function session(request: Request) {
@@ -33,24 +58,6 @@ export function accountBrowser(origin: URL, accounts: Context['publishingAccount
     };
   }
 
-  async function body(request: Request) {
-    if (request.headers.get('Content-Type')?.split(';')[0] !== 'application/json') throw new SyntaxError();
-    const reader = request.body?.getReader();
-    let text = '';
-    const decoder = new TextDecoder();
-    try {
-      if (!reader) throw new SyntaxError();
-      for (;;) {
-        const chunk = await reader.read();
-        if (chunk.done) break;
-        text += decoder.decode(chunk.value, { stream: true });
-        if (text.length > 8192) { await reader.cancel(); throw new SyntaxError(); }
-      }
-    } finally { reader?.releaseLock(); }
-    const data: unknown = JSON.parse(text + decoder.decode());
-    if (typeof data !== 'object' || !data || Array.isArray(data)) throw new SyntaxError();
-    return data as Record<string, unknown>;
-  }
   function key(request: Request) {
     const value = request.headers.get('Idempotency-Key') ?? '';
     if (!/^[a-zA-Z0-9_-]{8,100}$/.test(value)) throw new SyntaxError();
@@ -60,7 +67,8 @@ export function accountBrowser(origin: URL, accounts: Context['publishingAccount
     const { principal } = await session(request).catch(() => ({ principal: null }));
     if (!principal) return null;
     const details = await accounts.read(principal).catch(() => null);
-    return { initial: details, viewEndpoint: settings, csrf: '', verifyEndpoint: '/work/account/verify',
+    const displayName = await accounts.displayName(principal);
+    return { initial: details, displayName, emailsEndpoint, viewEndpoint: settings, csrf: '', verifyEndpoint: '/work/account/verify',
       beginEndpoint: '/work/account/email', confirmEndpoint: '/work/account/email/{changeId}',
       recoveryPath: '/auth/sign-in', passwordRecoveryPath: '/auth/sign-in' };
   }
@@ -69,7 +77,13 @@ export function accountBrowser(origin: URL, accounts: Context['publishingAccount
     'publishing-account-read': json(async request => Response.json(await accounts.read((await session(request)).principal))),
     'publishing-account-write': json(async request => {
       const { principal } = await session(request);
-      const data = await body(request);
+      const data = await readAccountJson(request);
+      if (data.kind === 'display-name' && typeof data.displayName === 'string') {
+        const name = data.displayName.trim();
+        if (!name || name.length > 240 || /[\u0000-\u001f\u007f]/.test(name)) throw new SyntaxError();
+        key(request);
+        return Response.json(await accounts.updateDisplayName(principal, name));
+      }
       if (data.kind === 'username' && typeof data.username === 'string' && data.username.length <= 100) {
         return Response.json(await accounts.save(principal, { kind: 'username', username: data.username }, key(request)));
       }
@@ -80,7 +94,7 @@ export function accountBrowser(origin: URL, accounts: Context['publishingAccount
     }),
     'publishing-account-reauthenticate': json(async request => {
       await session(request);
-      const { kind } = await body(request);
+      const { kind } = await readAccountJson(request);
       if (kind !== 'password' && kind !== 'email') throw new SyntaxError();
       return Response.json({ nextPath: '/work/account/verify?edit=' + kind });
     }),
@@ -93,15 +107,26 @@ export function accountBrowser(origin: URL, accounts: Context['publishingAccount
     }),
     'publishing-account-email': json(async request => {
       const { principal } = await session(request);
-      const { email } = await body(request);
-      if (typeof email !== 'string' || email.length > 254 || !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email)) throw new SyntaxError();
-      return Response.json(await accounts.begin(principal, { kind: 'email', email }, key(request)));
+      const { email, purpose } = await readAccountJson(request);
+      if (purpose !== undefined && purpose !== 'secondary') throw new SyntaxError();
+      return Response.json(await accounts.begin(principal, { kind: 'email', email: emailAddress(email), purpose }, key(request)));
     }),
     'publishing-account-confirm-email': json(async (request, params) => {
       const { principal } = await session(request);
-      const { code } = await body(request);
+      const { code } = await readAccountJson(request);
       if (typeof code !== 'string' || !/^\d{8}$/.test(code)) throw new SyntaxError();
       return Response.json(await accounts.confirm(principal, params.changeId!, { kind: 'email', code }, key(request)));
+    }),
+    'publishing-account-list-emails': json(async request => Response.json(await accounts.listEmails((await session(request)).principal))),
+    'publishing-account-manage-email': json(async request => {
+      const { principal } = await session(request);
+      const { action, email: input } = await readAccountJson(request);
+      const email = emailAddress(input);
+      const requestKey = key(request);
+      if (action === 'make-primary') await accounts.promoteEmail(principal, email, requestKey);
+      else if (action === 'remove') await accounts.removeEmail(principal, email);
+      else throw new SyntaxError();
+      return Response.json(await accounts.listEmails(principal));
     }),
   };
   return { handlers, page };

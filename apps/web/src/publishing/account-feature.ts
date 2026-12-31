@@ -9,6 +9,8 @@ const native: NativeRoute[] = [
   {id: 'publishing-account-verify-provider', method: 'GET', path: '/work/account/verify', forPage: 'account' },
   {id: 'publishing-account-email', method: 'POST', path: '/work/account/email', forPage: 'account' },
   {id: 'publishing-account-confirm-email', method: 'POST', path: '/work/account/email/{changeId}', forPage: 'account' },
+  {id: 'publishing-account-list-emails', method: 'GET', path: '/work/account/emails', forPage: 'account' },
+  {id: 'publishing-account-manage-email', method: 'PATCH', path: '/work/account/emails', forPage: 'account' },
 ];
 const accountAdapters = (ctx: Context) => ({ accounts: ctx.publishingAccounts, notices: ctx.publishingNotices });
 

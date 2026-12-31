@@ -36,6 +36,8 @@ for (const path of [
   'packages/ui/src/workspace/record-facts.css',
   'packages/ui/src/workspace/CollectionPager.astro',
   'packages/ui/src/workspace/WorkspaceShell.astro',
+  'packages/ui/src/workspace/NavigationIcon.astro',
+  'packages/ui/src/workspace/PageTabs.astro',
   'packages/ui/src/workspace/RecordRows.astro',
   'packages/ui/src/workspace/ActionCallout.astro',
   'packages/ui/src/workspace/GroupDocuments.astro',

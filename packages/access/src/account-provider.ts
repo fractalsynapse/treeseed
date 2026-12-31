@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { createTransport } from 'nodemailer';
 import type { AccountDetails, AccountField, keycloakAccounts, RealmRequest } from './keycloak-accounts.ts';
 
-export type SignInChange = { kind: 'email'; email: string };
+export type SignInChange = { kind: 'email'; email: string; purpose?: 'secondary' };
 export type DirectChange = { kind: 'username'; username: string } | { kind: 'password'; newPassword: string };
 export type Confirmation = { kind: 'email'; code: string };
 export type CredentialKind = AccountField;
@@ -29,10 +29,14 @@ export function accountSignInProvider(admin: (() => Promise<RealmRequest>) | und
 }
 
 export function accountSignInMail(origin: string | undefined, product: string, recovery: string) {
+  const send = localAccountMail(origin, product);
+  return (address: string, code?: string) => send(address, signInMailMessage(product, recovery, code));
+}
+
+export function localAccountMail(origin: string | undefined, product: string) {
   const endpoint = origin ? new URL('/api/v1/send', origin) : undefined;
-  return async (address: string, code?: string) => {
+  return async (address: string, { subject, text }: { subject: string; text: string }) => {
     if (!endpoint) return false;
-    const { subject, text } = signInMailMessage(product, recovery, code);
     const response = await fetch(endpoint, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(5_000), redirect: 'error',
       body: JSON.stringify({ From: { Email: 'identity@example.invalid', Name: product }, To: [{ Email: address }],
@@ -50,6 +54,11 @@ function signInMailMessage(product: string, recovery: string, code?: string) {
 }
 
 export function hostedAccountSignInMail(address: string | undefined, from: string | undefined, product: string, recovery: string): ReturnType<typeof accountSignInMail> {
+  const send = hostedAccountMail(address, from, product);
+  return (to, code) => send(to, signInMailMessage(product, recovery, code));
+}
+
+export function hostedAccountMail(address: string | undefined, from: string | undefined, product: string): ReturnType<typeof localAccountMail> {
   if (!address && !from) return async () => false;
   const relay = URL.parse(address ?? '');
   if (!relay || !['smtp:', 'smtps:'].includes(relay.protocol) || !relay.hostname || relay.search || relay.hash ||
@@ -62,8 +71,8 @@ export function hostedAccountSignInMail(address: string | undefined, from: strin
     ...(relay.username || relay.password ? { auth: { user: decodeURIComponent(relay.username), pass: decodeURIComponent(relay.password) } } : {}),
     connectionTimeout: 5_000, greetingTimeout: 5_000, socketTimeout: 10_000,
   });
-  return async (to, code) => {
-    const result = await transport.sendMail({ from, to, ...signInMailMessage(product, recovery, code) }).catch(() => undefined);
+  return async (to, message) => {
+    const result = await transport.sendMail({ from, to, ...message }).catch(() => undefined);
     return Boolean(result?.accepted.length);
   };
 }

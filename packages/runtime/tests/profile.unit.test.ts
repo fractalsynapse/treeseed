@@ -15,7 +15,7 @@ async function fixture(t: TestContext) {
   await mkdir(dirname(filename), { recursive: true });
   await writeFile(filename, '{}');
   async function plugin(
-    metadata: Pick<PluginManifest, 'id' | 'requires' | 'provides' | 'routes' | 'webComponents' | 'configSchema' | 'migrations' | 'catalogScoped' | 'defaultProvider' | 'defaultComponentProvider'> & { sdk?: number },
+    metadata: Pick<PluginManifest, 'id' | 'requires' | 'provides' | 'routes' | 'webComponents' | 'configSchema' | 'migrations' | 'appendedMigrations' | 'catalogScoped' | 'defaultProvider' | 'defaultComponentProvider'> & { sdk?: number },
     apply: string, imports = '',
   ) {
     const { id, requires: inject, sdk = 3, ...contributions } = metadata;
@@ -195,7 +195,8 @@ test('the inherited gateway reads transport policy after the product plugins mou
 test('new providers cannot reorder the applied migration prefix', async t => {
   const { directory, filename, plugin } = await fixture(t);
   const migration = async (name: string) => { await writeFile(join(directory, name), 'SELECT 1;'); return './' + name; };
-  const database = await plugin({ id: 'database', provides: ['db'], migrations: [await migration('001_database.sql')] }, 'apply() {}');
+  const baseline = await migration('001_database.sql');
+  const database = await plugin({ id: 'database', provides: ['db'], migrations: [baseline] }, 'apply() {}');
   const existing = await plugin({ id: 'existing', requires: ['service'], migrations: [await migration('002_existing.sql')] }, 'apply() {}');
   const service = await plugin({ id: 'service', requires: ['db'], provides: ['service'] }, 'apply() {}');
   const added = await plugin({ id: 'added', requires: ['db'], migrations: [await migration('003_added.sql')] }, 'apply() {}');
@@ -203,6 +204,14 @@ test('new providers cannot reorder the applied migration prefix', async t => {
   const after = await resolveProfile(filename, { patches: [{ insert: [database, existing, service, added] }] });
   assert.deepEqual(after.migrations.slice(0, before.migrations.length), before.migrations);
   assert.equal(after.migrations.at(-1)?.id, 'added/003_added.sql');
+  const upgraded = await plugin({
+    id: 'upgraded-database', provides: ['db'], migrations: [baseline],
+    appendedMigrations: [await migration('005_preferences.sql'), await migration('004_addresses.sql')],
+  }, 'apply() {}');
+  const upgradedPlan = await resolveProfile(filename, { patches: [{ insert: [{ ...upgraded, id: database.id }, existing, service, added] }] });
+  assert.deepEqual(upgradedPlan.migrations.slice(0, after.migrations.length), after.migrations);
+  assert.deepEqual(upgradedPlan.migrations.slice(after.migrations.length).map(item => item.id),
+    ['database/004_addresses.sql', 'database/005_preferences.sql']);
 });
 
 test('catalog-scoped routes activate their provider migrations only when selected', async t => {

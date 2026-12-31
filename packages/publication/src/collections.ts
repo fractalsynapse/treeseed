@@ -8,6 +8,7 @@ import type { Series } from './releases.ts';
 import type { ReleaseService } from './release-service.ts';
 import { inTransaction } from '../../runtime/src/postgres.ts';
 import type { PublishingBooks, Edition } from '../../knowledge/src/publishing-editions.ts';
+import type {} from '../../workspace/src/publishing-notices.ts';
 import type { Actor } from '../../access/src/publishing-identity.ts';
 import { PublishingError, recordId, titleText } from '../../runtime/src/record-input.ts';
 import { editionRecords } from '../../knowledge/src/xml/edition-records.ts';
@@ -32,6 +33,7 @@ export function publishingCollections(
   pool: Pool, policy: PublishingPolicy, releases: ReleaseService, groups: WorkingGroups, books: PublishingBooks,
   publicRecords: Pick<import('cordis').Context['workspacePublicRecords'], 'get' | 'current'>,
   deliver?: CollectionDelivery,
+  notify?: CollectionDelivery,
 ) {
   async function collections(actor: Actor) {
     const visibleGroups = (await groups.groups(actor)).map(group => group.id);
@@ -97,9 +99,14 @@ export function publishingCollections(
         async existing() { return (await releases.reviewRelease(db, workspaceId, reviewId)).state === 'unpublished' ? undefined : result; },
         async project() { return releases.projectedReview(await projectRelease(actor, id, review.preview.pins, db), []); },
         async commit({ entry: reviewed, manifest }) {
+          const [latest] = notify ? await releases.listReleases(db, workspaceId, { slug: reviewed.slug, limit: 1 }) : [];
+          const previous = latest && await releases.findRelease<Pick<Release, 'manifest'>>(db, workspaceId, latest.id);
+          const existingPins = new Set(previous?.payload.manifest?.map(edition => edition.id));
           const markdown = [`# ${reviewed.title}`, ...manifest.map(item => `## ${item.title} · Edition ${item.number}\n\n${item.markdown}`)].join('\n\n') + '\n';
           await releases.saveRelease(db, scope(actor), { id: reviewId, series: series(reviewed, reviewId), reviewId,
             projection: { title: reviewed.title, manifest, markdown }, now });
+          if (notify) await notify(db, reviewed, { id: reviewId, title: reviewed.title,
+            manifest: manifest.filter(edition => !existingPins.has(edition.id)), markdown, created_at: now, withdrawn_at: null });
           if (deliver) await deliver(db, reviewed, await storedRelease(db, reviewId, reviewed.slug));
           return result;
         },
@@ -184,6 +191,7 @@ export default definePlugin({
   apply(ctx) {
     ctx.provide('publishingCollections', publishingCollections(
       ctx.publishingDatabase, ctx.publishingPolicy, ctx.publishingReleaseService,
-      ctx.publishingWorkingGroups, ctx.publishingBooks, ctx.workspacePublicRecords));
+      ctx.publishingWorkingGroups, ctx.publishingBooks, ctx.workspacePublicRecords, undefined,
+      async (db, source, release) => { await ctx.get('publishingNotices')?.queueBookUpdates(db, source, release); }));
   },
 });

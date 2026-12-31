@@ -27,6 +27,13 @@ test('the TreeSeed account edits credentials in its workspace and verifies a new
     await account.getByRole('link', { name: 'Account', exact: true }).click();
     await account.getByRole('heading', { name: 'Sign-in details' }).waitFor();
     await captureMockup(account, 'account');
+    const tabs = account.getByRole('navigation', { name: 'Account settings' });
+    await expect(tabs.getByRole('link', { name: 'Profile' })).toHaveAttribute('aria-current', 'page');
+    await account.getByLabel('Display name').fill('Harbor Reviewer');
+    await account.getByRole('button', { name: 'Save name' }).click();
+    await account.getByText('Display name saved.').waitFor();
+    await account.reload();
+    await expect(account.getByLabel('Display name')).toHaveValue('Harbor Reviewer');
     await account.getByRole('button', { name: 'Change username' }).click();
     await captureMockup(account, 'account-username');
     if (reviewing) {
@@ -46,7 +53,8 @@ test('the TreeSeed account edits credentials in its workspace and verifies a new
     if (reviewing) {
       fixtureSql("UPDATE browser_sessions SET authenticated_at=now()-interval '1 hour' WHERE principal_id=(SELECT id FROM tree_users WHERE email='account@treeseed.local')");
       await account.reload();
-      await account.getByRole('button', { name: 'Change email' }).click();
+      await tabs.getByRole('link', { name: 'Emails' }).click();
+      await account.getByRole('button', { name: 'Add email' }).click();
       await account.getByRole('heading', { name: 'Verify your sign-in' }).waitFor();
       await captureMockup(account, 'account-reverify-prompt');
       await account.goto('/work/account?edit=email&verification=failed');
@@ -88,12 +96,33 @@ test('the TreeSeed account edits credentials in its workspace and verifies a new
     }
     await account.getByLabel('Verification code').fill(code);
     await account.getByRole('button', { name: 'Verify and save' }).click();
-    await account.getByText('Email updated.').waitFor();
+    await account.getByText('Email verified.').waitFor();
     await account.getByText(email, { exact: false }).first().waitFor();
+    const addresses = async () => await (await account.request.get('/work/account/emails')).json();
+    assert.deepEqual(await addresses(), { primary: 'account@treeseed.local', primaryVerified: true, secondary: [email] });
+    await account.getByRole('button', { name: 'Make primary' }).click();
+    await account.getByText('Primary email updated.').waitFor();
+    assert.deepEqual(await addresses(), { primary: email, primaryVerified: true, secondary: ['account@treeseed.local'] });
+    await account.setViewportSize({ width: 390, height: 844 });
+    const primaryLabel = account.getByText('Primary email', { exact: true });
+    assert.ok(await primaryLabel.evaluate(label => {
+      const value = label.nextElementSibling!.getBoundingClientRect();
+      return label.getBoundingClientRect().bottom <= value.top;
+    }));
+    await account.setViewportSize({ width: 1440, height: 868 });
+    await captureMockup(account, 'account-addresses');
+    const primaryRemoval = await account.request.patch('/work/account/emails', {
+      headers: { Origin: origin!, 'Idempotency-Key': 'remove-primary-test' }, data: { action: 'remove', email },
+    });
+    assert.equal(primaryRemoval.status(), 409);
+    await account.getByRole('button', { name: 'Remove', exact: true }).click();
+    await account.getByRole('button', { name: 'Remove email', exact: true }).click();
+    await account.getByText('Email removed.').waitFor();
+    assert.deepEqual(await addresses(), { primary: email, primaryVerified: true, secondary: [] });
     await captureMockup(account, 'account-email-saved');
 
     if (reviewing) {
-      await account.getByRole('button', { name: 'Change email' }).click();
+      await account.getByRole('button', { name: 'Add email' }).click();
       await account.getByLabel('New email address').fill('second-reviewer@treeseed.local');
       fixtureSql("UPDATE publishing_account_sign_in_changes SET created_at=created_at-interval '2 minutes' WHERE proposed_value='reviewer-update@treeseed.local'");
       await account.getByRole('button', { name: 'Send verification code' }).click();
@@ -106,6 +135,7 @@ test('the TreeSeed account edits credentials in its workspace and verifies a new
       await account.getByRole('button', { name: 'Edit address' }).click();
       await account.getByRole('button', { name: 'Cancel', exact: true }).click();
     }
+    await tabs.getByRole('link', { name: 'Password' }).click();
     await account.getByRole('button', { name: 'Change password' }).click();
     await account.getByLabel('New password', { exact: true }).waitFor();
     await captureMockup(account, 'account-password');
@@ -120,8 +150,37 @@ test('the TreeSeed account edits credentials in its workspace and verifies a new
     await account.getByRole('button', { name: 'Save password' }).click();
     await account.getByText('Password updated.').waitFor();
     await captureMockup(account, 'account-password-saved');
+    await tabs.getByRole('link', { name: 'Notifications' }).click();
+    await expect(tabs.getByRole('link', { name: 'Notifications' })).toHaveAttribute('aria-current', 'page');
+    await account.getByRole('button', { name: 'Add notification rule' }).click();
+    await account.getByRole('combobox', { name: 'How often', exact: true }).selectOption('daily');
+    await account.getByRole('button', { name: 'Save rule' }).click();
+    await account.getByText('Daily digest · All accessible books', { exact: true }).waitFor();
+    await captureMockup(account, 'account-notifications');
+    await account.reload();
+    await account.getByText('Daily digest · All accessible books', { exact: true }).waitFor();
+    await account.getByRole('button', { name: 'Edit', exact: true }).click();
+    await account.getByRole('combobox', { name: 'How often', exact: true }).selectOption('weekly');
+    await account.getByRole('button', { name: 'Save rule' }).click();
+    await account.getByText('Weekly digest · All accessible books', { exact: true }).waitFor();
+    await account.getByRole('button', { name: 'Remove', exact: true }).click();
+    await account.getByText('You have no email rules yet.').waitFor();
+    for (const width of [1440, 390]) {
+      await account.setViewportSize({ width, height: 868 });
+      await expect(account.getByRole('link', { name: 'Account', exact: true })).toBeVisible();
+      assert.ok(await account.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    }
+    await account.setViewportSize({ width: 1440, height: 868 });
+    await account.getByRole('button', { name: 'Collapse sidebar' }).click();
+    await expect(account.getByRole('button', { name: 'Expand sidebar' })).toHaveAttribute('aria-expanded', 'false');
+    await account.reload();
+    await expect(account.getByRole('button', { name: 'Expand sidebar' })).toBeVisible();
+    await account.goto('/work#working-groups');
+    await expect(account.getByRole('button', { name: 'Expand sidebar' })).toBeVisible();
+    await expect(account.getByRole('link', { name: 'Books', exact: true })).toHaveAttribute('aria-current', 'location');
+    await account.getByRole('button', { name: 'Expand sidebar' }).click();
     const fresh = await browser.newPage({ baseURL: origin });
-    await signIn(fresh, 'reviewer', password);
+    await signIn(fresh, email, password);
     assert.equal((await fresh.request.get('/work/account/settings')).status(), 200);
     if (reviewing) {
       await fresh.goto('/work/account');

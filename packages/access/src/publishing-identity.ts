@@ -67,7 +67,9 @@ export async function publishingIdentity(pool: Pool, sessions: BrowserSessionSto
             SELECT $1, $2, $3 AND NOT EXISTS (SELECT 1 FROM tree_users WHERE administrator)
             ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email`, [subject, email, email.toLowerCase() === administratorEmail]);
           const binding = { issuer: issuer.href, provider: 'local', subject };
-          const name = typeof claims.name === 'string' && claims.name.trim() ? claims.name : email;
+          const { rows: [profile] } = await db.query<{ preferred_display_name: string | null }>(
+            'SELECT preferred_display_name FROM tree_users WHERE id=$1', [subject]);
+          const name = profile?.preferred_display_name ?? (typeof claims.name === 'string' && claims.name.trim() ? claims.name.trim() : email);
           const identity = await participantIdentities.enroll(db, standaloneWorkspaceId, subject, name.slice(0, 240), binding);
           if (!identity || identity.participantId !== subject) throw new PublishingError(403, 'The sign-in identity is unavailable.');
           await participantIdentities.saveVerifiedAddress(db, identity.id, standaloneWorkspaceId, email);

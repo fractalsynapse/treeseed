@@ -152,7 +152,9 @@ Review an ordered exact manifest of 1 to 100 editions, with one edition per book
 
 `GET /work/account` · Signed-in participant
 
-Show the current username, verified email, password change action, and notice preferences. Username edits use the existing session. Email and password can require recent verification. An email address is saved only after an eight-digit code is confirmed. Retain a clear recovery path for an expired code, a conflicting login name, or an unavailable provider. Password fields are masked by default.
+The account workflow redesign keeps Profile as the default and puts Emails, Password, and Notifications at `?tab=emails`, `?tab=password`, and `?tab=notifications`. Existing `?edit=` account and provider return links select the corresponding tab. The workspace header provides a named Account icon on wide and narrow screens. Keyboard users can move through the same links, including the collapsed rail.
+
+Profile shows the display name and sign-in username. Emails lists the provider primary address and verified secondary addresses. Adding an address uses the eight-digit challenge. Promoting a verified secondary requires recent authentication, changes the primary on the provider, and leaves the previous primary available as a secondary. Removal applies to secondary addresses. The Password tab uses existing provider proof, recovery, and masked input. Notifications keeps inbox topic preferences separate from email rules.
 
 | State | Start and action | Check |
 | --- | --- | --- |
@@ -162,6 +164,7 @@ Show the current username, verified email, password change action, and notice pr
 | Email challenge | Request a code, attempt a resend during the wait, and try an incorrect code. | The code input and correction route remain available. |
 | Expired email code | Let the current challenge expire and submit. | The editor offers a new code and the saved address stays unchanged. |
 | Provider problem | Verification or write cannot be completed. | The account view offers the available retry, fresh proof, or recovery path for that condition. |
+| Email rules | Open Notifications as a signed-in account. Add a rule for all accessible books or select books, set a frequency, then reopen it. | A new account starts with no email subscriptions. Book updates are queued when a newly selected exact edition is published. The worker checks current access, rule scope, and the verified primary address before sending. Action-required rules are ready for review assignment events. |
 
 [Account artwork](mockups/README.md#sign-in-manage-an-account-and-brand-the-workspace) · [Credential fixture](../tests/publishing/account.test.mts) · [Account browser handlers](../apps/web/src/publishing/account.ts)
 
@@ -278,25 +281,28 @@ These endpoints transition a page or return browser data. The preceding page sta
 | `POST /work/collections/{id}/publish` | `publishPublishingCollection` | Redirect to the exact reader or show review recovery. |
 | `POST /work/collections/{id}/withdraw` | `withdrawPublishingCollection` | Redirect to history and revoke the selected public address and files. |
 | `GET /read/{slug}/{release}/download` and `GET /read/{slug}/{release}/download.xml` | `downloadRelease`, `downloadReleaseXml` | Stream Markdown or XML for an available exact release. |
-| `GET|PATCH /work/account/settings` | `publishing-account-read`, `publishing-account-write` | Read the current identity profile or save username or password. |
-| `GET|POST /work/account/verify` | `publishing-account-verify-provider`, `publishing-account-reauthenticate` | Start or continue a protected account edit through the provider. |
+| `GET\|PATCH /work/account/settings` | `publishing-account-read`, `publishing-account-write` | Read sign-in details or save the display name, username, or password. |
+| `GET\|POST /work/account/verify` | `publishing-account-verify-provider`, `publishing-account-reauthenticate` | Start or continue a protected account edit through the provider. |
 | `POST /work/account/email` and `POST /work/account/email/{changeId}` | `publishing-account-email`, `publishing-account-confirm-email` | Stage email verification or confirm the active challenge. |
+| `GET\|PATCH /work/account/emails` | `publishing-account-list-emails`, `publishing-account-manage-email` | List verified addresses, make a verified secondary address primary, or remove a secondary address. |
 | `PUT /work/account/notice-preferences` | `publishing-notice-preferences` | Save per-account enabled topic IDs. |
+| `GET\|POST /work/account/notification-rules`, `PUT\|DELETE /work/account/notification-rules/{rule}` | `publishing-notification-list`, `publishing-notification-create`, `publishing-notification-update`, `publishing-notification-delete` | Read available books and rules, create a rule, change its scope or frequency, or remove it. Rules start empty and are independent of the Notices inbox. |
 | `GET /work/branding/settings`, `PUT|DELETE /work/branding/settings/{asset}` | `publishing-brand-settings`, `publishing-brand-save`, `publishing-brand-remove` | Read, save or remove a revisioned asset. |
 | `GET /branding/{asset}/{digest}` | `publishing-brand-image` | Serve the selected brand asset by digest and slot. |
 | `GET /auth/sign-in`, `GET /auth/callback`, `POST /auth/sign-out` | `publishing-sign-in`, `publishing-auth-callback`, `publishing-sign-out` | Provider handoff, verified return, or end session. |
 | `GET /theme.css`, `GET /fonts/geist.woff2`, `GET /fonts/space-grotesk.woff2` | `publishing-theme`, `publishing-font-geist`, `publishing-font-space-grotesk` | Shared visual assets consumed by the browser shell. |
 
-[Native route declarations](../apps/web/src/publishing/product.ts) · [Approved operation IDs](openapi.yaml)
+[Native route declarations](../apps/web/src/publishing/product.ts) · [Approved operation IDs](../apps/api/specs/openapi.yaml)
 
 ### Native request details
 
 | Family | Inputs and authority | Outcome and recovery |
 | --- | --- | --- |
-| Account read and direct update | The bundled account session identifies the provider subject. PATCH uses JSON with `kind` and either `username` or `newPassword`. Writes require the application origin and an `Idempotency-Key`. | The read returns sign-in details and the recent-authentication requirement. Direct writes return a receipt. A conflict keeps the editor open. An unconfirmed write leads to a fresh read or password recovery. |
-| Email and renewed proof | Email start uses `{ kind: 'email', email }`. Confirmation uses the issued change ID and an eight-digit code. The selected protected editor is `email` or `password`. | The challenge returns an ID, expiry, and resend time. The previous verified address remains in place until confirmation. A used, expired, or inaccessible challenge cannot authorize a new write. |
+| Account read and direct update | The account session identifies the person. PATCH accepts `{ kind: 'display-name', displayName }`, `{ kind: 'username', username }`, or `{ kind: 'password', newPassword }`. Writes require the application origin and an `Idempotency-Key`. | The read returns provider sign-in details and the recent-authentication requirement. A display-name update returns `{ displayName }`. Credential writes return a receipt. A conflict keeps the editor open. An unconfirmed credential write leads to a fresh read or password recovery. |
+| Email and renewed proof | Add an address with `{ kind: 'email', email, purpose: 'secondary' }`. Confirm with the issued change ID and an eight-digit code. Make a verified secondary address primary with `{ action: 'make-primary', email }`. Removal uses `{ action: 'remove', email }`. | The challenge returns an ID, expiry, and resend time. Verification adds a secondary address. Promotion requires fresh proof and updates the existing provider account and local primary. The previous primary remains verified. Existing email change clients may omit `purpose` to verify and replace the primary in one flow. |
 | Branding | Administration and the application origin are required for writes. Select the `logo`, `wordmark`, or `favicon` slot and the current `expectedRevision`. PUT carries an `image/png` body. | A successful write returns the updated profile and revision. HTTP 409 lets the administrator review saved settings without losing the pending image. Digest-addressed public reads return the saved image or 404. |
 | Notice preferences | The signed-in account sends `{ enabledTopics: [...] }` from the owning application origin. Topics are the publication and withdrawal preferences presented in Account. | Confirm the saved set and use it on the next feed read. Unauthorized writes return 403. Malformed preferences return 422. |
+| Email notification rules | The signed-in account sends `{ event, frequency, bookIds }` for creation and updates. Events are `action-required` and `book-updated`. Frequencies are `real-time`, `daily`, and `weekly`. Use `null` for all accessible books or provide a list of authorized book IDs. Writes require the application origin. | Reads and successful writes return `{ books, rules }` for the signed-in account. Overlapping rules for the same event return 409. Unknown rule updates return 404. Malformed rules and inaccessible book selections return 422. |
 | Saved XML and public exact files | Workspace XML delivery uses the retained ID and current scope. Public files substitute the exact release ID in the reader address. | A successful response is a downloadable attachment. XML provides an ETag and byte count. HTML feedback stays on the corresponding reader or preview, and file access errors retain their response status. |
 
 ## Machine consumers

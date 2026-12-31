@@ -25,6 +25,7 @@ export default definePlugin({
       };
     }
     ctx.provide('publishingCollections', publishingCollections(ctx.publishingDatabase, ctx.publishingPolicy,
-      ctx.publishingReleaseService, ctx.publishingWorkingGroups, ctx.publishingBooks, ctx.workspacePublicRecords, deliver));
+      ctx.publishingReleaseService, ctx.publishingWorkingGroups, ctx.publishingBooks, ctx.workspacePublicRecords, deliver,
+      async (db, source, release) => { await ctx.get('publishingNotices')?.queueBookUpdates(db, source, release); }));
   },
 });

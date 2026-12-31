@@ -97,7 +97,8 @@ test('the publication catalog renders role, pagination, revision, release and no
     await reader.goto('/work/account/notices');
     await reader.getByText('Withdrawn · Field dispatch').waitFor();
     await captureMockup(reader, 'notices-all-topics');
-    await reader.goto('/work/account');
+    await reader.goto('/work/account#notice-preferences');
+    await reader.waitForURL('**/work/account?tab=notifications#notice-preferences');
     await reader.getByLabel('Withdrawn releases').uncheck();
     await reader.getByRole('button', { name: 'Save preferences' }).click();
     await reader.getByText('Preferences saved.').waitFor();

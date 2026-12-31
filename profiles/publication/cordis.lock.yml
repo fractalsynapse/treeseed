@@ -1,5 +1,5 @@
 version: 1
-digest: 77a2f7342bf9b9ce5adb48074ee8944e53d5b6aa6916d982b668ab06513ae952
+digest: c8b1b59a5ae266ea381b48c7bd2599d5fef3c2cb580fa80e62d2e075997d5462
 name: publication
 plugins:
   - publishing-database
@@ -205,3 +205,7 @@ migrations:
     checksum: 2aa07b01b39923b7b7e4fdef34dc1718b4e34f66d54f582e47f00042f5566189
   - id: publishing-invitations/012_publishing_invitations.sql
     checksum: b90356f09e690c16c0c85e6a3864f7e7292aa4406e900f57bf76c30a2c3f86d7
+  - id: publishing-accounts/017_publishing_account_preferences.sql
+    checksum: aa0ebb7dd29c92ca80560f0775f3f61941427273368eaed7f10069d0013c79f2
+  - id: publishing-notice-browser/018_publishing_notification_rules.sql
+    checksum: ee256ccc2e3ac70fe38969c8891c8d37bf75ce2f5a612e8bba4a0b5593c4e77a
