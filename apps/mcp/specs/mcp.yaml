@@ -3,7 +3,7 @@ transport:
     endpoint: /mcp
     protocol: "2026-07-28"
 bindings:
-  browserOnly: [changePublishingAgentAccess]
+  browserOnly: [changePublishingAgentAccess, publishingSavedReferences, changePublishingSavedReference, saveHomepageCollections]
 tools:
   getMyGrant:
     operationId: getMyGrant
@@ -235,6 +235,32 @@ tools:
           const: true
         result:
           $ref: openapi.yaml#/components/schemas/PublishingReleasePassage
+  saveResearchReference:
+    operationId: saveResearchReference
+    uiRoute: saved-references
+    description: Save a book edition or passage to your sponsor's private list. Use slug and exact release for public material, or group and active reusable grant for workspace material.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+    argumentBindings: {edition: body:edition, section: body:section, slug: body:slug, release: body:release, group: body:group, grant: body:grant}
+    annotations: {readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [edition]
+      properties:
+        edition: {type: string, format: uuid}
+        section: {type: string, minLength: 1, maxLength: 2000000}
+        slug: {type: string, pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$', maxLength: 100}
+        release: {type: string, format: uuid}
+        group: {type: string, format: uuid}
+        grant: {type: string, pattern: '^grant_[a-f0-9-]{36}$'}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/PublishingSavedReference'}
 resources:
   exact_release:
     name: Exact publishing release

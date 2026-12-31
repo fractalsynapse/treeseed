@@ -64,6 +64,7 @@ paths:
           schema:
             type: string
             maxLength: 2048
+        - {name: browse, in: query, required: false, schema: {const: all}}
       responses:
         '200':
           description: Browser response
@@ -546,8 +547,112 @@ paths:
           description: Workspace search needs an enrolled agent
         "404":
           description: Record unavailable
+  /work/research:
+    get:
+      operationId: publishingSavedReferences
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: read}
+      parameters:
+        - {name: page, in: query, required: false, schema: {type: integer, minimum: 1}}
+      responses:
+        '200': {description: The signed-in reader's private saved references}
+    post:
+      operationId: changePublishingSavedReference
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: write}
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: {enum: [save, remove]}
+                reference: {type: string, format: uuid}
+                edition: {type: string, format: uuid}
+                book: {type: string, format: uuid}
+                slug: {type: string, maxLength: 100}
+                release: {type: string, format: uuid}
+                section: {type: string, maxLength: 2000000}
+      responses:
+        '200': {description: Reference saved for the signed-in reader}
+        '303': {description: Return to Saved references}
+        '400': {description: Invalid reference locator}
+        '403': {description: Invalid origin or unavailable authority}
+        '404': {description: Reference, edition, or section unavailable}
+  /work/branding:
+    post:
+      operationId: saveHomepageCollections
+      summary: Replace the homepage selection with checked collections in submitted order.
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: write}
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [revision]
+              properties:
+                revision: {type: integer, minimum: 1}
+                collection:
+                  type: array
+                  uniqueItems: true
+                  items: {type: string, pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$', maxLength: 100}
+      responses:
+        '303': {description: Return to Workspace settings}
+        '403': {description: Installation administrator required}
+        '409': {description: Settings or available collections changed}
+  /api/v1/agents/research-references:
+    post:
+      operationId: saveResearchReference
+      summary: Save an exact public or granted workspace reference to the enrolled sponsor's private list.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+      x-channel: mcp
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PublishingReferenceInput'}
+      responses:
+        '200':
+          description: The saved reference. Repeated saves of the same locator return the existing record.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublishingSavedReference'}
+        '400': {description: Provide either slug and release or group and grant}
+        '401': {description: Agent identity required}
+        '403': {description: Sponsor or reusable exact-edition grant unavailable}
+        '404': {description: Release, edition, or section unavailable}
 components:
   schemas:
+    PublishingReferenceInput:
+      type: object
+      additionalProperties: false
+      required: [edition]
+      properties:
+        edition: {type: string, format: uuid}
+        section: {type: string, minLength: 1, maxLength: 2000000}
+        slug: {type: string, pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$', maxLength: 100}
+        release: {type: string, format: uuid}
+        group: {type: string, format: uuid}
+        grant: {type: string, pattern: '^grant_[a-f0-9-]{36}$'}
+      oneOf:
+        - required: [slug, release]
+          not: {anyOf: [{required: [group]}, {required: [grant]}]}
+        - required: [group, grant]
+          not: {anyOf: [{required: [slug]}, {required: [release]}]}
+    PublishingSavedReference:
+      type: object
+      additionalProperties: false
+      required: [reference, edition, url]
+      properties:
+        reference: {type: string, format: uuid}
+        edition: {type: string, format: uuid}
+        section: {type: string}
+        url: {type: string, format: uri}
     PublishingScopeInput:
       type: object
       additionalProperties: false

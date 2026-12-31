@@ -31,9 +31,19 @@ This catalog specifies the standalone `publication` profile. It covers the Astro
 | Public reader `/read/{slug}/{release}` | `exactRelease` and `currentRelease` use the same reader. | Readers can open the current or an earlier available release and cite the release, book, or section. The copy action uses the exact release even on a current link. Withdrawal makes the exact address and the associated public citations unavailable. |
 | MCP | `searchKnowledge`, `resolvePublicRelease`, and `getReleasePassage`. | Public discovery is anonymous. Workspace search requires an enrolled agent and active reusable grants to exact editions. A single-use grant continues to be used through `getAgentEdition`. The public passage result includes rendered section text, publication date, and the canonical citation. |
 
-Section anchors use the existing reader-generated names, prefixed by the exact edition. Earlier public releases stay addressable through the release selector. Workspace editions carry saved version status. Draft discovery, saved research references, and curated homepage promotions are outside this increment.
+Section anchors use the existing reader-generated names, prefixed by the exact edition. Earlier public releases stay addressable through the release selector. Workspace editions carry saved version status. Draft discovery follows the private draft workflow.
 
 Public MCP results supply the collection slug, exact release, edition, and optional section key for `getReleasePassage`. Workspace MCP results supply the working group, exact edition, and grant for `getAgentEdition`. These fields let clients pass the search result directly to the corresponding read tool.
+
+### Saved references and homepage collections
+
+| Entry | Contract | Acceptance |
+| --- | --- | --- |
+| Reader → Saved references | `publishingSavedReferences` and `changePublishingSavedReference` at `/work/research`. | A signed-in reader saves the current book or named section in one click and can reopen or remove it from a private list. Exact release and edition locators survive new publications. After access loss or withdrawal the list shows an unavailable item with a remove action. |
+| Agent → sponsor’s saved references | MCP `saveResearchReference` uses the exact keys returned by discovery. | An enrolled agent saves an exact public edition or section for its registered sponsor. For private material use the exact edition and an active reusable grant. One-time grants retain their original read behavior. Both channels deduplicate equivalent locators. |
+| Workspace settings → public home | `saveHomepageCollections` posts `revision` and checked `collection` slugs in display order to `/work/branding`. `library` supports `browse=all`. | Administrators can check, uncheck, and reorder choices with drag handles or arrow keys. Saving an empty selection shows no featured cards. Upgraded sites retain the ordinary catalog until configured. Unavailable releases never appear on home. The complete public catalog and search stay available. A stale revision needs review. |
+
+[Explorer and mockup audit](file:///home/adrian/.codex/visualizations/2026/12/22/01a29b41-92d4-7693-ad37-2546482faf4b/review-index.html)
 
 ### Public library
 

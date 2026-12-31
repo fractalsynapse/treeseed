@@ -23,10 +23,14 @@ routes:
     label: Search books
     path: /work/search
     operations: [publishingSearch]
+  saved-references:
+    label: Saved references
+    path: /work/research
+    operations: [publishingSavedReferences, changePublishingSavedReference]
   branding:
-    label: Workspace branding
+    label: Workspace settings
     path: /work/branding
-    operations: []
+    operations: [saveHomepageCollections]
   notices:
     label: Notices
     path: /work/account/notices
