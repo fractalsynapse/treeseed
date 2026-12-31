@@ -54,7 +54,7 @@ Open **Account** from the TreeSeed workspace. TreeSeed owns the forms, session c
 
 | Workflow | Entry and steps | Outcome and states |
 | --- | --- | --- |
-| Search private books | Open **Search books** from the workspace. Search saved titles or Markdown and optionally filter to an assigned working group. | Results identify exact editions the user may read and link to their private readers. Page links are tied to the current search, user, and access scope. |
+| Find an exact edition | Search from **Workspace** or open **Find knowledge**. Choose where to look and, for workspace books, a working group or version filter. | Results show the version and matching section when available. An exact link opens the selected saved edition. Page links are bound to the query, filters and current access. |
 | Find work | Open `/work`. Choose a working group to reach its books, or go directly to a collection from the workspace list. | The workspace shows assigned groups, each role, and collections in the visible groups. It has empty states for both lists. |
 | Create a working group | As installation administrator, enter a group name in **Workspace → Working groups**, then choose **Create group**. | The new group appears in the workspace. An existing name produces a conflict. |
 | Open a working group | Select a group at `/work/groups/{group}`. | Books shows the current edition of each book and authoring controls for editors and publishers. People shows group access and sponsored agent requests. |
@@ -73,7 +73,7 @@ Open **Account** from the TreeSeed workspace. TreeSeed owns the forms, session c
 | Add, change, or remove a book relationship | In the new book or revision form, choose one saved **Linked edition** from the same working group, or choose **No link**, then save. | The relationship is stored on that exact edition. It appears as a public reader link only when the exact target is also selected in that release. |
 | Read the latest private edition | Open a book at `/work/books/{book}`. | The latest edition opens as rendered Markdown, with its edition number and edition navigation. A group reader can read it without authoring controls. |
 | Revise a book | As editor or publisher, open the latest edition, update the title, Markdown, or linked edition under **Revise book**, and save. | The save creates a numbered edition and keeps the earlier edition addressable. A stale save is rejected if someone saved a newer edition while the form was open. |
-| Read an earlier private edition | On the book page, choose its edition number. The exact private selection uses `?edition={edition}`. | The saved historical text opens under the same group permissions. A missing or invalid edition is unavailable. |
+| Read an earlier private edition | On the book page, choose its edition number. Select a section from Contents or **Go to section**. | The saved historical text opens under the same group permissions. Full-screen reading and exact book and section citations are available for each edition. |
 | Compare two private editions | Select an edition and choose **Compare** beside another edition of the same book. The comparison adds `compare={edition}` to the URL. | The comparison shows added, removed, changed, or moved sections, or a no-changes state. It does not create an edition. |
 
 [Book edition service](../packages/knowledge/src/publishing-editions.ts) · [Book view and comparison](../apps/web/src/publishing/browser.ts#L136) · [Editor and reader controls](../packages/ui/src/pages.ts)
@@ -97,15 +97,15 @@ A **collection** is a named series with a public slug. A **release** is the immu
 
 | Workflow | Entry and steps | Outcome and states |
 | --- | --- | --- |
-| Browse the public library | Open `/` and choose a collection card. | The library lists collections whose most recent release is public. Search filters by collection title and results are paged. An empty library offers an entry to the workspace. |
+| Browse or search the public library | On `/`, choose a collection card or use **Search knowledge**. | Search matches collection titles and book passages in current public releases. A passage result opens the exact release and section. |
 | Read the current release | Open a collection card or visit `/read/{slug}`. | See the most recent public release under that slug. If the latest release was withdrawn, this URL is unavailable until a new release is published. |
-| Read an exact release | Open `/read/{slug}/{release}` from a citation, the current reader, or collection history. | The reader loads the saved title, edition text, and order for that release. A withdrawn or unknown release is unavailable. |
-| Navigate inside a release | Select a book in **Contents** or follow a **Related book** link. | The browser jumps to the selected book in that release. Related links can only resolve to included exact editions. |
-| Cite a release or book within it | Use the **Exact release** link in the citation panel. The contents links expose an anchor for each included book. | The exact URL, optionally with a book anchor, continues to identify those editions after a newer release goes live. |
+| Read an exact release | Open `/read/{slug}/{release}` from a citation, or use **Release versions** in the reader. | The reader shows the saved title, edition text, and order. Withdrawn releases are unavailable. |
+| Navigate inside a release | Choose a book or section in **Contents** or **Go to section**. Use **Full screen** for uninterrupted reading. | Section navigation stays available in full screen. A related link opens the included exact edition. |
+| Cite an exact release, book, or section | Open **Cite**, choose what to cite, and copy the citation or its link. | The citation opens the exact release and the selected book or section even after a new release is published. |
 | Download the published text | Choose **Download Markdown** or **Download XML** in the reader. | The file contains the saved edition text and order for the selected release. Each download rechecks publication visibility. |
 | Hand off to an external public reader | An operator configures a distinct origin via `TREESEED_PUBLIC_READER_ORIGIN`. A visitor opens an authorized current or exact `/read` URL. | TreeSeed checks that the release is public before redirecting the reader request. The external site supplies the destination pages. The standalone library, exact HTTP lookup, and release downloads remain available from TreeSeed under their respective routes. |
 
-[Reader and citation controls](../packages/ui/src/pages.ts) · [Public reader and download routes](../apps/web/src/publishing/product.ts)
+[Reader and citation controls](../packages/ui/src/pages.ts) · [Public reader and download routes](../apps/web/src/publishing/reader-feature.ts)
 
 ## Import, XML export, backup, and restore
 

@@ -19,7 +19,9 @@ import { KnowledgeFileError } from '../../../../packages/knowledge/src/xml/read.
 
 import { noticeBrowser } from './notices.ts';
 import { brandBrowser } from './branding.ts';
-import type {} from '../../../../packages/knowledge/src/publishing-search.ts';
+import type { EditionVersions } from '../../../../packages/knowledge/src/publishing-search.ts';
+import { publicReleasePath, workspaceEditionPath } from '../../../../packages/knowledge/src/publishing-references.ts';
+import { discoveryResults, knowledgeSearchForm } from './discovery.ts';
 import { publicReaderDestination } from '../../../../packages/publication/src/public-reader.ts';
 import { accountBrowser } from './account.ts';
 import type {} from '../../../../packages/access/src/publishing-accounts.ts';
@@ -128,22 +130,26 @@ export function publishingBrowser(origin: URL, identity: Identity, { groups: gro
     publishingSearch: async ({ request, actor }) => {
       const query = new URL(request.url).searchParams;
       const q = query.get('q')?.trim().slice(0, 160) ?? '';
-      const group = query.get('group') || undefined;
-      const result = await requireAdapter(search, 'search').workspace(actor!, q, group, query.get('cursor') ?? undefined);
-      const next = new URLSearchParams({ q, ...(group ? { group } : {}), ...(result.nextCursor ? { cursor: result.nextCursor } : {}) });
-      return view('Search books', html`<form class="panel form" action="/work/search"><label>Search titles and text<input name="q" value="${q}" maxlength="160"></label>
-        <label>Working group<select name="group"><option value="">All working groups</option>${result.groups.map(item => html`<option value="${item.id}" ${item.id === group ? 'selected' : ''}>${item.name}</option>`)}</select></label>
-        <button>Search</button></form><section class="panel"><h2>Matching editions</h2>
-        ${result.items.length ? html`<ul class="record-list">${result.items.map(item => html`<li><a href="/work/books/${item.book_id}?edition=${item.id}">${item.title}</a> · Edition ${item.number} · ${item.group}</li>`)}</ul>` : html`<p>No matching editions.</p>`}
+      const requestedScope = query.get('scope');
+      const scope = requestedScope === 'all' || requestedScope === 'public' ? requestedScope : 'workspace';
+      const requestedVersions = query.get('versions');
+      const versions: EditionVersions = requestedVersions === 'latest' || requestedVersions === 'earlier' ? requestedVersions : 'all';
+      const group = scope === 'public' ? undefined : query.get('group') || undefined;
+      const result = await requireAdapter(search, 'search').workspace(actor!, q, group, query.get('cursor') ?? undefined, scope, versions);
+      const next = new URLSearchParams({ q, scope, versions, ...(group ? { group } : {}),
+        ...(result.nextCursor ? { cursor: result.nextCursor } : {}) });
+      return view('Search books', html`
+        ${knowledgeSearchForm('/work/search', { query: q, scope, versions, group, groups: result.groups })}
+        <section class="panel"><h2>Matching editions</h2>${discoveryResults(result.items)}
         ${result.nextCursor ? html`<a href="?${next.toString()}" class="secondary-action">Next page</a>` : ''}</section>`, actor);
     },
     library: async ({ request }) => {
       const query = new URL(request.url).searchParams;
       const q = query.get('q')?.trim().slice(0, 160) ?? '';
       const { items, nextCursor } = await requireAdapter(search, 'search').library(q, query.get('cursor') ?? undefined);
-      return view('Published collections', html`<form class="form-strip library-search" action="/"><label>Find a collection<input name="q" value="${q}" maxlength="160"></label><button>Search</button></form>
-        ${items.length ? html`<ul class="collection-grid">${items.map(collection =>
-        html`<li class="collection-card"><a href="/read/${collection.slug}"><h2>${collection.title}</h2>
+      return view('Published collections', html`${knowledgeSearchForm('/', { query: q })}
+        ${items.length && q ? discoveryResults(items, true) : items.length ? html`<ul class="collection-grid">${items.map(collection =>
+        html`<li class="collection-card"><a href="${collection.url}"><h2>${collection.title}</h2>
           <span class="card-action">Read collection <span aria-hidden="true">→</span></span></a></li>`)}</ul>`
         : html`<section class="panel empty-state"><h2>${q ? 'No collections match your search' : 'No collections have been published yet'}</h2>
           ${q ? html`<a href="/">Clear search</a>` : html`<p class="secondary">Collections appear here after a working group publishes a release.</p>
@@ -162,13 +168,19 @@ export function publishingBrowser(origin: URL, identity: Identity, { groups: gro
       const external = publicReaderDestination(externalReader ? { publicReaderMode: 'external', publicRecordOrigin: externalReader } : undefined,
         new URL(request.url).pathname, new URL(request.url).searchParams);
       if (external && externalReader?.origin !== origin.origin) return redirect(external, 302);
-      const exact = `/read/${slug}/${release.id}`;
-      return view(release.title, releaseReader(release, { title: release.title, exact, download: `${exact}/download`, xml: `${exact}/download.xml` }));
+      const exact = publicReleasePath(slug, release.id);
+      const versions = await collectionService.publicVersions(slug);
+      return view(release.title, releaseReader(release, {
+        title: release.title, exact, canonical: new URL(exact, origin).href, publishedAt: release.created_at.toISOString(),
+        download: `${exact}/download`, xml: `${exact}/download.xml`, versions: versions.map(version => ({
+          ...version, path: publicReleasePath(slug, version.id),
+        })), selected: release.id,
+      }));
     },
 
     workspace: async ({ request, params, actor }) => {
       const [groups, collections] = await Promise.all([groupService.groups(actor!), collectionService.collections(actor!)]);
-      return view('Workspace', html`<div class="cols workspace-overview">
+      return view('Workspace', html`${knowledgeSearchForm('/work/search', { combinedHome: true })}<div class="cols workspace-overview">
         <section class="panel" id="working-groups"><h2>Working groups</h2>
         ${groups.length ? html`<ul class="record-list">${groups.map(group => html`<li>
           <a href="/work/groups/${group.id}">${group.name}</a><span class="role-label">${group.role}</span>
@@ -250,7 +262,7 @@ export function publishingBrowser(origin: URL, identity: Identity, { groups: gro
       const editable = (await groupService.groups(actor!)).some(item => item.id === group && item.role !== 'reader');
       const changes = baseline ? compareSections(baseline.markdown, selected.markdown) : [];
       return view(selected.title, html`<nav class="panel edition-nav" aria-label="Editions"><h2>Editions</h2><ul class="record-list">${editions.map(edition =>
-        html`<li><a href="?edition=${edition.id}">Edition ${edition.number}</a>
+        html`<li><a href="?edition=${edition.id}" aria-current="${selected.id === edition.id ? 'page' : 'false'}">Edition ${edition.number}</a> <span class="secondary">· ${edition.id === current?.id ? 'Latest saved' : 'Earlier edition'}</span>
         ${selected.id !== edition.id ? html` · <a href="?edition=${selected.id}&amp;compare=${edition.id}">Compare</a>` : ''}</li>`)}</ul></nav>
         ${baseline ? html`<section class="panel comparison" aria-label="Edition comparison"><h2>Changes from edition ${baseline.number} to ${selected.number}</h2>
         ${changes.length ? changes.map(change => html`<section class="panel"><h3>${change.label}</h3><p class="secondary">${change.kind}</p>
@@ -258,7 +270,7 @@ export function publishingBrowser(origin: URL, identity: Identity, { groups: gro
           ${change.kind !== 'Added' ? html`<div><h4>Edition ${baseline.number}</h4><pre>${change.before}</pre></div>` : ''}
           ${change.kind !== 'Removed' ? html`<div><h4>Edition ${selected.number}</h4><pre>${change.after}</pre></div>` : ''}
           </div>`}</section>`) : html`<p>No changes to the document text.</p>`}</section>`
-        : releaseReader({ manifest: [selected] })}
+        : releaseReader({ manifest: [selected] }, undefined, { canonical: new URL(workspaceEditionPath(selected.book_id, selected.id), origin).href })}
         ${editable && current && selected.id === current.id ? editor(group, await bookService.groupEditions(actor!, group), current) : ''}`, actor);
     },
     createPublishingCollection: async ({ request, params, actor }) => {

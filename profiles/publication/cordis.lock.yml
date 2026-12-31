@@ -1,5 +1,5 @@
 version: 1
-digest: 85aff149930e100e9ac8630d0da157a911d7b4afebb76a7966767c8afd3a7d4b
+digest: 46796fcea9bcab07e743aa750ea2e454dae8388c9ab64a569eb5df3f7d581047
 name: publication
 plugins:
   - publishing-database
@@ -114,6 +114,15 @@ routes:
   - id: publishing-transfers
     pattern: /work/transfers
 operations:
+  - id: searchKnowledge
+    owner: publishing-search
+    replace: false
+  - id: resolvePublicRelease
+    owner: publishing-search
+    replace: false
+  - id: getReleasePassage
+    owner: publishing-search
+    replace: false
   - id: library
     owner: publishing-reader-web
     replace: false

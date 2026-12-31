@@ -2,8 +2,8 @@
 set -eu
 publishing_suite=${1:-full}
 case "$publishing_suite" in
-  full|light|accounts|agent-access|workspace-access|backup-source|backup-restore|knowledge) ;;
-  *) echo 'Use audit:publishing with full, light, accounts, agent-access, workspace-access, backup-source, backup-restore, or knowledge.' >&2; exit 2 ;;
+  full|light|accounts|agent-access|discovery|workspace-access|backup-source|backup-restore|knowledge) ;;
+  *) echo 'Use audit:publishing with full, light, accounts, agent-access, discovery, workspace-access, backup-source, backup-restore, or knowledge.' >&2; exit 2 ;;
 esac
 audit_begin treeseed
 TREESEED_PORT=${TREESEED_AUDIT_PORT:-24324}
@@ -75,6 +75,10 @@ stack run --rm --no-deps -e TREESEED_ISOLATED_ACCEPTANCE=1 \
   -v "$PWD/packages/runtime:/app/packages/runtime:ro" \
   app node --test packages/runtime/tests/idempotency.integration.test.ts
 seed_users
+if [ "$publishing_suite" = discovery ]; then
+  node --test tests/publishing/discovery.test.mts || { stack logs --no-color --tail 50 app; exit 1; }
+  exit 0
+fi
 if [ "$publishing_suite" = knowledge ]; then
   node --test tests/publishing/knowledge-browser.test.ts || { stack logs --no-color --tail 50 app; exit 1; }
   exit 0

@@ -1,5 +1,6 @@
 import { html, raw } from 'hono/html';
 import { renderBookMarkdown } from '../../knowledge/src/reader.ts';
+import { bookAnchor, editionCitation, releaseCitation, sectionAnchor, sectionPrefix } from '../../knowledge/src/publishing-references.ts';
 import type { Edition, Release } from '../../publication/src/collections.ts';
 
 export function page(_title: string, body: ReturnType<typeof html>) {
@@ -19,32 +20,105 @@ export function editor(group: string, options: Edition[], edition?: Edition) {
   </form>`;
 }
 
-type ReleaseReference = { title: string; exact: string; download: string; xml?: string };
+type ReleaseReference = {
+  title: string; exact: string; canonical?: string; publishedAt?: string; download: string; xml?: string; selected?: string;
+  versions?: readonly { id: string; title: string; publishedAt: Date; current: boolean; number: number; path: string }[];
+};
+type WorkspaceReference = { canonical: string };
+type CitationOption = { anchor: string; url: string; label: string; citation: string };
 
-export function releaseReader(release: Pick<Release, 'manifest'>, reference?: ReleaseReference) {
-  return html`<div class="release-layout${reference ? '' : ' release-preview'}">
-    <details class="release-toc" open>
-      <summary>Contents</summary>
-      <nav aria-label="Contents"><h2>Contents</h2><ol>${release.manifest.map(book =>
-        html`<li><a href="#book-${book.id}">${book.title}</a></li>`)}</ol></nav>
-    </details>
-    <div class="release-content">
-      ${reference ? html`<header class="release-heading"><p>Collection release</p><h1>${reference.title}</h1></header>` : ''}
-      ${release.manifest.map(book => {
-        const rendered = renderBookMarkdown(book.markdown, `edition-${book.id}-`);
-        return html`<article class="release-book prose" id="book-${book.id}">
+const readerIcons = {
+  fullscreen: 'M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5',
+  exit: 'M4 9h5V4m6 0v5h5M9 20v-5H4m16 0h-5v5',
+  cite: 'M4 6h6v6H6c0 3-1 4-2 5m10-11h6v6h-4c0 3-1 4-2 5',
+  versions: 'M12 4 3 9l9 5 9-5-9-5zm-9 9 9 5 9-5m-18 4 9 5 9-5',
+};
+
+function readerIcon(name: keyof typeof readerIcons) {
+  return html`<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
+    stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${readerIcons[name]}"/></svg>`;
+}
+
+export function releaseReader(release: Pick<Release, 'manifest'>, reference?: ReleaseReference, workspace?: WorkspaceReference) {
+  const rendered = release.manifest.map(book => ({
+    book, content: renderBookMarkdown(book.markdown, sectionPrefix(book.id)),
+  }));
+  const interactive = Boolean(reference || workspace);
+  const canonical = workspace?.canonical ?? reference?.canonical ?? reference?.exact;
+  const citationOptions: CitationOption[] = [];
+  const context = reference && { title: reference.title, publishedAt: reference.publishedAt };
+  if (reference && canonical) citationOptions.push({
+    anchor: '', url: canonical, label: 'Release · ' + reference.title,
+    citation: releaseCitation(reference.title, canonical, reference.publishedAt),
+  });
+  if (canonical) {
+    for (const { book, content } of rendered) {
+      const anchor = bookAnchor(book.id);
+      const url = canonical + '#' + anchor;
+      citationOptions.push({ anchor, url, label: 'Book · ' + book.title, citation: editionCitation(book, url, context) });
+      for (const section of content.passages) {
+        const anchor = sectionAnchor(book.id, section.id);
+        const url = canonical + '#' + anchor;
+        citationOptions.push({ anchor, url, label: 'Section · ' + section.title,
+          citation: editionCitation(book, url, context, section.title) });
+      }
+    }
+  }
+  const releaseDate = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
+  return html`<div class="publication-reading${interactive ? ' publication-reading-interactive' : ''}" ${interactive ? 'data-publication-reader' : ''}>
+    ${interactive ? html`<div class="publication-reading-tools" aria-label="Reading controls">
+      <label class="reader-section-picker" data-reader-section-picker hidden>Go to section
+        <select data-reader-jump><option value="">Choose section</option>
+          ${rendered.map(({ book, content }) => html`<optgroup label="${book.title}">
+            <option value="${bookAnchor(book.id)}">Start of book</option>
+            ${content.headings.map(heading => html`<option value="${sectionAnchor(book.id, heading.id)}">${heading.title}</option>`)}
+          </optgroup>`)}
+        </select>
+      </label>
+      <div class="publication-reading-actions">
+        ${reference?.versions && reference.versions.length > 1 ? html`
+          <a class="shell-icon" href="#reader-releases" aria-label="Release versions" title="Release versions">${readerIcon('versions')}</a>` : ''}
+        <button type="button" class="shell-icon" aria-label="Cite" title="Cite" data-reader-cite hidden>${readerIcon('cite')}</button>
+        <button type="button" class="shell-icon" aria-label="Full screen" title="Full screen" data-reader-fullscreen hidden>
+          <span data-enter-fullscreen>${readerIcon('fullscreen')}</span><span data-exit-fullscreen hidden>${readerIcon('exit')}</span>
+        </button>
+      </div>
+    </div>` : ''}
+    <div class="release-layout${reference ? '' : ' release-preview'}">
+      <nav class="release-toc" aria-label="Contents"><h2>Contents</h2><ol>${rendered.map(({ book, content }) => html`
+        <li><a href="#${bookAnchor(book.id)}">${book.title}</a>
+          ${content.headings.length ? html`<ol>${content.headings.map(heading =>
+            html`<li><a href="#${sectionAnchor(book.id,heading.id)}">${heading.title}</a></li>`)}</ol>` : ''}
+        </li>`)}</ol></nav>
+      <div class="release-content" data-reader-content>
+        ${reference ? html`<header class="release-heading"><p>Collection release${reference.publishedAt ? html` · <time datetime="${reference.publishedAt}">${reference.publishedAt.slice(0, 10)}</time>` : ''}</p>
+          <h1>${reference.title}</h1></header>` : ''}
+        ${rendered.map(({ book, content }) => html`<article class="release-book prose" id="${bookAnchor(book.id)}">
           <header><h2>${book.title}</h2><p class="secondary">Edition ${book.number}</p></header>
-          ${book.related ? html`<p><a href="#book-${book.related}">Related book</a></p>` : ''}
-          ${raw(rendered.html)}
-        </article>`;
-      })}
+          ${book.related && release.manifest.some(item => item.id === book.related) ? html`<p><a href="#${bookAnchor(book.related)}">Related book</a></p>` : ''}
+          ${raw(content.html)}
+        </article>`)}
+      </div>
+      ${reference ? html`<aside id="reader-releases" class="release-reference panel" aria-label="Release reference">
+        ${reference.versions?.length ? html`<h2>Releases</h2><ul class="record-list release-versions">${reference.versions.map(version => html`
+          <li><a href="${version.path}" aria-current="${version.id === reference.selected ? 'page' : 'false'}">
+            Release ${version.number} · ${version.current ? 'Current' : 'Earlier'}<br><time datetime="${version.publishedAt.toISOString()}">${releaseDate.format(version.publishedAt)} UTC</time>
+          </a></li>`)}</ul>` : html`<a href="${reference.exact}">Exact release</a>`}
+        <a class="secondary-action" href="${reference.download}">Download Markdown</a>
+        ${reference.xml ? html`<a class="secondary-action" href="${reference.xml}">Download XML</a>` : ''}
+      </aside>` : ''}
     </div>
-    ${reference ? html`<aside class="release-reference panel" aria-label="Release reference">
-      <h2>Cite this release</h2>
-      <p class="secondary">Use the exact link to cite these selected editions in their published order.</p>
-      <a href="${reference.exact}">Exact release</a>
-      <a class="secondary-action" href="${reference.download}">Download Markdown</a>
-      ${reference.xml ? html`<a class="secondary-action" href="${reference.xml}">Download XML</a>` : ''}
-    </aside>` : ''}
+    ${citationOptions.length ? html`<dialog class="reader-citation-dialog" data-reader-citation aria-labelledby="reader-citation-title">
+      <h2 id="reader-citation-title">Cite what you read</h2>
+      <label>What to cite<select data-choose-citation>${citationOptions.map(option =>
+        html`<option value="${option.url}" data-anchor="${option.anchor}" data-citation="${option.citation}">${option.label}</option>`)}</select></label>
+      <label>Citation<textarea rows="5" readonly data-citation-text></textarea></label>
+      <p role="status" data-citation-status></p>
+      <div class="reader-dialog-actions">
+        <button type="button" data-copy-citation>Copy citation</button>
+        <button type="button" class="quiet-action" data-copy-citation-link>Copy link</button>
+        <form method="dialog"><button class="quiet-action">Done</button></form>
+      </div>
+    </dialog>` : ''}
   </div>`;
 }

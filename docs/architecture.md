@@ -82,6 +82,14 @@ The publishing agent provider resolves the enrolled identity and sends scoped re
 
 Run `npm run audit:publishing -- agent-access` to exercise the People tab and MCP with disposable Keycloak service accounts. The initial `knowledge:read` capability delivers exact saved editions. Provisioning and sponsor enrollment are installation tasks. Additional capabilities need their own resource checks and contract entries.
 
+## Publishing discovery and citations
+
+The standalone browser and MCP share the publishing search provider. The public home searches the current, non-withdrawn collection releases. Workspace pages add saved editions from the user's visible groups and keep edition and group filters in the cursor scope. For MCP workspace search, the provider fetches only exact editions in the agent's currently valid reusable grants. Single-use grants remain available through the exact-edition read operation.
+
+Public MCP release resolution and passage retrieval check the same published record as the reader. Search results and citations use the edition and section keys from the Markdown reader. Section links retain the exact edition and, for public books, the exact release. Recent publications and withdrawals can change the current address. The exact address remains governed by the saved release's availability.
+
+[Discovery and reading contracts](design-index.md#search-and-exact-reading)
+
 ## Shared Web pages
 
 A plugin can bind an approved address to an installed Astro page. The route contribution identifies the sitemap entry by ID and specifies the exported page as its `entrypoint`. It can set a fixed pattern or use the selected sitemap’s pattern. TreeSeed’s `catalogScoped` feature contributions are available when the product catalog selects their route or operation IDs. Exported pages live under `@fractalsynapse/treeseed/web/pages/`. A native handler can follow the page owner with `forPage` or stay with a selected operation through `forOperation`. The stock sign-in, download, and asset handlers stay available when a derivative swaps the library or workspace page.

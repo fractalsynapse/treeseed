@@ -82,7 +82,8 @@ test('a sponsor can approve, use and revoke exact edition access from People thr
   const sparrow = await connect(sparrowToken);
   const browser = await chromium.launch();
   try {
-    if (anonymous.getServerCapabilities()?.tools) assert.deepEqual((await anonymous.listTools()).tools, []);
+    assert.deepEqual((await anonymous.listTools()).tools.map(tool => tool.name).sort(),
+      ['getReleasePassage', 'resolvePublicRelease', 'searchKnowledge']);
     assert.deepEqual((await robin.listTools()).tools.map(tool => tool.name).sort(), Object.keys(contracts.tools).sort());
     await assert.rejects(connect(wrongAudience), /401/);
     const admin = await browser.newPage({ baseURL: origin });
@@ -110,6 +111,9 @@ test('a sponsor can approve, use and revoke exact edition access from People thr
     const otherEdition = await admin.locator('input[name=base]').inputValue();
 
     const current = () => invoke<{ grants: unknown[] }>(robin, 'getMyGrant', { group });
+    const search = (client: Client) => invoke<{ items: { edition: string; grantId: string; groupId: string }[] }>(client, 'searchKnowledge',
+      { q: 'wrung-out sponge', scope: 'workspace', group });
+    assert.deepEqual(success(await search(robin)).items, []);
     assert.deepEqual(success(await current()).grants, []);
     const newRequest = (key: string, exact = target, maxUses?: 1) => invoke<Request>(robin, 'requestAgentScope', {
       group, key, capability: 'knowledge:read', target: exact, purpose: 'Check the handbook before preparing the compost workshop.',
@@ -158,6 +162,7 @@ test('a sponsor can approve, use and revoke exact edition access from People thr
     const grant = approved.grant!.grantId;
     assert.equal(approved.status, 'approved');
     assert.equal(approved.grant?.remainingUses, 1);
+    assert.deepEqual(success(await search(robin)).items, []);
     await denied(read(sparrow, grant, target, randomUUID()), 'scope_required');
     await denied(read(robin, grant, otherEdition, randomUUID()), 'scope_required');
     const requestKeys = [randomUUID(), randomUUID()];
@@ -203,9 +208,19 @@ test('a sponsor can approve, use and revoke exact edition access from People thr
     await sponsor.getByRole('button', { name: 'Grant access' }).click();
     await sponsor.getByText('Agent access granted.', { exact: true }).waitFor();
     const finalGrant = success(await lookup(robin, final.requestId)).grant!.grantId;
+    const [privateHit] = success(await search(robin)).items;
+    assert.equal(privateHit?.edition, target);
+    assert.equal(privateHit?.grantId, finalGrant);
+    assert.equal(privateHit?.groupId, group);
+    const discoveredEdition = success(await invoke<{ id: string }>(robin, 'getAgentEdition', {
+      group: privateHit.groupId, edition: privateHit.edition, grant: privateHit.grantId, key: randomUUID(),
+    }));
+    assert.equal(discoveredEdition.id, target);
+    assert.deepEqual(success(await search(sparrow)).items, []);
     await submitAction(admin, mutation, { ...fields, action: 'revoke', record: finalGrant, reason: 'Other sponsor' }, 403);
     await submitAction(admin, groupPath + '/members', { email: 'reader@treeseed.local', role: 'remove' });
     await denied(read(robin, finalGrant, target, randomUUID()), 'grant_revoked');
+    assert.deepEqual(success(await search(robin)).items, []);
     assert.deepEqual(success(await current()).grants, []);
   } finally {
     await Promise.all([anonymous.close(), robin.close(), sparrow.close(), browser.close()]);

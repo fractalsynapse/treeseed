@@ -166,6 +166,33 @@ function publishingAgentAccess(ctx: Context, agents: Map<string, AgentRegistrati
 
     requestStatus: agentRequest,
 
+    async searchableEditions(agent: PublishingAgent, group?: string) {
+      if (group) recordId(group);
+      return inTransaction(pool, async db => {
+        const { rows } = await db.query<{ group: string; name: string; edition: string; grantId: string }>(`
+          SELECT DISTINCT ON (r.group_id,r.edition_id)
+            r.group_id AS "group", t.name, r.edition_id AS edition, g.id AS "grantId"
+          FROM publishing_agent_scope_requests r
+          JOIN agent_grants g ON g.id=r.grant_id AND g.team_id=r.group_id::text
+          JOIN tree_groups t ON t.id=r.group_id AND t.workspace_id=$1
+          JOIN tree_users u ON u.id=r.sponsor_id
+          WHERE r.agent_id=$2 AND g.agent_id=$2 AND r.agent_client=$3 AND r.sponsor_id=$4 AND g.sponsor_id=$4
+            AND g.workspace_id=$1 AND g.revoked_at IS NULL AND g.expires_at>now() AND NOT r.one_use
+            AND 'knowledge:read'=ANY(g.scopes) AND r.edition_id=ANY(g.target_ids)
+            AND ($5::uuid IS NULL OR r.group_id=$5)
+            AND (u.administrator OR EXISTS (SELECT 1 FROM tree_members m WHERE m.group_id=t.id AND m.user_id=u.id))
+          ORDER BY r.group_id,r.edition_id,g.expires_at DESC,r.grant_id`,
+        [workspaceId, agent.subject, agent.client, agent.sponsor, group ?? null]);
+        const groups = Map.groupBy(rows, row => row.group);
+        const editions = await Promise.all([...groups].map(async ([groupId, grants]) => {
+          const grantByEdition = new Map(grants.map(row => [row.edition, row]));
+          return (await ctx.publishingBooks.pinnedEditions(db, groupId, grants.map(row => row.edition)))
+            .map(edition => ({ ...edition, group: grantByEdition.get(edition.id)!.name, groupId, grantId: grantByEdition.get(edition.id)!.grantId }));
+        }));
+        return editions.flat();
+      });
+    },
+
     async edition(agent: PublishingAgent, group: string, edition: string, grantId: string, key: string) {
       return inTransaction(pool, async db => {
         if (!await activeSponsor(db, agent.sponsor, group, true)) throw grantsLost();

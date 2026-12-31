@@ -15,7 +15,6 @@ const logo = branding?.logoPath ?? treeseedLogo.src;
 const path = Astro.url.pathname;
 const workspace = signedIn && (path === '/work' || path.startsWith('/work/'));
 const reader = path.startsWith('/read/') && Astro.response.status < 400;
-const onLibrary = path === '/';
 const accountPath = new URL(publishingAccountUrl, Astro.url).pathname;
 const inAccount = path === accountPath || path.startsWith('/work/account/');
 const admin = workspace && Boolean(await publishingBrandPage?.(Astro.request));
@@ -49,7 +48,6 @@ const headerLinks = [
           </nav>
         ) : (
           <nav class="masthead-actions" aria-label="Main navigation">
-            <a class="nav-link" href="/" aria-current={onLibrary ? 'page' : undefined}>Library</a>
             {!signedIn && <a class="nav-link" href="/work/account/access">Sign-in options</a>}
             <a class="secondary-action" href={signedIn ? '/work' : '/auth/sign-in'}>{signedIn ? 'Workspace' : 'Sign in'}</a>
           </nav>
@@ -76,7 +74,6 @@ const headerLinks = [
         {!reader && (
           <header class="publishing-title">
             <h1>{title}</h1>
-            {onLibrary && <p>Browse published collections, read linked books, and download exact releases in Markdown.</p>}
           </header>
         )}
         <Fragment set:html={body} />
@@ -85,8 +82,9 @@ const headerLinks = [
     </div>
     {!workspace && (
       <footer class="publishing-footer">
-        <a class="publishing-brand" href="/">TreeSeed</a>
-        <a href="/">Published collections</a>
+        <div class="publishing-footer-brand">
+          <span>Managed by</span><img src={treeseedLogo.src} alt="" width="24" height="24" /><strong>TreeSeed</strong>
+        </div>
       </footer>
     )}
   </div>
@@ -94,4 +92,5 @@ const headerLinks = [
 <script>
   // Keep the navigation module external for publishing pages with a self-only script policy.
   if (document.querySelector('[data-publishing-shell]')) void import('./publishing-navigation.js');
+  if (document.querySelector('[data-publication-reader]')) void import('./publishing-reader-controls.js');
 </script>

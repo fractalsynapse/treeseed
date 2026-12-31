@@ -173,8 +173,31 @@ export function publishingCollections(
       .sort((left, right) => left.title < right.title ? -1 : left.title > right.title ? 1 : 0);
   }
 
+  async function currentCollectionEditions() {
+    const { rows } = await pool.query<{ slug: string; title: string; id: string; manifest: Edition[] }>(`
+      SELECT slug, id, payload->>'title' AS title, payload->'manifest' AS manifest FROM (
+        SELECT DISTINCT ON (p.slug) p.slug,p.id,p.payload,p.withdrawn_at
+        FROM publications p JOIN publication_series s ON s.workspace_id=p.workspace_id AND s.slug=p.slug
+        WHERE p.workspace_id=$1 AND s.source_kind='collection'
+        ORDER BY p.slug,p.publication_sequence DESC
+      ) latest WHERE withdrawn_at IS NULL`, [workspaceId]);
+    return rows;
+  }
+
+  async function publicVersions(slug: string) {
+    const { rows } = await pool.query<{ id: string; title: string; publishedAt: Date; current: boolean; number: number }>(`
+      SELECT id,title,"publishedAt",position=1 AS current,(total-position+1)::int AS number FROM (
+        SELECT p.id,p.payload->>'title' AS title,p.created_at AS "publishedAt",p.withdrawn_at,
+          row_number() OVER (ORDER BY p.publication_sequence DESC) AS position,count(*) OVER () AS total
+        FROM publications p JOIN publication_series s ON s.workspace_id=p.workspace_id AND s.slug=p.slug
+        WHERE p.workspace_id=$1 AND p.slug=$2 AND s.source_kind='collection'
+      ) history WHERE withdrawn_at IS NULL ORDER BY position`, [workspaceId, slug]);
+    return rows;
+  }
+
   return { collections, createCollection,
-    collection, stageRelease, publish, releaseHistory, withdraw, withdrawWith, publicRelease, exportPublicRelease, exportCollectionForPublisher, exportCollectionForExchange, publicLibrary };
+    collection, stageRelease, publish, releaseHistory, withdraw, withdrawWith, publicRelease, exportPublicRelease,
+    exportCollectionForPublisher, exportCollectionForExchange, publicLibrary, currentCollectionEditions, publicVersions };
 }
 
 export type PublishingCollections = ReturnType<typeof publishingCollections>;
