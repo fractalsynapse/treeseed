@@ -150,18 +150,18 @@ Search titles and saved Markdown over editions in visible groups. Filter to a vi
 
 | Entry and authority | Contract | Acceptance |
 | --- | --- | --- |
-| Group Books or an exact edition, group editor | `createPublishingDraft` at `POST /work/drafts`. Book and exact base are paired when revising. | A new book starts in its outline. Reopening an existing unfinished draft preserves its contents. |
-| Private outline and writing, owner | `publishingDraft` and `changePublishingDraft` at `/work/drafts/{draft}`. Send `save` with the expected revision and ordered outline, or `finish` with the preview revision. | Chapters and sections have stable IDs. Drag and keyboard reorder preserve section text and planning notes. Use the same Markdown editor for notes and section text. Conflict leaves the draft intact and points to the current edition for manual reconciliation. |
+| Group Books or an exact edition, group editor | `createPublishingDraft` at `POST /work/drafts`. Book and exact base are paired when revising. | A new book starts in its outline. The working group and workspace offer resume links for drafts you can edit. |
+| Private outline and writing, owner | `publishingDraft` and `changePublishingDraft` at `/work/drafts/{draft}`. Submit the expected revision and JSON-encoded ordered outline with `save`, or `finish` with the preview revision. | Chapters and sections have stable IDs. Drag and keyboard reorder preserve section text and planning notes. Use the same Markdown editor for notes and section text. Conflict leaves the draft intact and points to the current edition for manual reconciliation. |
 | Preview, owner | `publishingDraftPreview` at `/work/drafts/{draft}/preview?revision=…`. | Preview is private, uses the book reader, and omits planning notes. Saving that revision atomically creates one exact edition, and a retry returns the same edition. |
 | Draft access, owner and enrolled agent | Browser `changePublishingDraft` accepts `grant` or `revoke` for a named enrolled agent. MCP exposes `listBookDrafts`, `getBookDraft`, `saveBookDraft`, `previewBookDraft`, and `saveBookDraftEdition`. | The owner grants 24 hours of access to one draft. MCP checks the grant and sponsor editor role on every request. A group reader, another editor, and an ungranted agent cannot see the draft. Saving an edition does not publish it. |
 
-Generated Markdown carries stable chapter and section anchors through existing edition readers, exact URLs, and transfers. Earlier editions and their addresses remain intact. Draft-only notes are stored separately from edition content.
+Generated Markdown carries stable chapter and section anchors through existing edition readers, exact URLs, and transfers. Earlier editions and their addresses remain intact. Draft-only notes are stored separately from edition content and follow the owner’s sections when that owner revises the saved edition.
 
 ### Book
 
 `GET /work/books/{book}` · Scoped reader or editor · `publishingBook`, `savePublishingEdition`
 
-Default to the latest edition. Selecting `?edition=` pins the reader. The comparison binds the selected edition and `compare` to this book. The editor presents content and the selected same-group related edition when editing the head. The historical reader stays available while authorized. A stale base is rejected before creating a revision. Reopen the latest edition and reconcile changes before submitting again.
+Default to the latest edition. Selecting `?edition=` pins the reader. The comparison binds the selected edition and `compare` to this book. Revise edition opens a private outline based on the selected edition. The draft keeps the existing related-edition link when saved. The historical reader stays available while authorized. A stale base is rejected before creating a revision. Reopen the latest edition and reconcile changes before submitting again.
 
 | State | Start and action | Check |
 | --- | --- | --- |
@@ -329,6 +329,8 @@ These endpoints transition a page or return browser data. The preceding page sta
 | `POST /work/groups/{group}/members` | `setPublishingGroupMember` | Redirect to current roster after assignment or removal. |
 | `POST /work/research` | `changePublishingSavedReference` | Save an exact locator or remove one owned by the signed-in reader. |
 | `POST /work/branding` | `saveHomepageCollections` | Save the checked order or reload available choices after a conflict. |
+| `POST /work/drafts` | `createPublishingDraft` | Start or resume a private outline. |
+| `POST /work/drafts/{draft}` | `changePublishingDraft` | Save the draft revision, save the preview as an edition, or manage named agent access. |
 | `POST /work/books` | `savePublishingEdition` | Redirect to the latest saved book, or show stale edition, denied role, unavailable record, or invalid input. |
 | `POST /work/collections` | `createPublishingCollection` | Redirect to collection history or reject an invalid or existing slug. |
 | `POST /work/collections/{id}/preview` | `previewPublishingCollection` | Render reviewed pins and order. |

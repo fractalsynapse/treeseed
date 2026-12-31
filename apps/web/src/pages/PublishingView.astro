@@ -2,7 +2,7 @@
 import PageFrame from '../../../../packages/ui/src/public/PageFrame.astro';
 import NavigationIcon from '../../../../packages/ui/src/workspace/NavigationIcon.astro';
 import treeseedLogo from '../../../../packages/ui/src/assets/treeseed-logo.png';
-const { title, body, signedIn } = Astro.props;
+const { title, body, signedIn, hideTitle } = Astro.props;
 const { publishingAccountUrl = '/work/account', publishingBrandProfile, publishingBrandPage, publishingResearchPage } = Astro.locals as {
   publishingAccountUrl?: string;
   publishingBrandProfile?: () => Promise<import('../../../../packages/workspace/src/branding-contract.ts').BrandProfile>;
@@ -23,7 +23,7 @@ const rail = [
   { name: 'Workspace', icon: 'home', href: '/work', current: path === '/work' && !Astro.url.hash },
   { name: 'Find knowledge', icon: 'search', href: '/work/search', current: path === '/work/search' },
   { name: 'Saved references', icon: 'bookmark', href: '/work/research', current: path === '/work/research' },
-  { name: 'Books', icon: 'books', href: '/work#working-groups', current: path.startsWith('/work/groups/') || path.startsWith('/work/books/') },
+  { name: 'Books', icon: 'books', href: '/work#working-groups', current: path.startsWith('/work/groups/') || path.startsWith('/work/books/') || path.startsWith('/work/drafts/') },
   { name: 'Collections', icon: 'collections', href: '/work#collections', current: path.startsWith('/work/collections/') },
   { name: 'Public library', icon: 'library', href: '/', current: false },
 ] as const;
@@ -73,7 +73,7 @@ const headerLinks = [
         {reader && <a class="parent-link" href="/">← Published collections</a>}
         {workspace && !inAccount && path !== '/work' && <a class="parent-link" href="/work">← Workspace</a>}
         <slot name="tabs" />
-        {!reader && (
+        {!reader && !hideTitle && (
           <header class="publishing-title">
             <h1>{title}</h1>
           </header>

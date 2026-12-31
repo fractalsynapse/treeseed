@@ -1,0 +1,15 @@
+---
+import PublishingView from './PublishingView.astro';
+import { BookDraftEditor } from '../../../../packages/ui/src/authoring/BookDraftEditor.js';
+import type { BookDraft, DraftAgent } from '../../../../packages/knowledge/src/publishing-drafts.ts';
+import { loadPublishingView } from './publishing-view.ts';
+const editing = Astro.request.method === 'GET';
+const view = await loadPublishingView<{ draft?: BookDraft; agents?: DraftAgent[] }>(Astro.locals,
+  editing ? 'publishingDraft' : 'changePublishingDraft', Astro.request, Astro.params, Astro.response);
+if (view instanceof Response) return view;
+Astro.response.status = view.status;
+if (view.draft) Astro.response.headers.set('Content-Security-Policy', "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; font-src 'self'; img-src 'self' https:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+---
+<PublishingView title={view.title} body={view.body} signedIn={view.signedIn} hideTitle={Boolean(view.draft)}>
+  {view.draft && <BookDraftEditor client:only="react" initial={view.draft} agents={view.agents ?? []} />}
+</PublishingView>

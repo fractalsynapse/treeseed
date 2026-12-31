@@ -42,37 +42,39 @@ export function publishingEditions(pool: Pool, versions: DocumentVersions, group
     return { group: record.team_id, editions: history.map(editionFromRow) };
   }
 
-  async function saveEdition(actor: Actor, input: SaveEdition) {
+  async function writeEdition(db: PoolClient, actor: Actor, input: SaveEdition) {
     if (!input.markdown.trim() || input.markdown.length > 2_000_000) throw new PublishingError(400, 'Enter a Markdown document of up to two million characters.');
-    return inTransaction(pool, async db => {
-      await groups.requireRole(db, actor, input.group, 'editor');
-      const book = input.book ? recordId(input.book) : randomUUID();
-      const scoped = { workspaceId, teams: [input.group] };
-      let head: string | null = null;
-      const stale = () => new PublishingError(409, 'A newer edition exists. Reopen the book before revising.');
-      if (input.book) {
-        const target = await lockDocument(db, scoped, book);
-        if (target?.team_id !== input.group) throw new PublishingError(404, 'Record unavailable.');
-        head = await versions.readHeadEditionId(db, book) ?? null;
-        if (!head) throw stale();
-      }
-      await versions.saveDocumentVersion(db, {
-        documentId: book, baseVersionId: input.book ? input.base ?? null : null, currentVersionId: head, invalidBase: stale,
-        async prepare() {
-          const related = input.related ? recordId(input.related) : null;
-          if (related) {
-            const { rowCount } = await db.query(`SELECT e.id FROM document_editions e JOIN documents b ON b.id = e.document_id
-              WHERE e.id = $1 AND b.team_id = $2 AND b.workspace_id = $3`, [related, input.group, workspaceId]);
-            if (!rowCount) throw new PublishingError(400, 'Choose a linked edition from this working group.');
-          }
-          const title = titleText(input.title);
-          await checkEdition?.({ ...actor }, { ...input, title });
-          if (!input.book) await insertDocument(db, { id: book, workspaceId, kind: 'book', title, teamId: input.group, visibility: 'team' });
-          return { authorId: actor.id, now: new Date(), content: { title, bodyMarkdown: input.markdown, related } };
-        },
-      });
-      return book;
+    await groups.requireRole(db, actor, input.group, 'editor');
+    const book = input.book ? recordId(input.book) : randomUUID();
+    const scoped = { workspaceId, teams: [input.group] };
+    let head: string | null = null;
+    const stale = () => new PublishingError(409, 'A newer edition exists. Reopen the book before revising.');
+    if (input.book) {
+      const target = await lockDocument(db, scoped, book);
+      if (target?.team_id !== input.group) throw new PublishingError(404, 'Record unavailable.');
+      head = await versions.readHeadEditionId(db, book) ?? null;
+      if (!head) throw stale();
+    }
+    const saved = await versions.saveDocumentVersion<{ id: string; number: number }>(db, {
+      documentId: book, baseVersionId: input.book ? input.base ?? null : null, currentVersionId: head, invalidBase: stale,
+      async prepare() {
+        const related = input.related ? recordId(input.related) : null;
+        if (related) {
+          const { rowCount } = await db.query(`SELECT e.id FROM document_editions e JOIN documents b ON b.id = e.document_id
+            WHERE e.id = $1 AND b.team_id = $2 AND b.workspace_id = $3`, [related, input.group, workspaceId]);
+          if (!rowCount) throw new PublishingError(400, 'Choose a linked edition from this working group.');
+        }
+        const title = titleText(input.title);
+        await checkEdition?.({ ...actor }, { ...input, title });
+        if (!input.book) await insertDocument(db, { id: book, workspaceId, kind: 'book', title, teamId: input.group, visibility: 'team' });
+        return { authorId: actor.id, now: new Date(), content: { title, bodyMarkdown: input.markdown, related } };
+      },
     });
+    return { book, edition: saved.id, number: saved.number };
+  }
+
+  async function saveEdition(actor: Actor, input: SaveEdition) {
+    return (await inTransaction(pool, db => writeEdition(db, actor, input))).book;
   }
 
   async function pinnedEditions(db: Pick<PoolClient, 'query'>, group: string, pins: readonly string[]) {
@@ -94,7 +96,7 @@ export function publishingEditions(pool: Pool, versions: DocumentVersions, group
     return exact;
   }
 
-  return { groupEditions, editions, saveEdition, pinnedEditions, exactEdition };
+  return { groupEditions, editions, saveEdition, writeEdition, pinnedEditions, exactEdition };
 }
 
 export type PublishingBooks = ReturnType<typeof publishingEditions>;

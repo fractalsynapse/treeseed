@@ -137,6 +137,11 @@ function publishingAgentAccess(ctx: Context, agents: Map<string, AgentRegistrati
   }
 
   return {
+    sponsoredAgents(sponsor: string) {
+      return [...agents.values()].filter(agent => agent.sponsor === sponsor)
+        .sort((first, second) => first.name.localeCompare(second.name));
+    },
+
     async identify(request: Request): Promise<PublishingAgent | null> {
       if (!agents.size) return null;
       const proof = await verifier.serviceToken(request.headers.get('Authorization'), 'treeseed-mcp');

@@ -1,11 +1,7 @@
 function enhanceReader(reader: HTMLElement) {
   const tools = reader.querySelector<HTMLElement>('.publication-reading-tools')!;
   const fullScreen = tools.querySelector<HTMLButtonElement>('[data-reader-fullscreen]')!;
-  const cite = tools.querySelector<HTMLButtonElement>('[data-reader-cite]')!;
-  const citation = reader.querySelector<HTMLDialogElement>('[data-reader-citation]')!;
-  const selection = citation.querySelector<HTMLSelectElement>('[data-choose-citation]')!;
-  const text = citation.querySelector<HTMLTextAreaElement>('[data-citation-text]')!;
-  const status = citation.querySelector<HTMLElement>('[data-citation-status]')!;
+  const citationSelection = reader.querySelector<HTMLSelectElement>('[data-choose-citation]');
   const jump = tools.querySelector<HTMLSelectElement>('[data-reader-jump]')!;
   let focusDialog: HTMLDialogElement | undefined;
 
@@ -69,7 +65,7 @@ function enhanceReader(reader: HTMLElement) {
     } else if (document.fullscreenElement === reader) {
       await document.exitFullscreen();
     } else {
-      const anchor = selection.options[visibleCitationIndex()]?.dataset.anchor ?? '';
+      const anchor = citationSelection?.options[visibleCitationIndex(citationSelection, tools)]?.dataset.anchor ?? currentAnchor();
       if (reader.requestFullscreen && document.fullscreenEnabled) {
         try {
           await reader.requestFullscreen();
@@ -83,34 +79,24 @@ function enhanceReader(reader: HTMLElement) {
   document.addEventListener('fullscreenchange', updateFullscreen);
   updateFullscreen();
 
+  const cite = tools.querySelector<HTMLButtonElement>('[data-reader-cite]');
+  const citation = reader.querySelector<HTMLDialogElement>('[data-reader-citation]');
+  const selection = citationSelection;
+  if (!cite || !citation || !selection) return;
+  const text = citation.querySelector<HTMLTextAreaElement>('[data-citation-text]')!;
+  const status = citation.querySelector<HTMLElement>('[data-citation-status]')!;
   const updateCitation = () => {
     text.value = selection.selectedOptions[0]?.dataset.citation ?? '';
     status.textContent = '';
   };
   selection.addEventListener('change', updateCitation);
-  function visibleCitationIndex() {
-    const anchor = currentAnchor();
-    const toolbarBottom = tools.getBoundingClientRect().bottom;
-    let best = 0;
-    for (const [index, option] of [...selection.options].entries()) {
-      if (!option.dataset.anchor) continue;
-      const target = document.getElementById(option.dataset.anchor);
-      if (target && target.getBoundingClientRect().top <= toolbarBottom + 24) best = index;
-      if (option.dataset.anchor === anchor && target &&
-        target.getBoundingClientRect().top >= toolbarBottom - 8 && target.getBoundingClientRect().top < innerHeight) {
-        best = index;
-        break;
-      }
-    }
-    return best;
-  }
   const save = tools.querySelector<HTMLButtonElement>('[data-reader-save]');
   if (save) {
     const feedback = tools.querySelector<HTMLElement>('[data-reader-save-feedback]')!;
     const saveStatus = tools.querySelector<HTMLElement>('[data-reader-save-status]')!;
     save.hidden = false;
     save.addEventListener('click', async () => {
-      const visible = selection.options[visibleCitationIndex()];
+      const visible = selection.options[visibleCitationIndex(selection, tools)];
       const target = visible?.dataset.edition ? visible : [...selection.options].find(option => option.dataset.edition);
       if (!target?.dataset.edition) return;
       const payload = new URLSearchParams({ action: 'save', edition: target.dataset.edition });
@@ -139,7 +125,7 @@ function enhanceReader(reader: HTMLElement) {
 
   cite.hidden = false;
   cite.addEventListener('click', () => {
-    selection.selectedIndex = visibleCitationIndex();
+    selection.selectedIndex = visibleCitationIndex(selection, tools);
     updateCitation();
     citation.showModal();
     selection.focus();
@@ -160,6 +146,23 @@ function enhanceReader(reader: HTMLElement) {
   };
   citation.querySelector('[data-copy-citation]')!.addEventListener('click', () => void copy(false));
   citation.querySelector('[data-copy-citation-link]')!.addEventListener('click', () => void copy(true));
+}
+
+function visibleCitationIndex(selection: HTMLSelectElement, tools: HTMLElement) {
+  const anchor = decodeFragment(location.hash.slice(1));
+  const toolbarBottom = tools.getBoundingClientRect().bottom;
+  let best = 0;
+  for (const [index, option] of [...selection.options].entries()) {
+    if (!option.dataset.anchor) continue;
+    const target = document.getElementById(option.dataset.anchor);
+    if (target && target.getBoundingClientRect().top <= toolbarBottom + 24) best = index;
+    if (option.dataset.anchor === anchor && target &&
+      target.getBoundingClientRect().top >= toolbarBottom - 8 && target.getBoundingClientRect().top < innerHeight) {
+      best = index;
+      break;
+    }
+  }
+  return best;
 }
 
 function decodeFragment(value: string) {

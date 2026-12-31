@@ -92,6 +92,12 @@ Public MCP release resolution and passage retrieval check the same published rec
 
 [Discovery and reading contracts](design-index.md#search-and-exact-reading)
 
+## Private book drafts
+
+The Knowledge draft provider owns revisioned outlines and planning notes. It locks a draft and its owner’s editor authority before committing the selected revision using the existing book version service, then records the exact result in the same transaction. The edition’s Markdown carries stable outline anchors for existing readers and transfers. The separate draft retains the notes. Draft-only agent grants are bound to the draft, enrolled service identity, and owner. Revocation and edition saves serialize on the same draft record.
+
+[Draft contracts](design-index.md#private-book-draft)
+
 ## Shared Web pages
 
 A plugin can bind an approved address to an installed Astro page. The route contribution identifies the sitemap entry by ID and specifies the exported page as its `entrypoint`. It can set a fixed pattern or use the selected sitemap’s pattern. TreeSeed’s `catalogScoped` feature contributions are available when the product catalog selects their route or operation IDs. Exported pages live under `@fractalsynapse/treeseed/web/pages/`. A native handler can follow the page owner with `forPage` or stay with a selected operation through `forOperation`. The stock sign-in, download, and asset handlers stay available when a derivative swaps the library or workspace page.

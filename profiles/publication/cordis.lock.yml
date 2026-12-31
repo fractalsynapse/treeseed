@@ -1,5 +1,5 @@
 version: 1
-digest: cc39ea4e4fea9a4c9f42e77d054896c360a07bc9461205de33c49871d86cdecd
+digest: 4ce12a936f841ca8126078ca0a0921e4c4a6174ddde6870b6ae4d8898ae82360
 name: publication
 plugins:
   - publishing-database
@@ -35,6 +35,7 @@ plugins:
   - publishing-books
   - publishing-identity
   - installed-workspace-identity
+  - publishing-drafts
   - historical-knowledge
   - workspace-notice-operations
   - default-public-record-policy
@@ -58,6 +59,7 @@ plugins:
   - publishing-browser
   - published-collection-operations
   - workspace-sign-in
+  - publishing-drafts-web
   - publishing-reader-web
   - publishing-access-web
   - publishing-account-web
@@ -67,6 +69,12 @@ plugins:
   - publishing-transfer-web
   - publishing-workspace-web
 routes:
+  - id: new-book-draft
+    pattern: /work/drafts
+  - id: book-draft
+    pattern: /work/drafts/[draft]
+  - id: book-draft-preview
+    pattern: /work/drafts/[draft]/preview
   - id: library
     pattern: /
   - id: exact-release
@@ -118,6 +126,33 @@ routes:
   - id: publishing-transfers
     pattern: /work/transfers
 operations:
+  - id: listBookDrafts
+    owner: publishing-drafts
+    replace: false
+  - id: getBookDraft
+    owner: publishing-drafts
+    replace: false
+  - id: saveBookDraft
+    owner: publishing-drafts
+    replace: false
+  - id: previewBookDraft
+    owner: publishing-drafts
+    replace: false
+  - id: saveBookDraftEdition
+    owner: publishing-drafts
+    replace: false
+  - id: createPublishingDraft
+    owner: publishing-drafts-web
+    replace: false
+  - id: publishingDraft
+    owner: publishing-drafts-web
+    replace: false
+  - id: changePublishingDraft
+    owner: publishing-drafts-web
+    replace: false
+  - id: publishingDraftPreview
+    owner: publishing-drafts-web
+    replace: false
   - id: saveResearchReference
     owner: publishing-research-references
     replace: false
@@ -258,3 +293,5 @@ migrations:
     checksum: 147951741ddbb2d3ed535b51ea2f3bd5d1bfe8defe7b1641304dd4726e728478
   - id: publishing-homepage-collections/021_publishing_homepage_collections.sql
     checksum: 57426788e2d4b4ac9ecbf455e0fd9755ed3b44348eba8164c69d2c52a49a5a7d
+  - id: publishing-drafts/022_publishing_book_drafts.sql
+    checksum: 34d75c76554b8ac6eec4b6c62e1ea0231dcdaf6695a429b4d22088f405eebc8a

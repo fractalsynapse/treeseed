@@ -25,7 +25,7 @@ type ReleaseReference = {
   save?: { slug: string; release: string };
   versions?: readonly { id: string; title: string; publishedAt: Date; current: boolean; number: number; path: string }[];
 };
-type WorkspaceReference = { canonical: string; save?: boolean };
+type WorkspaceReference = { canonical: string; save?: boolean } | { preview: true };
 type CitationOption = { anchor: string; url: string; label: string; citation: string; edition?: string; book?: string; section?: string };
 
 const readerIcons = {
@@ -46,7 +46,9 @@ export function releaseReader(release: Pick<Release, 'manifest'>, reference?: Re
     book, content: renderBookMarkdown(book.markdown, sectionPrefix(book.id)),
   }));
   const interactive = Boolean(reference || workspace);
-  const canonical = workspace?.canonical ?? reference?.canonical ?? reference?.exact;
+  const readingDraft = Boolean(workspace && 'preview' in workspace);
+  const workspaceCitation = workspace && 'canonical' in workspace ? workspace : undefined;
+  const canonical = workspaceCitation?.canonical ?? reference?.canonical ?? reference?.exact;
   const citationOptions: CitationOption[] = [];
   const context = reference && { title: reference.title, publishedAt: reference.publishedAt };
   if (reference && canonical) citationOptions.push({
@@ -78,17 +80,17 @@ export function releaseReader(release: Pick<Release, 'manifest'>, reference?: Re
         </select>
       </label>
       <div class="publication-reading-actions">
-        ${reference?.save || workspace?.save ? html`<button type="button" class="shell-icon" aria-label="Save reference"
+        ${reference?.save || workspaceCitation?.save ? html`<button type="button" class="shell-icon" aria-label="Save reference"
           title="Save reference" data-reader-save data-slug="${reference?.save?.slug ?? ''}"
           data-release="${reference?.save?.release ?? ''}" hidden>${readerIcon('bookmark')}</button>` : ''}
         ${reference?.versions && reference.versions.length > 1 ? html`
           <a class="shell-icon" href="#reader-releases" aria-label="Release versions" title="Release versions">${readerIcon('versions')}</a>` : ''}
-        <button type="button" class="shell-icon" aria-label="Cite" title="Cite" data-reader-cite hidden>${readerIcon('cite')}</button>
+        ${canonical ? html`<button type="button" class="shell-icon" aria-label="Cite" title="Cite" data-reader-cite hidden>${readerIcon('cite')}</button>` : ''}
         <button type="button" class="shell-icon" aria-label="Full screen" title="Full screen" data-reader-fullscreen hidden>
           <span data-enter-fullscreen>${readerIcon('fullscreen')}</span><span data-exit-fullscreen hidden>${readerIcon('exit')}</span>
         </button>
       </div>
-      ${reference?.save || workspace?.save ? html`<div class="reader-save-feedback" data-reader-save-feedback hidden>
+      ${reference?.save || workspaceCitation?.save ? html`<div class="reader-save-feedback" data-reader-save-feedback hidden>
         <span role="status" data-reader-save-status></span> <a href="/work/research">Saved references</a></div>` : ''}
     </div>` : ''}
     <div class="release-layout${reference ? '' : ' release-preview'}">
@@ -101,7 +103,7 @@ export function releaseReader(release: Pick<Release, 'manifest'>, reference?: Re
         ${reference ? html`<header class="release-heading"><p>Collection release${reference.publishedAt ? html` · <time datetime="${reference.publishedAt}">${reference.publishedAt.slice(0, 10)}</time>` : ''}</p>
           <h1>${reference.title}</h1></header>` : ''}
         ${rendered.map(({ book, content }) => html`<article class="release-book prose" id="${bookAnchor(book.id)}">
-          <header><h2>${book.title}</h2><p class="secondary">Edition ${book.number}</p></header>
+          <header><h2>${book.title}</h2><p class="secondary">${readingDraft ? 'Draft' : 'Edition ' + book.number}</p></header>
           ${book.related && release.manifest.some(item => item.id === book.related) ? html`<p><a href="#${bookAnchor(book.related)}">Related book</a></p>` : ''}
           ${raw(content.html)}
         </article>`)}

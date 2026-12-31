@@ -1,24 +1,29 @@
 import { useEffect, useRef, useState } from 'react';
 import { MDXEditor, toolbarPlugin, headingsPlugin, listsPlugin, linkPlugin, linkDialogPlugin, quotePlugin, markdownShortcutPlugin,
-  UndoRedo, BlockTypeSelect, BoldItalicUnderlineToggles, ListsToggle, CreateLink, Separator, type MDXEditorProps } from '@mdxeditor/editor';
+  codeBlockPlugin, codeMirrorPlugin, InsertCodeBlock, UndoRedo, BlockTypeSelect, BoldItalicUnderlineToggles, ListsToggle, CreateLink, Separator, type MDXEditorProps } from '@mdxeditor/editor';
 import '@mdxeditor/editor/style.css';
 
-function markdownPlugins(compact: boolean) {
+function markdownPlugins(compact: boolean, code = false) {
   return [headingsPlugin(), listsPlugin(), linkPlugin(), linkDialogPlugin(), ...(compact ? [quotePlugin()] : []), markdownShortcutPlugin(),
+    ...(code ? [codeBlockPlugin({ defaultCodeBlockLanguage: 'text' }), codeMirrorPlugin({ codeBlockLanguages: {
+      text: 'Plain text', javascript: 'JavaScript', js: 'JavaScript', typescript: 'TypeScript', ts: 'TypeScript',
+      json: 'JSON', css: 'CSS', html: 'HTML', python: 'Python', bash: 'Shell', sql: 'SQL',
+    } })] : []),
     toolbarPlugin(compact ? { toolbarClassName: 'toolbar compact-formatting', toolbarContents: () => <>
       <BlockTypeSelect /><span className="compact-emphasis"><BoldItalicUnderlineToggles options={['Bold', 'Italic']} /></span>
       <span className="compact-bullets"><ListsToggle options={['bullet']} /></span><span className="compact-link"><CreateLink /></span>
     </> } : { toolbarContents: () => <><UndoRedo /><Separator /><BlockTypeSelect /><Separator />
-      <BoldItalicUnderlineToggles options={['Bold','Italic']} /><ListsToggle options={['bullet','number']} /><CreateLink /></> }),
+      <BoldItalicUnderlineToggles options={['Bold','Italic']} /><ListsToggle options={['bullet','number']} /><CreateLink />{code && <InsertCodeBlock />}</> }),
   ];
 }
 const plugins = markdownPlugins(false);
 const compactPlugins = markdownPlugins(true);
+const writingPlugins = markdownPlugins(false, true);
 const compactTranslation: NonNullable<MDXEditorProps['translation']> = (key, fallback, values) => key === 'toolbar.blockTypeSelect.placeholder'
   ? 'Paragraph' : fallback.replace(/{{(\w+)}}/g, (token, variable: string) => String(values?.[variable] ?? token));
 
-export function MarkdownEditor({ initial, onChange, labelId, sourceLabel, placeholder, compact = false }: { initial: string;
-  onChange: (value: string) => void; labelId: string; sourceLabel: string; placeholder?: string; compact?: boolean }) {
+export function MarkdownEditor({ initial, onChange, labelId, sourceLabel, placeholder, compact = false, code = false }: { initial: string;
+  onChange: (value: string) => void; labelId: string; sourceLabel: string; placeholder?: string; compact?: boolean; code?: boolean }) {
   const root = useRef<HTMLDivElement>(null);
   const [source, setSource] = useState<string>();
   useEffect(() => {
@@ -46,6 +51,6 @@ export function MarkdownEditor({ initial, onChange, labelId, sourceLabel, placeh
   }
   return <div ref={root}><MDXEditor className={compact ? undefined : 'project-overview-editor'} contentEditableClassName={compact ? 'wording' : 'project-prose'}
     markdown={initial} onChange={(value, normalized) => { if (!normalized) onChange(value); }} placeholder={placeholder}
-    onError={({ source: markdown }) => { setSource(markdown); }} suppressHtmlProcessing plugins={compact ? compactPlugins : plugins}
+    onError={({ source: markdown }) => { setSource(markdown); }} suppressHtmlProcessing plugins={code ? writingPlugins : compact ? compactPlugins : plugins}
     translation={compact ? compactTranslation : undefined} /></div>;
 }

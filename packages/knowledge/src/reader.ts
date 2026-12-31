@@ -1,9 +1,23 @@
-import MarkdownIt from 'markdown-it';
+import Prism from 'prismjs';
+import 'prismjs/components/prism-json.js';
+import 'prismjs/components/prism-typescript.js';
+import { bookMarkdownParser, readOutlineMarker } from './book-outline-markdown.ts';
 
-const markdown = new MarkdownIt({ html: false, linkify: false });
+const markdown = bookMarkdownParser();
 const renderInline = markdown.renderer.renderInline.bind(markdown.renderer);
 markdown.renderer.rules.softbreak = () => ' ';
 markdown.renderer.rules.hardbreak = () => '<br>';
+
+const codeLanguages: Record<string, Prism.Grammar> = {
+  js: Prism.languages.javascript!, javascript: Prism.languages.javascript!,
+  ts: Prism.languages.typescript!, typescript: Prism.languages.typescript!,
+  json: Prism.languages.json!, html: Prism.languages.markup!, css: Prism.languages.css!,
+};
+
+function codeMarkup(code: string, language: string) {
+  const grammar = Object.hasOwn(codeLanguages, language) ? codeLanguages[language] : undefined;
+  return grammar && code.length <= 16_000 ? Prism.highlight(code, grammar, language) : markdown.utils.escapeHtml(code);
+}
 
 export type PassageAnchor = { sectionId: string; start: number; end: number; quote: string };
 
@@ -34,7 +48,9 @@ export function renderBookMarkdown(text: string, idPrefix = '', options: ReaderO
     const key = title.normalize('NFKD').replace(/\p{Mark}/gu, '').toLowerCase()
       .replace(/[^a-z0-9]+/g, '-').slice(0, 108).replace(/^-|-$/g, '') || 'section';
     let count = (repeats.get(key) ?? 0) + 1;
-    let id = count > 1 ? `${key}-${count}` : key;
+    const prior = tokens[index - 1];
+    const anchor = prior?.type === 'book_outline_marker' ? readOutlineMarker(prior.content)?.[2] : undefined;
+    let id = anchor && !used.has(anchor) ? anchor : count > 1 ? `${key}-${count}` : key;
     while (used.has(id)) id = `${key}-${++count}`;
     used.add(id);
     repeats.set(key, count);
@@ -83,9 +99,9 @@ export function renderBookMarkdown(text: string, idPrefix = '', options: ReaderO
       return position ? passageBlock(position.id, position.start, inline, anchor, displayPrefixes.get(index)) : inline;
     }
     if (position) {
-      const code = passageBlock(position.id, position.start, markdown.utils.escapeHtml(position.text));
-      const language = markdown.utils.escapeHtml(token.info.trim().split(/\s+/)[0] ?? '');
-      return `<pre><code${language ? ` class="language-${language}"` : ''}>${code}</code></pre>\n`;
+      const language = token.info.trim().split(/\s+/)[0] ?? '';
+      const code = passageBlock(position.id, position.start, codeMarkup(position.text, language));
+      return `<pre><code${language ? ` class="language-${markdown.utils.escapeHtml(language)}"` : ''}>${code}</code></pre>\n`;
     }
     if (idPrefix && token.attrGet('id') && (token.type === 'heading_open' || token.type === 'paragraph_open')) token.attrSet('id', `${idPrefix}${token.attrGet('id')}`);
     return renderer.rules[token.type]?.(tokens, index, markdown.options, {}, renderer)

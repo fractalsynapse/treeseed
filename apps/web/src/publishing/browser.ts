@@ -23,6 +23,7 @@ import type { EditionVersions } from '../../../../packages/knowledge/src/publish
 import { publicReleasePath, workspaceEditionPath } from '../../../../packages/knowledge/src/publishing-references.ts';
 import { changeSavedReference, savedReferences } from './research.ts';
 import type {} from '../../../../packages/publication/src/homepage-collections.ts';
+import type {} from '../../../../packages/knowledge/src/publishing-drafts.ts';
 import { discoveryResults, knowledgeSearchForm } from './discovery.ts';
 import { publicReaderDestination } from '../../../../packages/publication/src/public-reader.ts';
 import { accountBrowser } from './account.ts';
@@ -40,6 +41,7 @@ export type BrowserAdapters = {
   branding: Context['publishingBranding'];
   search: Context['publishingSearch'];
   references: Context['publishingResearchReferences'];
+  drafts: Context['publishingDrafts'];
   homepage: Context['publishingHomepageCollections'];
   notices: Context['publishingNotices'];
   signIn: Context['workspaceSignIn'];
@@ -91,14 +93,14 @@ async function readForm(request: Request): Promise<Fields> {
 }
 
 export function publishingBrowser(origin: URL, identity: Identity, { groups: groupService, books: bookService, collections: collectionService }: Services,
-  presentation: PublishingPresentation, { transfers, accounts, branding, search, references, homepage, notices, signIn, knowledge, knowledgePage, agentAccess, access }: Partial<BrowserAdapters>) {
+  presentation: PublishingPresentation, { transfers, accounts, branding, search, references, drafts, homepage, notices, signIn, knowledge, knowledgePage, agentAccess, access }: Partial<BrowserAdapters>) {
   const { css, editor, page, releaseReader } = presentation;
   const sessionName = 'treeseed_session';
   const signInCookies = browserSignInCookies(origin, { proof: 'treeseed_signin', session: sessionName });
   const cookie = (request: Request, name: string) => parse(request.headers.get('cookie') ?? '', name)[name];
 
-  async function view(title: string, body: ReturnType<typeof html>, actor?: Actor, status = 200) {
-    return Response.json({ title, body: String(await page(title, body)), signedIn: Boolean(actor) },
+  async function view(title: string, body: ReturnType<typeof html>, actor?: Actor, status = 200, fields?: object) {
+    return Response.json({ title, body: String(await page(title, body)), signedIn: Boolean(actor), ...fields },
       { status, headers: { 'X-Treeseed-View': 'publishing' } });
   }
 
@@ -121,6 +123,75 @@ export function publishingBrowser(origin: URL, identity: Identity, { groups: gro
     return adapter;
   }
   const operations: Record<string, BrowserOperation> = {
+    createPublishingDraft: async ({ request, actor }) => {
+      const form = await readForm(request);
+      const draft = await requireAdapter(drafts, 'drafts').create(actor!, field(form, 'group'),
+        field(form, 'book') || undefined, field(form, 'base') || undefined);
+      return redirect('/work/drafts/' + draft, 303);
+    },
+    publishingDraft: async ({ params, actor }) => {
+      const service = requireAdapter(drafts, 'drafts');
+      const draft = await service.read(actor!, params.draft!);
+      const agents = await service.agents(actor!, draft.draft);
+      return view(draft.outline.title, html``, actor, 200, { draft, agents });
+    },
+    changePublishingDraft: async ({ request, params, actor }) => {
+      const service = requireAdapter(drafts, 'drafts');
+      const id = params.draft!;
+      const json = request.headers.get('Accept') === 'application/json';
+      try {
+        const input = await readForm(request);
+        const revision = Number(field(input, 'revision'));
+        const action = field(input, 'action');
+        if (action === 'save' && json && Number.isSafeInteger(revision)) {
+          return Response.json(await service.change(actor!, id, revision, JSON.parse(field(input, 'outline'))));
+        }
+        if (action === 'finish' && Number.isSafeInteger(revision)) {
+          const edition = await service.finish(actor!, id, revision);
+          return json ? Response.json(edition) : redirect(edition.path, 303);
+        }
+        if (json && (action === 'grant' || action === 'revoke') && field(input, 'agent')) {
+          return Response.json(await service.setGrant(actor!, id, field(input, 'agent'), action === 'grant'));
+        }
+        throw new PublishingError(400, 'Choose a valid draft action.');
+      } catch (error) {
+        if (!(error instanceof PublishingError) && !(error instanceof SyntaxError)) throw error;
+        const message = error instanceof PublishingError ? error.message : 'Review the draft and try again.';
+        const status = error instanceof PublishingError ? error.status : 400;
+        if (!json) return view('Draft kept', html`<p role="alert">${message}</p>
+          <a href="/work/drafts/${id}">Back to draft</a>`, actor, status);
+        return Response.json({ message }, { status });
+      }
+    },
+    publishingDraftPreview: async ({ request, params, actor }) => {
+      const service = requireAdapter(drafts, 'drafts');
+      const id = params.draft!;
+      const draft = await service.read(actor!, id);
+      const revision = Number(new URL(request.url).searchParams.get('revision') ?? draft.revision);
+      const address = '/work/drafts/' + draft.draft;
+      if (draft.revision !== revision) {
+        return view('Draft changed', html`<p>Open the current draft to review its latest changes.</p>
+          <a href="${address}">Back to draft</a>`, actor, 409);
+      }
+      if (draft.saved) return redirect(draft.saved.path, 303);
+      const preview = await service.preview(actor!, id, revision);
+      const latest = draft.book ? (await bookService.editions(actor!, draft.book)).editions[0] : undefined;
+      const advanced = latest && latest.id !== draft.base;
+      const written = draft.outline.chapters.some(chapter => chapter.sections.some(section => section.markdown.trim()));
+      return view('Preview draft', html`
+        <div class="draft-preview-actions">
+          <a class="secondary-action" href="${address}">Back to draft</a>
+          ${advanced ? html`<section class="panel" role="status"><strong>A newer edition was saved.</strong>
+            <p>Your draft is kept. Review the latest edition before carrying over your changes.</p>
+            <a href="${workspaceEditionPath(latest.book_id, latest.id)}">Open edition ${latest.number}</a></section>`
+            : written ? html`<form method="post" action="${address}">
+              <input type="hidden" name="action" value="finish"><input type="hidden" name="revision" value="${revision}">
+              <button type="submit">Save edition</button>
+            </form>` : html`<p>Write a section before saving an edition.</p>`}
+        </div>
+        ${releaseReader({ manifest: [{ id: draft.draft, book_id: draft.book ?? draft.draft, number: (draft.baseNumber ?? 0) + 1,
+          title: preview.title, markdown: preview.markdown, related: null }] }, undefined, { preview: true })}`, actor);
+    },
     publishingSavedReferences: async ({ request, actor }) => view('Saved references',
       await savedReferences(requireAdapter(references, 'references'), actor!, new URL(request.url)), actor),
     changePublishingSavedReference: ({ request, actor }) =>
@@ -204,7 +275,11 @@ export function publishingBrowser(origin: URL, identity: Identity, { groups: gro
 
     workspace: async ({ request, params, actor }) => {
       const [groups, collections] = await Promise.all([groupService.groups(actor!), collectionService.collections(actor!)]);
-      return view('Workspace', html`${knowledgeSearchForm('/work/search', { combinedHome: true })}<div class="cols workspace-overview">
+      const recent = await drafts?.recentOwned(actor!, groups.filter(group => group.role !== 'reader').map(group => group.id));
+      return view('Workspace', html`${knowledgeSearchForm('/work/search', { combinedHome: true })}
+        ${recent?.length ? html`<section class="panel"><h2>Continue writing</h2><ul class="record-list">${recent.map(draft =>
+          html`<li><a href="/work/drafts/${draft.id}">${draft.title}</a><span class="secondary">${groups.find(group => group.id === draft.group_id)?.name}</span></li>`)}</ul></section>` : ''}
+        <div class="cols workspace-overview">
         <section class="panel" id="working-groups"><h2>Working groups</h2>
         ${groups.length ? html`<ul class="record-list">${groups.map(group => html`<li>
           <a href="/work/groups/${group.id}">${group.name}</a><span class="role-label">${group.role}</span>
@@ -256,12 +331,19 @@ export function publishingBrowser(origin: URL, identity: Identity, { groups: gro
       }
       const editions = await bookService.groupEditions(actor!, groupId);
       const books = editions.filter(edition => !editions.some(other => other.book_id === edition.book_id && other.number > edition.number));
-      return view(group.name, html`<section class="panel"><h2>Books</h2><p><a href="/work/transfers?group=${groupId}">Import and export</a>${knowledgePage
+      const privateDrafts = drafts && group.role !== 'reader' ? await drafts.listOwned(actor!, groupId) : [];
+      return view(group.name, html`<section class="panel"><h2>Books</h2>
+        ${drafts && group.role !== 'reader' ? html`<form method="post" action="/work/drafts">
+          <input type="hidden" name="group" value="${groupId}"><button>New book</button></form>` : ''}
+        <p><a href="/work/transfers?group=${groupId}">Import and export</a>${knowledgePage
         ? html` · <a href="${knowledgePath(groupId)}">Knowledge marketplace</a>` : ''}</p>
         ${books.length ? html`<ul class="record-list">${books.map(book =>
           html`<li><a href="/work/books/${book.book_id}">${book.title}</a><span class="secondary">Edition ${book.number}</span></li>`)}</ul>`
-        : html`<p class="secondary">This group has no books yet.</p>`}</section>
-        ${group.role !== 'reader' ? html`<div class="cols group-tools">${editor(group.id, editions)}
+        : html`<p class="secondary">This group has no books yet.</p>`}
+        ${privateDrafts.length ? html`<h3>Your drafts</h3><ul class="record-list">${privateDrafts.map(draft => html`
+          <li><a href="/work/drafts/${draft.id}">${draft.title}</a><span class="secondary">${draft.saved ? 'Edition saved' : 'Draft'}</span></li>`)}</ul>` : ''}
+        </section>
+        ${group.role !== 'reader' ? html`<div class="cols group-tools">${drafts ? '' : editor(group.id, editions)}
           <div class="group-side"><form method="post" action="/work/collections" class="panel form"><h2>New collection</h2>
           <input type="hidden" name="group" value="${group.id}"><label>Title<input name="title" required></label>
           <label>Public slug<input name="slug" required></label><button type="submit">Create collection</button></form>
@@ -285,7 +367,12 @@ export function publishingBrowser(origin: URL, identity: Identity, { groups: gro
       const { candidate: selected, base: baseline } = comparison;
       const editable = (await groupService.groups(actor!)).some(item => item.id === group && item.role !== 'reader');
       const changes = baseline ? compareSections(baseline.markdown, selected.markdown) : [];
-      return view(selected.title, html`<nav class="panel edition-nav" aria-label="Editions"><h2>Editions</h2><ul class="record-list">${editions.map(edition =>
+      return view(selected.title, html`
+        ${editable && drafts && !baseline ? html`<form method="post" action="/work/drafts" class="book-revise-action">
+          <input type="hidden" name="group" value="${group}"><input type="hidden" name="book" value="${selected.book_id}">
+          <input type="hidden" name="base" value="${selected.id}"><button class="secondary-action">Revise edition</button>
+        </form>` : ''}
+        <nav class="panel edition-nav" aria-label="Editions"><h2>Editions</h2><ul class="record-list">${editions.map(edition =>
         html`<li><a href="?edition=${edition.id}" aria-current="${selected.id === edition.id ? 'page' : 'false'}">Edition ${edition.number}</a> <span class="secondary">· ${edition.id === current?.id ? 'Latest saved' : 'Earlier edition'}</span>
         ${selected.id !== edition.id ? html` · <a href="?edition=${selected.id}&amp;compare=${edition.id}">Compare</a>` : ''}</li>`)}</ul></nav>
         ${baseline ? html`<section class="panel comparison" aria-label="Edition comparison"><h2>Changes from edition ${baseline.number} to ${selected.number}</h2>
@@ -295,7 +382,7 @@ export function publishingBrowser(origin: URL, identity: Identity, { groups: gro
           ${change.kind !== 'Removed' ? html`<div><h4>Edition ${selected.number}</h4><pre>${change.after}</pre></div>` : ''}
           </div>`}</section>`) : html`<p>No changes to the document text.</p>`}</section>`
         : releaseReader({ manifest: [selected] }, undefined, { canonical: new URL(workspaceEditionPath(selected.book_id, selected.id), origin).href, save: Boolean(references) })}
-        ${editable && current && selected.id === current.id ? editor(group, await bookService.groupEditions(actor!, group), current) : ''}`, actor);
+        ${!drafts && editable && current && selected.id === current.id ? editor(group, await bookService.groupEditions(actor!, group), current) : ''}`, actor);
     },
     createPublishingCollection: async ({ request, params, actor }) => {
       const form = await readForm(request);
