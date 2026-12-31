@@ -1,5 +1,5 @@
 version: 1
-digest: 503a4ed1f1d0279b4dca9b049e06730068879a92f609c7501d0600a4f7d8e742
+digest: 415186d8ab6b4cd1147c7095507437ba8f684a8e1b55b14fdf0f7d0d5cc2d1e7
 name: publication
 plugins:
   - publishing-database
@@ -58,12 +58,15 @@ plugins:
   - default-workspace-sign-in
   - invitation-account-delivery
   - publishing-evidence-web
+  - publishing-collection-proposals
   - publishing-research-references
   - publishing-homepage-collections
   - publishing-search
   - publishing-browser
   - published-collection-operations
   - workspace-sign-in
+  - publishing-proposal-operations
+  - publishing-proposal-web
   - publishing-drafts-web
   - publishing-reader-web
   - publishing-access-web
@@ -147,6 +150,15 @@ operations:
     replace: false
   - id: changeDraftSectionEvidence
     owner: publishing-evidence-operations
+    replace: false
+  - id: findCollectionEditions
+    owner: publishing-proposal-operations
+    replace: false
+  - id: validateCollectionManifest
+    owner: publishing-proposal-operations
+    replace: false
+  - id: saveCollectionProposal
+    owner: publishing-proposal-operations
     replace: false
   - id: getEditorialReview
     owner: publishing-editorial-operations
@@ -335,3 +347,5 @@ migrations:
     checksum: 50a281118d37429504ec9e4207f4034971a58fe9b933eb8298f8dbbcd963c90e
   - id: publishing-editorial/025_publishing_editorial_reviews.sql
     checksum: 1cec41491f86b78599a725575cd1f73bdc0fd306cd9e740f2fac785a7f5f5a1b
+  - id: publishing-collection-proposals/026_publishing_collection_proposals.sql
+    checksum: 36475756259ea33d1546627f6065b0a69d7d647464c8626a65255ff92c48b29c

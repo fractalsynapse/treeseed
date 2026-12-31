@@ -227,9 +227,9 @@ function editorialReviews(ctx: Context) {
 
   return {
     page, change,
-    async status(editions: string[]) {
+    async status(editions: string[], db: Query = pool) {
       if (!editions.length) return new Map<string, EditorialStatus>();
-      const { rows } = await pool.query<{ edition_id: string; status: EditorialStatus }>(
+      const { rows } = await db.query<{ edition_id: string; status: EditorialStatus }>(
         'SELECT edition_id,status FROM publishing_editorial_reviews WHERE edition_id=ANY($1::text[])', [editions]);
       return new Map(rows.map(row => [row.edition_id, row.status]));
     },

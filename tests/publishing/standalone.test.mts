@@ -193,7 +193,7 @@ test('a group publishes exact linked editions and withdraws their public release
     const collection = await submit(admin, '/work/collections', { group, title: 'Operations handbook', slug: 'operations' });
     if (process.env.TREESEED_MOCKUP_DIRECTORY) {
       await admin.goto(collection!);
-      await admin.getByRole('heading', { name: 'Order editions for this release' }).waitFor();
+      await admin.getByRole('heading', { name: 'Books in this release' }).waitFor();
       await captureMockup(admin, 'collection-order');
       await reader.goto(collection!);
       await reader.getByRole('heading', { name: 'Release history' }).waitFor();
@@ -217,7 +217,7 @@ test('a group publishes exact linked editions and withdraws their public release
     await submit(admin, groupUrl + '/members', { email: 'reader@treeseed.local', role: 'publisher' });
     if (process.env.TREESEED_MOCKUP_DIRECTORY) {
       await reader.goto(collection!);
-      await reader.getByRole('heading', { name: 'Order editions for this release' }).waitFor();
+      await reader.getByRole('heading', { name: 'Books in this release' }).waitFor();
     }
     await submit(reader, collection + '/publish', { review }, 404);
     await submit(admin, '/work/books', { group, title: 'Handbook', markdown: '# Welcome\n\nUpdated wording', book: book!.split('/').at(-1)!, base: original });
@@ -230,10 +230,12 @@ test('a group publishes exact linked editions and withdraws their public release
     await captureMockup(admin, 'edition-comparison');
     if (process.env.TREESEED_MOCKUP_DIRECTORY) {
       await admin.goto(collection!);
-      const positions = admin.getByRole('spinbutton');
-      for (const [position, edition] of [checklist, original].entries()) {
-        await positions.and(admin.locator(`[name="position-${edition}"]`)).fill(String(position + 1));
+      for (const name of ['Checklist', 'Handbook']) {
+        await admin.getByRole('button', { name: 'Add a book' }).click();
+        await admin.getByRole('button', { name: 'Add ' + name + ' · Edition 1', exact: true }).click();
       }
+      await admin.getByRole('button', { name: 'Save proposal' }).click();
+      await admin.getByText('Private proposal saved.').waitFor();
       await admin.getByRole('button', { name: 'Preview release' }).click();
       await admin.getByRole('heading', { name: 'Preview · Operations handbook' }).waitFor();
       await captureMockup(admin, 'release-review');
@@ -297,7 +299,7 @@ test('a group publishes exact linked editions and withdraws their public release
     assert.match(await (await visitor.request.get(exact + '/download')).text(), /Original wording/);
     assert.doesNotMatch(await (await visitor.request.get(exact + '/download')).text(), /Updated wording/);
     if (process.env.TREESEED_MOCKUP_DIRECTORY) {
-      await admin.goto(collection!);
+      await admin.goto(collection! + '?tab=history');
       await admin.getByRole('heading', { name: 'Release history' }).waitFor();
       await captureMockup(admin, 'collection-history');
     }

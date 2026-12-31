@@ -189,6 +189,31 @@ function publishingEvidence(ctx: Context) {
     return result;
   }
 
+  async function publicationAccess(db: Query, group: string, markdown: string) {
+    const placements = evidencePlacements(markdown);
+    const resolved = await resolve(db, group, placements);
+    const missing = new Set<string>();
+    const hidden = new Set<string>();
+    const uploads = new Map<string, boolean>();
+    for (const placement of placements) {
+      const pair = resolved.get(evidenceKey(placement));
+      if (!pair) {
+        missing.add(placement.label);
+        continue;
+      }
+      if (pair.source?.data.file) {
+        const file = pair.source.data.file;
+        if (!uploads.has(file)) uploads.set(file, (await version(db, group, file))?.kind === 'file');
+        if (!uploads.get(file)) missing.add(placement.label);
+      }
+      if (pair.source ? pair.source.data.sourceKind !== 'website' ||
+          Boolean(pair.row.data.excerpt && !pair.row.data.publicExcerpt) : !pair.row.data.share) {
+        hidden.add(placement.label);
+      }
+    }
+    return { missing: [...missing], hidden: [...hidden] };
+  }
+
   async function validate(db: Query, group: string, outline: BookOutline) {
     const placements = outline.chapters.flatMap(chapter => chapter.sections.flatMap(section => evidencePlacements(section.markdown)));
     const resolved = await resolve(db, group, placements);
@@ -297,7 +322,7 @@ function publishingEvidence(ctx: Context) {
     return row;
   }
 
-  return { library, libraryIn, save, saveIn, details, validate, recordUses, projection, readFile, publicFile, groupsForBooks };
+  return { library, libraryIn, save, saveIn, details, validate, recordUses, projection, publicationAccess, readFile, publicFile, groupsForBooks };
 }
 
 declare module 'cordis' {

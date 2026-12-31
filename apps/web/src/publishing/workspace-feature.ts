@@ -16,6 +16,7 @@ const workspaceAdapters = (ctx: Context) => ({
   drafts: ctx.get('publishingDrafts'),
   evidence: ctx.get('publishingEvidence'),
   editorial: ctx.get('publishingEditorial'),
+  proposals: Boolean(ctx.get('publishingCollectionProposals')),
   signIn: ctx.workspaceSignIn,
   knowledgePage: ctx.treeseedProfile.routes.some(route => route.id === 'publishing-knowledge'),
   agentAccess: ctx.get('publishingAgentAccess'),

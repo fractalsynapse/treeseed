@@ -46,6 +46,7 @@ export function useLibrary(group: string, filter: Record<string, string>, versio
 
 const paths = {
   add: 'M12 5v14M5 12h14',
+  drag: 'M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01',
   folder: 'M3 6h7l2 2h9v12H3z',
   edit: 'M4 20l4-.7L20 7l-3-3L5 16l-1 4zm11-14 3 3',
   move: 'M3 6h7l2 2h9v12H3zM8 14h8m-3-3 3 3-3 3',

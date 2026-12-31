@@ -1,0 +1,21 @@
+.collection-proposal { display: grid; gap: 1rem; }
+.proposal-toolbar, .proposal-picker-heading, .proposal-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.proposal-toolbar, .proposal-picker-heading { justify-content: space-between; }
+.proposal-toolbar h2, .proposal-picker-heading h2 { margin-block: 0; }
+.proposal-toolbar p { margin-block: 4px 0; }
+.proposal-rows, .proposal-choices { list-style: none; padding: 0; margin: 12px 0 16px; }
+.proposal-rows > li, .proposal-choices > li { display: grid; gap: 10px; align-items: center; border-bottom: 1px solid var(--divider); padding: 7px 0; }
+.proposal-rows > li { grid-template-columns: auto minmax(0, 1fr) auto; }
+.proposal-choices > li { grid-template-columns: minmax(0, 1fr) auto; }
+.proposal-rows > li[data-proposal-dragging] { opacity: .65; background: var(--subtle); }
+.proposal-rows > li > div a, .proposal-choices a { font-weight: 650; overflow-wrap: anywhere; }
+.proposal-rows p, .proposal-choices p { margin: 3px 0; }
+.proposal-rows button[draggable] { cursor: grab; touch-action: none; }
+.proposal-row-actions { display: flex; gap: 4px; }
+.proposal-actions { margin-top: 12px; }
+.proposal-builder textarea { display: block; width: 100%; margin-top: 4px; min-height: 4rem; }
+.proposal-picker { width: min(46rem, calc(100% - 32px)); max-height: calc(100dvh - 32px); overflow: auto; padding: 18px; color: var(--text); background: var(--surface); border: 1px solid var(--divider); border-radius: 12px; }
+.proposal-picker::backdrop { background: rgb(18 35 28 / 48%); }
+.proposal-picker input { width: 100%; margin-top: 5px; }
+.proposal-validation { background: var(--subtle); border: 1px solid var(--divider); border-radius: 8px; padding: 10px 14px; margin-block: 12px; }
+.proposal-validation p, .proposal-validation h3, .proposal-validation ul { margin: 4px 0 8px; }

@@ -200,11 +200,11 @@ Default to the latest edition. Selecting `?edition=` pins the reader. The compar
 
 `GET /work/collections/{id}` · Scoped reader, editor, publisher, or administrator · `publishingCollection`
 
-Group editors can create the collection and supply a unique public slug. Editors and publishers can assemble a private proposal. The publish role is required to open its release preview. Other group members can inspect release history. Published entries link to exact editions. Withdrawn entries show their status in history without a public link. A withdrawal applies to the selected release only.
+Group editors can create the collection and supply a unique public slug. Editors and publishers can assemble a private proposal. The publish role is required to open its release preview. Other group members can inspect release history. Published entries link to exact releases. Withdrawn entries show their status in history without a public link. A withdrawal applies to the selected release only.
 
 | State | Start and action | Check |
 | --- | --- | --- |
-| Empty history and ordered selection | Open a fresh collection as a publisher. Fill positions for a subset. | Unselected editions stay out of the review. Readers have history without the publish controls. |
+| Empty history and ordered selection | Open a fresh collection as a publisher. Add, reorder and save exact editions. | Unselected editions stay out of the review. Readers can view published release history. |
 | Several releases or mixed history | Publish twice and withdraw the most recent one. | Both entries remain in history. Only the still-readable release has a live exact link. |
 | Slug already taken | Create a second collection with the same slug. | HTTP 409. The original address remains assigned. |
 
