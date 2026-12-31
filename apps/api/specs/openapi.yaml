@@ -254,7 +254,7 @@ paths:
   /work/books/{book}/review:
     parameters:
       - {name: book, in: path, required: true, schema: {type: string, format: uuid}}
-      - {name: edition, in: query, required: true, schema: {type: string, format: uuid}}
+      - {name: edition, in: query, required: false, description: Exact edition required by the browser route, schema: {type: string, format: uuid}}
       - {name: section, in: query, required: false, schema: {type: string, maxLength: 120}}
     get:
       operationId: publishingEditorialReview
@@ -272,6 +272,7 @@ paths:
       x-phase: publishing
       x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: write}
       responses:
+        '200': {description: Browser response}
         '303': {description: Redirect to the exact review}
         '403': {description: Assigned reviewer or group editor authority required}
         '404': {description: Working group, edition, or review unavailable}
