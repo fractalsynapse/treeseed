@@ -63,6 +63,18 @@ routes:
     label: Manage agent access
     path: /work/groups/{group}/agent-access
     operations: [changePublishingAgentAccess]
+  new-book-draft:
+    label: New book draft
+    path: /work/drafts
+    operations: [createPublishingDraft]
+  book-draft:
+    label: Book draft
+    path: /work/drafts/{draft}
+    operations: [publishingDraft, changePublishingDraft]
+  book-draft-preview:
+    label: Draft preview
+    path: /work/drafts/{draft}/preview
+    operations: [publishingDraftPreview]
   publishing-book:
     label: Publishing book
     path: /work/books/{book}

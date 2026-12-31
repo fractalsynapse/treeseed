@@ -3,7 +3,7 @@ transport:
     endpoint: /mcp
     protocol: "2026-07-28"
 bindings:
-  browserOnly: [changePublishingAgentAccess, publishingSavedReferences, changePublishingSavedReference, saveHomepageCollections]
+  browserOnly: [changePublishingAgentAccess, publishingSavedReferences, changePublishingSavedReference, saveHomepageCollections, createPublishingDraft, publishingDraft, changePublishingDraft, publishingDraftPreview]
 tools:
   getMyGrant:
     operationId: getMyGrant
@@ -261,6 +261,106 @@ tools:
       properties:
         ok: {const: true}
         result: {$ref: 'openapi.yaml#/components/schemas/PublishingSavedReference'}
+  listBookDrafts:
+    operationId: listBookDrafts
+    uiRoute: book-draft
+    description: List private drafts explicitly shared with this agent.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+    argumentBindings: {}
+    annotations: {readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: []
+      properties: {}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/PublishingDraftList'}
+  getBookDraft:
+    operationId: getBookDraft
+    uiRoute: book-draft
+    description: Read the exact shared draft, including private planning notes.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+    argumentBindings: {draft: path:draft}
+    annotations: {readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [draft]
+      properties: {draft: {type: string, format: uuid}}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/PublishingBookDraft'}
+  saveBookDraft:
+    operationId: saveBookDraft
+    uiRoute: book-draft
+    description: Replace the ordered outline and content at the given draft revision. Keep identifiers for unchanged chapters and sections.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+    argumentBindings: {draft: path:draft, revision: body:revision, outline: body:outline}
+    annotations: {readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [draft, revision, outline]
+      properties: {draft: {type: string, format: uuid}, revision: {type: integer, minimum: 1}, outline: {$ref: 'openapi.yaml#/components/schemas/PublishingDraftOutline'}}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/PublishingBookDraft'}
+  previewBookDraft:
+    operationId: previewBookDraft
+    uiRoute: book-draft
+    description: Render a specific draft revision as reader Markdown without planning notes.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+    argumentBindings: {draft: path:draft, revision: query:revision}
+    annotations: {readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [draft, revision]
+      properties: {draft: {type: string, format: uuid}, revision: {type: integer, minimum: 1}}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/PublishingDraftPreview'}
+  saveBookDraftEdition:
+    operationId: saveBookDraftEdition
+    uiRoute: book-draft
+    description: Save a specific draft revision as a private exact edition. A successful retry returns the same edition.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+    argumentBindings: {draft: path:draft, revision: body:revision}
+    annotations: {readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [draft, revision]
+      properties: {draft: {type: string, format: uuid}, revision: {type: integer, minimum: 1}}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/PublishingDraftEdition'}
 resources:
   exact_release:
     name: Exact publishing release

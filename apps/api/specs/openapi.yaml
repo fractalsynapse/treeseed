@@ -627,8 +627,273 @@ paths:
         '401': {description: Agent identity required}
         '403': {description: Sponsor or reusable exact-edition grant unavailable}
         '404': {description: Release, edition, or section unavailable}
+  /work/drafts:
+    post:
+      operationId: createPublishingDraft
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: write}
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [group]
+              properties:
+                group: {type: string, format: uuid}
+                book: {type: string, format: uuid}
+                base: {type: string, format: uuid}
+      responses:
+        '200': {description: Browser response}
+        '303': {description: Open the private outline}
+        '403': {description: Editor role required}
+        '404': {description: Group or base edition unavailable}
+  /work/drafts/{draft}:
+    get:
+      operationId: publishingDraft
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: read}
+      parameters:
+        - {name: draft, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200': {description: Private outline and writing surface}
+        '404': {description: Draft unavailable}
+    post:
+      operationId: changePublishingDraft
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: write}
+      parameters:
+        - {name: draft, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: {enum: [save, finish, grant, revoke]}
+                revision: {type: integer, minimum: 1}
+                outline: {$ref: '#/components/schemas/PublishingDraftOutline'}
+                agent: {type: string}
+      responses:
+        '200': {description: Outline revision, exact edition, or draft access result}
+        '400': {description: Invalid outline or input}
+        '403': {description: Origin or editor authority unavailable}
+        '404': {description: Draft unavailable}
+        '409': {description: Draft or base changed. The draft remains saved.}
+  /work/drafts/{draft}/preview:
+    get:
+      operationId: publishingDraftPreview
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: read}
+      parameters:
+        - {name: draft, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: revision, in: query, required: true, schema: {type: integer, minimum: 1}}
+      responses:
+        '200': {description: Read the requested private draft revision}
+        '404': {description: Draft unavailable}
+        '409': {description: Draft changed since this preview address was issued}
+  /api/v1/agents/book-drafts:
+    get:
+      operationId: listBookDrafts
+      summary: List private drafts explicitly shared with this agent.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+      x-channel: mcp
+      responses:
+        '200':
+          description: PublishingDraftList
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublishingDraftList'}
+        '401': {description: Agent identity required}
+        '403': {description: Draft grant or sponsor editor role unavailable}
+        '404': {description: Draft unavailable}
+        '409': {description: Draft or base changed}
+        '422': {description: Draft is not ready to save}
+  /api/v1/agents/book-drafts/{draft}:
+    get:
+      operationId: getBookDraft
+      summary: Read the exact shared draft, including private planning notes.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+      x-channel: mcp
+      parameters:
+        - {name: draft, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: PublishingBookDraft
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublishingBookDraft'}
+        '401': {description: Agent identity required}
+        '403': {description: Draft grant or sponsor editor role unavailable}
+        '404': {description: Draft unavailable}
+        '409': {description: Draft or base changed}
+        '422': {description: Draft is not ready to save}
+    put:
+      operationId: saveBookDraft
+      summary: Replace the ordered outline and content at the given draft revision. Keep identifiers for unchanged chapters and sections.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+      x-channel: mcp
+      parameters:
+        - {name: draft, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PublishingDraftWrite'}
+      responses:
+        '200':
+          description: PublishingBookDraft
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublishingBookDraft'}
+        '401': {description: Agent identity required}
+        '403': {description: Draft grant or sponsor editor role unavailable}
+        '404': {description: Draft unavailable}
+        '409': {description: Draft or base changed}
+        '422': {description: Draft is not ready to save}
+  /api/v1/agents/book-drafts/{draft}/preview:
+    get:
+      operationId: previewBookDraft
+      summary: Render a specific draft revision as reader Markdown without planning notes.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+      x-channel: mcp
+      parameters:
+        - {name: draft, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: revision, in: query, required: true, schema: {type: integer, minimum: 1}}
+      responses:
+        '200':
+          description: PublishingDraftPreview
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublishingDraftPreview'}
+        '401': {description: Agent identity required}
+        '403': {description: Draft grant or sponsor editor role unavailable}
+        '404': {description: Draft unavailable}
+        '409': {description: Draft or base changed}
+        '422': {description: Draft is not ready to save}
+  /api/v1/agents/book-drafts/{draft}/edition:
+    post:
+      operationId: saveBookDraftEdition
+      summary: Save a specific draft revision as a private exact edition. A successful retry returns the same edition.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+      x-channel: mcp
+      parameters:
+        - {name: draft, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PublishingDraftRevision'}
+      responses:
+        '200':
+          description: PublishingDraftEdition
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublishingDraftEdition'}
+        '401': {description: Agent identity required}
+        '403': {description: Draft grant or sponsor editor role unavailable}
+        '404': {description: Draft unavailable}
+        '409': {description: Draft or base changed}
+        '422': {description: Draft is not ready to save}
 components:
   schemas:
+    PublishingDraftOutline:
+      type: object
+      additionalProperties: false
+      required: [title, chapters]
+      properties:
+        title: {type: string, minLength: 1, maxLength: 160}
+        chapters:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, title, sections]
+            properties:
+              id: {type: string, format: uuid}
+              title: {type: string, minLength: 1, maxLength: 160}
+              sections:
+                type: array
+                maxItems: 500
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [id, title, notes, markdown]
+                  properties:
+                    id: {type: string, format: uuid}
+                    title: {type: string, minLength: 1, maxLength: 160}
+                    notes: {type: string, maxLength: 262144}
+                    markdown: {type: string, maxLength: 2000000}
+    PublishingDraftRevision:
+      type: object
+      additionalProperties: false
+      required: [revision]
+      properties:
+        revision: {type: integer, minimum: 1}
+    PublishingDraftWrite:
+      type: object
+      additionalProperties: false
+      required: [revision, outline]
+      properties:
+        revision: {type: integer, minimum: 1}
+        outline: {$ref: '#/components/schemas/PublishingDraftOutline'}
+    PublishingBookDraft:
+      type: object
+      required: [draft, group, book, base, baseNumber, revision, outline, saved]
+      additionalProperties: false
+      properties:
+        draft: {type: string, format: uuid}
+        group: {type: string, format: uuid}
+        book: {type: [string, 'null'], format: uuid}
+        base: {type: [string, 'null'], format: uuid}
+        baseNumber: {type: [integer, 'null']}
+        revision: {type: integer, minimum: 1}
+        outline: {$ref: '#/components/schemas/PublishingDraftOutline'}
+        saved:
+          anyOf: [{type: 'null'}, {$ref: '#/components/schemas/PublishingDraftEdition'}]
+    PublishingDraftList:
+      type: object
+      required: [items]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [draft, group, title, revision, expiresAt]
+            properties:
+              draft: {type: string, format: uuid}
+              group: {type: string, format: uuid}
+              title: {type: string}
+              revision: {type: integer}
+              expiresAt: {type: string, format: date-time}
+    PublishingDraftPreview:
+      type: object
+      additionalProperties: false
+      required: [draft, revision, title, markdown]
+      properties:
+        draft: {type: string, format: uuid}
+        revision: {type: integer}
+        title: {type: string}
+        markdown: {type: string}
+    PublishingDraftEdition:
+      type: object
+      additionalProperties: false
+      required: [book, edition, number, path]
+      properties:
+        book: {type: string, format: uuid}
+        edition: {type: string, format: uuid}
+        number: {type: integer, minimum: 1}
+        path: {type: string}
     PublishingReferenceInput:
       type: object
       additionalProperties: false

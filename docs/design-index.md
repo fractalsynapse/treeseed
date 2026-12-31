@@ -146,6 +146,17 @@ Search titles and saved Markdown over editions in visible groups. Filter to a vi
 
 [Search artwork](mockups/README.md#work-as-a-group-and-edit-books) · [Search and revoked-access fixture](../tests/publishing/page-states.test.mts)
 
+### Private book draft
+
+| Entry and authority | Contract | Acceptance |
+| --- | --- | --- |
+| Group Books or an exact edition, group editor | `createPublishingDraft` at `POST /work/drafts`. Book and exact base are paired when revising. | A new book starts in its outline. Reopening an existing unfinished draft preserves its contents. |
+| Private outline and writing, owner | `publishingDraft` and `changePublishingDraft` at `/work/drafts/{draft}`. Send `save` with the expected revision and ordered outline, or `finish` with the preview revision. | Chapters and sections have stable IDs. Drag and keyboard reorder preserve section text and planning notes. Use the same Markdown editor for notes and section text. Conflict leaves the draft intact and points to the current edition for manual reconciliation. |
+| Preview, owner | `publishingDraftPreview` at `/work/drafts/{draft}/preview?revision=…`. | Preview is private, uses the book reader, and omits planning notes. Saving that revision atomically creates one exact edition, and a retry returns the same edition. |
+| Draft access, owner and enrolled agent | Browser `changePublishingDraft` accepts `grant` or `revoke` for a named enrolled agent. MCP exposes `listBookDrafts`, `getBookDraft`, `saveBookDraft`, `previewBookDraft`, and `saveBookDraftEdition`. | The owner grants 24 hours of access to one draft. MCP checks the grant and sponsor editor role on every request. A group reader, another editor, and an ungranted agent cannot see the draft. Saving an edition does not publish it. |
+
+Generated Markdown carries stable chapter and section anchors through existing edition readers, exact URLs, and transfers. Earlier editions and their addresses remain intact. Draft-only notes are stored separately from edition content.
+
 ### Book
 
 `GET /work/books/{book}` · Scoped reader or editor · `publishingBook`, `savePublishingEdition`
