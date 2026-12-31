@@ -184,7 +184,8 @@ test('a group publishes exact linked editions and withdraws their public release
     }
     await admin.goto('/work/search?q=Original+wording&group=' + group);
     const searchResult = admin.getByRole('link', { name: 'Handbook', exact: true });
-    assert.equal(await searchResult.getAttribute('href'), book + '?edition=' + original);
+    const exactMatch = book + '?edition=' + original + '#edition-' + original + '-welcome';
+    assert.equal(await searchResult.getAttribute('href'), exactMatch);
     await captureMockup(admin, 'workspace-search');
     const secondBook = await submit(admin, '/work/books', { group, title: 'Checklist', markdown: '# Checklist\n\nReview the handbook.', related: original });
     await admin.goto(secondBook!);
