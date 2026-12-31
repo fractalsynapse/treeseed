@@ -629,10 +629,15 @@ components:
           type: string
         url: *a1
         collection: *a1
+        slug:
+          type: string
+          maxLength: 100
+          pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$'
         group: *a1
         bookId: &a2
           type: string
           format: uuid
+        groupId: *a2
         edition: *a2
         number:
           type: integer

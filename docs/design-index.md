@@ -33,11 +33,13 @@ This catalog specifies the standalone `publication` profile. It covers the Astro
 
 Section anchors use the existing reader-generated names, prefixed by the exact edition. Earlier public releases stay addressable through the release selector. Workspace editions carry saved version status. Draft discovery, saved research references, and curated homepage promotions are outside this increment.
 
+Public MCP results supply the collection slug, exact release, edition, and optional section key for `getReleasePassage`. Workspace MCP results supply the working group, exact edition, and grant for `getAgentEdition`. These fields let clients pass the search result directly to the corresponding read tool.
+
 ### Public library
 
 `GET /` · Anonymous or signed in · `library`
 
-Show the collection grid in title order. Display an initial empty state and a separate no-match state with **Clear search**. Search collection titles case-insensitively. The filter and continuation are bound together. A populated page shows up to 20 entries. After a withdrawal, discovery omits a collection whose latest release is unavailable. The JSON listing uses `listPublishedCollections`.
+Show the collection grid in title order. Display an initial empty state and a no-match state with **Clear search**. Search collection titles and book passages in current public releases. The query and continuation are bound together. Show up to 20 entries per page. After a withdrawal, discovery omits a collection whose latest release is unavailable. The JSON listing uses `listPublishedCollections`.
 
 | State | Start and action | Check |
 | --- | --- | --- |
@@ -51,7 +53,7 @@ Show the collection grid in title order. Display an initial empty state and a se
 
 `GET /read/{slug}` and `GET /read/{slug}/{release}` · Anonymous · `currentRelease`, `exactRelease`
 
-The current address resolves the latest release. An exact address resolves one saved release. The same release has the same layout from either address. The reader displays the ordered book sections, an exact citation link, and separate Markdown and XML downloads. Related links inside the release point to included exact editions. External reader mode first checks availability, then hands the visit to the configured origin with the path and query intact.
+The current address resolves the latest release. The exact address resolves one saved release. The reader displays section navigation, full-screen controls, copyable citations, available release versions, and separate Markdown and XML downloads. Related links inside the release point to included exact editions. External reader mode first checks availability, then hands the visit to the configured origin with the path and query intact.
 
 | State | Start and action | Check |
 | --- | --- | --- |
