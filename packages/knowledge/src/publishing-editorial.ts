@@ -147,20 +147,19 @@ function editorialReviews(ctx: Context) {
     return inTransaction(pool, async db => {
       const exact = await candidate(db, locator);
       await groups.requireRole(db, actor, exact.group, 'reader');
-      const [row, editor, { edition, baseline }, { rows: [latest] }] = await Promise.all([
-        review(db, exact.edition), canEdit(actor, db, exact.group), snapshots(db, exact),
-        db.query<{ id: string; number: number }>('SELECT id,number FROM document_editions WHERE document_id=$1 ORDER BY number DESC LIMIT 1', [exact.book]),
-      ]);
+      const row = await review(db, exact.edition);
       const assigned = row?.reviewer_id === actor.id;
+      const editor = await canEdit(actor, db, exact.group);
       if (!editor && !assigned) throw unavailable();
+      const { edition, baseline } = await snapshots(db, exact);
+      const { rows: [latest] } = await db.query<{ id: string; number: number }>(
+        'SELECT id,number FROM document_editions WHERE document_id=$1 ORDER BY number DESC LIMIT 1', [exact.book]);
       const { rows: [group] } = await db.query<{ name: string }>('SELECT name FROM tree_groups WHERE id=$1', [exact.group]);
       if (!group) throw unavailable();
       const previous = baseline && await review(db, baseline.id);
-      const [people, items, reviewer] = await Promise.all([
-        editor && (!row || row.status === 'pending') ? roster(db, exact.group) : [],
-        row ? findings(db, exact.edition) : [],
-        row ? person(db, row.reviewer_id) : undefined,
-      ]);
+      const people = editor && (!row || row.status === 'pending') ? await roster(db, exact.group) : [];
+      const items = row ? await findings(db, exact.edition) : [];
+      const reviewer = row ? await person(db, row.reviewer_id) : undefined;
       const { rows: grants } = assigned ? await db.query<{ agent_subject: string; agent_client: string }>(`
         SELECT agent_subject,agent_client FROM publishing_editorial_grants
         WHERE edition_id=$1 AND sponsor_id=$2 AND revoked_at IS NULL AND expires_at>now()`, [exact.edition, actor.id]) : { rows: [] };

@@ -117,7 +117,7 @@ test('reviewers and agents collaborate on exact editions and publishers can publ
     await signIn(outsider, 'invitation-control', exact1, exact1);
     await expect(outsider.getByRole('heading', { name: /Record unavailable/ })).toBeVisible();
 
-    async function rule(page: Page, frequency: 'real-time' | 'daily', bookIds: string[] | null) {
+    async function rule(page: Page, frequency: 'real-time' | 'daily' | 'weekly', bookIds: string[] | null) {
       const response = await page.request.post('/work/account/notification-rules', {
         headers: { Origin: origin! }, data: { event: 'action-required', frequency, bookIds },
       });
@@ -125,6 +125,7 @@ test('reviewers and agents collaborate on exact editions and publishers can publ
     }
     await rule(reviewer, 'real-time', [book]);
     await rule(author, 'daily', null);
+    await rule(otherEditor, 'weekly', null);
 
     await author.getByRole('link', { name: 'Editorial review' }).click();
     await expect(author.getByRole('heading', { name: 'Send for review' })).toBeVisible();
@@ -211,12 +212,20 @@ test('reviewers and agents collaborate on exact editions and publishers can publ
     await otherEditor.getByRole('button', { name: 'Change reviewer', exact: true }).click();
     await expect(otherEditor.getByText('Reviewer · account@treeseed.local')).toBeVisible();
     await call('getEditorialReview', locator2, 'scope_required');
+    const weeklyQueue = `FROM publishing_editorial_email d JOIN publishing_editorial_tasks t ON t.id=d.task_id
+      WHERE t.edition_id='${second}' AND d.frequency='weekly'`;
+    assert.equal(fixtureSql(`SELECT (d.send_at>now())::text ${weeklyQueue}`), 'true');
     assert.equal((await reviewer.goto(exact2))?.status(), 404);
 
     await otherEditor.getByLabel('Reviewer', { exact: true }).selectOption({ label: 'reader@treeseed.local' });
     await otherEditor.getByRole('button', { name: 'Change reviewer', exact: true }).click();
     await expect(otherEditor.getByText('Reviewer · reader@treeseed.local')).toBeVisible();
     await call('getEditorialReview', locator2, 'grant_revoked');
+    fixtureSql(`UPDATE publishing_editorial_email SET send_at=now() WHERE task_id IN (SELECT t.id ${weeklyQueue});`);
+    await expect.poll(() => fixtureSql(`SELECT (d.finished_at IS NOT NULL)::text ${weeklyQueue}`)).toBe('true');
+    const accountMail = await fetch(mail + '/api/v1/search?query=' + encodeURIComponent('to:account@treeseed.local'));
+    assert.ok(!((await accountMail.json()).messages ?? []).some((message: { Subject: string }) =>
+      message.Subject === 'Your weekly TreeSeed review tasks'));
     await reviewer.goto(exact2);
     await reviewer.getByRole('button', { name: 'Grant review access to Robin' }).click();
     await expect(reviewer.getByRole('button', { name: 'Revoke review access for Robin' })).toBeVisible();
@@ -253,6 +262,8 @@ test('reviewers and agents collaborate on exact editions and publishers can publ
     assert.doesNotMatch(await visitor.locator('body').innerText(), /Revision requested|AI agent|Qualify the rain advice/);
     await author.goto(decision1('inspect-the-crossing'));
     await expect(author.getByRole('heading', { name: 'Revision requested' })).toBeVisible();
+    await submitAction(author, groupPath + '/members', { email: 'reader@treeseed.local', role: 'remove' });
+    await call('getEditorialReview', locator1, 'scope_required');
   } finally {
     const directory = process.env.TREESEED_MOCKUP_DIRECTORY;
     if (directory) {

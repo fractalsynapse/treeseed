@@ -50,12 +50,11 @@ export async function editorialPage(page: ReviewPage, evidence: Context['publish
   const assignment = page.people.length ? html`<form class="panel form editorial-form" method="post" action="${path(selected?.id)}">
     <h2>${row ? 'Change reviewer' : 'Send for review'}</h2>
     ${revision}
-    <label>Reviewer
-      <select name="reviewer" required>
-        <option value="">Choose a reviewer</option>
-        ${page.people.map(member => html`<option value="${member.id}" ${preferredReviewer === member.id ? 'selected' : ''}>${member.name}</option>`)}
-      </select>
-    </label>
+    <label for="editorial-reviewer">Reviewer</label>
+    <select id="editorial-reviewer" name="reviewer" required>
+      <option value="">Choose a reviewer</option>
+      ${page.people.map(member => html`<option value="${member.id}" ${preferredReviewer === member.id ? 'selected' : ''}>${member.name}</option>`)}
+    </select>
     <button type="submit" name="action" value="assign">${row ? 'Change reviewer' : 'Send for review'}</button>
   </form>` : (!row && page.editor ? html`<p>Add a member to ${page.group.name} to assign a reviewer.</p>` : '');
   const findingForm = page.assigned && row?.status === 'pending' ? html`
