@@ -49,6 +49,7 @@ export type BrowserAdapters = {
   drafts: Context['publishingDrafts'];
   editorial: Context['publishingEditorial'];
   proposals: boolean;
+  approvals: Context['publishingCollectionApprovals'];
   evidence: Context['publishingEvidence'];
   homepage: Context['publishingHomepageCollections'];
   notices: Context['publishingNotices'];
@@ -72,7 +73,7 @@ const browserHeaders = {
 };
 
 export function publishingBrowser(origin: URL, identity: Identity, { groups: groupService, books: bookService, collections: collectionService }: Services,
-  presentation: PublishingPresentation, { transfers, accounts, branding, search, references, drafts, editorial, proposals, evidence, homepage, notices, signIn, knowledge, knowledgePage, agentAccess, access }: Partial<BrowserAdapters>) {
+  presentation: PublishingPresentation, { transfers, accounts, branding, search, references, drafts, editorial, proposals, approvals, evidence, homepage, notices, signIn, knowledge, knowledgePage, agentAccess, access }: Partial<BrowserAdapters>) {
   const { css, editor, page } = presentation;
   const releaseReader = evidenceReader(presentation.releaseReader, evidence);
   const sessionName = 'treeseed_session';
@@ -104,7 +105,7 @@ export function publishingBrowser(origin: URL, identity: Identity, { groups: gro
   }
   const operations: Record<string, BrowserOperation> = {
     ...editorialBrowserOperations(view, editorial, evidence),
-    ...collectionBrowserOperations(view, releaseReader, collectionService, groupService, bookService, { editorial, proposals, transfers }),
+    ...collectionBrowserOperations(view, releaseReader, collectionService, groupService, bookService, { editorial, proposals, transfers, approvals }),
     createPublishingDraft: async ({ request, actor }) => {
       const form = await readForm(request);
       const draft = await requireAdapter(drafts, 'drafts').create(actor!, field(form, 'group'),

@@ -1,5 +1,5 @@
 version: 1
-digest: 6286a8b452ff1402cfa6e34900b96a221854c3d9b7d3a0aa71635e958ee27793
+digest: 75e1e2e3367a3eddad0adc95da84ab408549741291183eacf86036e4c3bc77fd
 name: publication
 plugins:
   - publishing-database
@@ -65,6 +65,7 @@ plugins:
   - publishing-browser
   - published-collection-operations
   - workspace-sign-in
+  - publishing-release-approvals
   - publishing-proposal-operations
   - publishing-proposal-web
   - publishing-drafts-web
@@ -75,6 +76,8 @@ plugins:
   - publishing-search-web
   - publishing-notices-web
   - publishing-transfer-web
+  - publishing-release-approval-operations
+  - publishing-release-review-artifacts
   - publishing-workspace-web
 routes:
   - id: publishing-sources
@@ -115,6 +118,8 @@ routes:
     pattern: /work/collections/[id]
   - id: create-publishing-collection
     pattern: /work/collections
+  - id: publishing-release-review
+    pattern: /work/collections/[id]/reviews/[review]
   - id: preview-publishing-collection
     pattern: /work/collections/[id]/preview
   - id: publish-publishing-collection
@@ -150,6 +155,21 @@ operations:
     replace: false
   - id: changeDraftSectionEvidence
     owner: publishing-evidence-operations
+    replace: false
+  - id: stageReleasePreview
+    owner: publishing-release-approval-operations
+    replace: false
+  - id: requestReleaseApproval
+    owner: publishing-release-approval-operations
+    replace: false
+  - id: getApprovalStatus
+    owner: publishing-release-approval-operations
+    replace: false
+  - id: publishApprovedRelease
+    owner: publishing-release-approval-operations
+    replace: false
+  - id: verifyPublishedArtifacts
+    owner: publishing-release-approval-operations
     replace: false
   - id: findCollectionEditions
     owner: publishing-proposal-operations
@@ -256,6 +276,12 @@ operations:
   - id: previewPublishingCollection
     owner: publishing-workspace-web
     replace: false
+  - id: publishingReleaseReview
+    owner: publishing-workspace-web
+    replace: false
+  - id: changePublishingReleaseApproval
+    owner: publishing-workspace-web
+    replace: false
   - id: publishPublishingCollection
     owner: publishing-workspace-web
     replace: false
@@ -349,3 +375,5 @@ migrations:
     checksum: 1cec41491f86b78599a725575cd1f73bdc0fd306cd9e740f2fac785a7f5f5a1b
   - id: publishing-collection-proposals/026_publishing_collection_proposals.sql
     checksum: 36475756259ea33d1546627f6065b0a69d7d647464c8626a65255ff92c48b29c
+  - id: publishing-release-approvals/027_publishing_release_approvals.sql
+    checksum: bf41710a932226c3fd202576c9d5124f0a0648451dee052dd7a5ae56151524fb

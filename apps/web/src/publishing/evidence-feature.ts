@@ -8,6 +8,7 @@ import { invalidEvidence, maxEvidenceFile, unavailableEvidence, type EvidenceDat
 import type {} from '../../../../packages/knowledge/src/publishing-evidence.ts';
 import type {} from '../../../../packages/access/src/identity-plugin.ts';
 import type {} from '../../../../packages/publication/src/collections.ts';
+import { verifyReleaseMedia } from '../../../../packages/publication/src/collection-public-projection.ts';
 
 const native: NativeRoute[] = [
   {id: 'publishing-evidence-list', method: 'GET', path: '/work/groups/{group}/evidence', forPage: 'publishing-sources'},
@@ -18,7 +19,7 @@ const native: NativeRoute[] = [
 
 const responseHeaders = { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' };
 
-function fileResponse(request: Request, data: EvidenceData, bytes: Buffer) {
+export function fileResponse(request: Request, data: EvidenceData, bytes: Buffer) {
   const filename = encodeURIComponent(data.filename ?? 'File').replace(/['()*]/g,
     char => '%' + char.charCodeAt(0).toString(16).toUpperCase());
   const headers = new Headers({ ...responseHeaders, 'Content-Type': data.mime!,
@@ -114,7 +115,9 @@ function evidenceWeb(ctx: Context) {
     },
     'publishing-evidence-public-file': async (request, params) => {
       const release = await ctx.publishingCollections.publicRelease(params.slug!, params.release!);
-      const row = await service.publicFile(params.revision!, release.manifest);
+      const file = release.media?.find(entry => entry.revision === params.revision);
+      if (release.media && !file) throw unavailableEvidence();
+      const row = file ? await verifyReleaseMedia(service, file) : await service.publicFile(params.revision!, release.manifest);
       return fileResponse(request, row.data, row.bytes);
     },
   };

@@ -293,10 +293,16 @@ function publishingEvidence(ctx: Context) {
     return result;
   }
 
-  async function file(revision: string) {
-    const { rows: [row] } = await pool.query<Row & { bytes: Buffer }>('SELECT ' + fields + ',v.bytes' + revisions +
+  async function file(revision: string, db: Query = pool) {
+    const { rows: [row] } = await db.query<Row & { bytes: Buffer }>('SELECT ' + fields + ',v.bytes' + revisions +
       " JOIN tree_groups t ON t.id=r.group_id AND t.workspace_id='standalone' WHERE v.id=$1 AND r.kind='file'", [recordId(revision)]);
     if (!row) throw unavailableEvidence();
+    return row;
+  }
+
+  async function releaseFile(revision: string, db: Query = pool) {
+    const row = await file(revision, db);
+    if (!row.data.share || !row.bytes) throw unavailableEvidence();
     return row;
   }
 
@@ -322,7 +328,7 @@ function publishingEvidence(ctx: Context) {
     return row;
   }
 
-  return { library, libraryIn, save, saveIn, details, validate, recordUses, projection, publicationAccess, readFile, publicFile, groupsForBooks };
+  return { library, libraryIn, save, saveIn, details, validate, recordUses, projection, publicationAccess, readFile, publicFile, releaseFile, groupsForBooks };
 }
 
 declare module 'cordis' {

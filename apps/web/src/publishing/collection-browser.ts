@@ -1,5 +1,6 @@
 import { html } from 'hono/html';
-import { editorialPath, editorialStatus } from '../../../../packages/knowledge/src/editorial-contract.ts';
+import { releaseReviewBody } from './release-review.ts';
+import { releaseReviewPath } from '../../../../packages/publication/src/collection-release-contract.ts';
 import { collectionPath } from '../../../../packages/publication/src/collection-proposal-contract.ts';
 import { PublishingError, type PublishingCollections } from '../../../../packages/publication/src/collections.ts';
 import type { WorkingGroups } from '../../../../packages/workspace/src/working-groups.ts';
@@ -24,7 +25,7 @@ function pins(form: Fields): string[] {
 
 export function collectionBrowserOperations(view: BrowserView, releaseReader: ReturnType<typeof evidenceReader>,
   collectionService: PublishingCollections, groupService: WorkingGroups, bookService: PublishingBooks,
-  { editorial, proposals, transfers }: Partial<Pick<BrowserAdapters, 'editorial' | 'proposals' | 'transfers'>>): Record<string, BrowserOperation> {
+  { editorial, proposals, transfers, approvals }: Partial<Pick<BrowserAdapters, 'editorial' | 'proposals' | 'transfers' | 'approvals'>>): Record<string, BrowserOperation> {
   return {
     createPublishingCollection: async ({ request, params, actor }) => {
       const form = await readForm(request);
@@ -41,7 +42,10 @@ export function collectionBrowserOperations(view: BrowserView, releaseReader: Re
       const history = builder ? [] : await collectionService.releaseHistory(actor!, collection.id);
       const imported = canPublish && !proposals ? await transfers?.collectionOrder(actor!, collection.group_id, collection.id) ?? [] : [];
       const path = collectionPath(collection.id);
+      const waiting = builder && canPublish ? await approvals?.pending(actor!, collection.id) : undefined;
       return view(collection.title, html`
+        ${waiting?.length ? html`<section class="panel" aria-label="Release approval requests"><h2>Release approval requests</h2>
+          <ul class="record-list">${waiting.map(item => html`<li><a href="${item.path}">Review ${item.name}’s publish request</a></li>`)}</ul></section>` : ''}
         ${!proposals && canPublish ? html`<form method="post" action="${path}/preview" class="panel form">
           <h2>Order editions for this release</h2><p class="secondary">Set positions starting at 1. Leave unselected editions blank.</p>
           <div class="order-table">${(await bookService.groupEditions(actor!, collection.group_id)).map(edition =>
@@ -67,21 +71,24 @@ export function collectionBrowserOperations(view: BrowserView, releaseReader: Re
       const revision = field(form, 'proposalRevision');
       if (revision && !/^[1-9][0-9]{0,9}$/.test(revision)) throw new PublishingError(400, 'Choose a saved proposal.');
       const release = await collectionService.stageRelease(actor!, id, revision ? [] : pins(form), revision ? Number(revision) : undefined);
-      const statuses = await editorial?.status(release.manifest.map(edition => edition.id));
-      return view(`Preview · ${release.entry.title}`, html`
-        ${revision ? html`<p><a href="${collectionPath(id)}">Back to collection proposal</a></p>` : ''}
-        ${release.warnings.length ? html`<section class="panel proposal-validation" aria-label="Release warnings"><h2>Before publishing</h2>
-          <ul>${release.warnings.map(warning => html`<li>${warning}</li>`)}</ul></section>` : ''}
-        ${statuses ? html`<section class="panel" aria-label="Editorial status"><h2>Editorial status</h2>
-          <ul class="record-list">${release.manifest.map(edition => html`<li>
-            <a href="${editorialPath(edition.book_id, edition.id)}">${edition.title} · Edition ${edition.number}</a>
-            <span class="secondary">${editorialStatus(statuses.get(edition.id))}</span>
-          </li>`)}</ul></section>` : ''}
-        ${await releaseReader(release, undefined, undefined, { group: release.entry.group_id })}<form method="post" action="/work/collections/${id}/publish">
-        <input type="hidden" name="review" value="${release.reviewId}"><button type="submit">Publish this release</button></form>`, actor);
+      return view('Preview · ' + release.entry.title,
+        await releaseReviewBody({ ...release, snapshot: release, status: 'staged' }, releaseReader, editorial), actor);
+    },
+    publishingReleaseReview: async ({ params, actor }) => {
+      if (!approvals) throw new PublishingError(404, 'Release review unavailable.');
+      const review = await approvals.browserReview(actor!, params.id!, params.review!);
+      return view((review.requester ? 'Release approval · ' : 'Preview · ') + review.entry.title,
+        await releaseReviewBody(review, releaseReader, editorial), actor);
+    },
+    changePublishingReleaseApproval: async ({ request, params, actor }) => {
+      if (!approvals) throw new PublishingError(404, 'Release review unavailable.');
+      const form = await readForm(request);
+      await approvals.decide(actor!, params.id!, params.review!, field(form, 'digest'), field(form, 'decision'));
+      return redirect(releaseReviewPath(params.id!, params.review!), 303);
     },
     publishPublishingCollection: async ({ request, params, actor }) => {
-      const publication = await collectionService.publish(actor!, params.id!, field(await readForm(request), 'review'));
+      const form = await readForm(request);
+      const publication = await collectionService.publish(actor!, params.id!, field(form, 'review'), field(form, 'digest') || undefined);
       return redirect(`/read/${publication.slug}/${publication.id}`, 303);
     },
     withdrawPublishingCollection: async ({ request, params, actor }) => {

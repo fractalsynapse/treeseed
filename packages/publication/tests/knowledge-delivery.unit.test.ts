@@ -65,18 +65,15 @@ test('Knowledge withdrawal sends credentials to the selected private or public r
   }
 });
 
-test('collection confirmation queues the same XML exported from the persisted release', async () => {
+test('collection review and delivery use the same XML bytes after storage reorders edition fields', async () => {
   const source = { id: '38cf869f-d792-40a6-aa63-ae684f40ca6f', slug: 'fixture', title: 'Fixture', group_id: 'group' };
   const now = new Date('2026-12-25T00:00:00Z');
-  const releaseId = '4bfd1a21-84cd-4609-ba06-ecc8b8ad92dd';
+  let releaseId: string;
   const edition = { id: 'edition', book_id: 'book', number: 1, title: 'Book', markdown: 'Body\r\n', related: null };
-  // The stored JSONB representation can reorder fields in the embedded XML record.
   const storedEdition = { id: 'edition', title: 'Book', number: 1, book_id: 'book', related: null, markdown: 'Body\r\n' };
-  const payload = { title: source.title, manifest: [storedEdition], markdown: 'Stored book' };
   const db = { async query() { return { rows: [source] }; }, release() {} };
-  const review = { preview: { collectionId: source.id, pins: [edition.id], digest: 'digest', canPublish: true },
-    expires_at: new Date(now.getTime() + 60_000), now };
-  let persisted = false;
+  let staged: { preview: unknown; expires_at: Date; now: Date } | undefined;
+  let persisted: import('../src/collection-release-contract.ts').PublicReleaseSnapshot | undefined;
   let queued: string | undefined;
   type Parts = Parameters<typeof publishingCollections>;
   const collections = publishingCollections(
@@ -84,30 +81,40 @@ test('collection confirmation queues the same XML exported from the persisted re
     {} as Parts[1],
     {
       ...releaseService,
+      async stageReleaseReview(_db: unknown, _scope: unknown, id: string, _reference: unknown,
+        project: (time: { id: string; now: Date; expiresAt: Date }) => Promise<{ review: unknown; result: unknown }>) {
+        releaseId = id;
+        const expiresAt = new Date(now.getTime() + 60_000);
+        const { review, result } = await project({ id, now, expiresAt });
+        staged = { preview: review, expires_at: expiresAt, now: new Date(now.getTime() + 1000) };
+        return result;
+      },
       async lockReleases() {},
-      async readReviewState() { return review; },
+      async readReviewState() { return staged; },
       async reviewRelease() { return { state: 'unpublished' }; },
-      projectedReview(projection: unknown) { return { projection, digest: 'digest', blockers: [] }; },
-      async saveRelease() { persisted = true; },
-      async findRelease(transaction: unknown) {
-        assert.equal(transaction, db);
-        assert.equal(persisted, true);
-        return { id: releaseId, slug: source.slug, payload, created_at: now, withdrawn_at: null };
+      async saveRelease(_db: unknown, _scope: unknown, input: { projection: typeof persisted }) { persisted = input.projection; },
+      async findRelease() {
+        assert.ok(persisted);
+        return { id: releaseId, slug: source.slug, payload: { ...persisted, manifest: [storedEdition] },
+          created_at: staged!.now, withdrawn_at: null };
       },
     } as unknown as Parts[2],
     { async requireRole() {} } as unknown as Parts[3],
     { async pinnedEditions() { return [edition]; } } as unknown as Parts[4],
     { async get() {
-      return { kind: 'collection', id: releaseId, title: source.title, manifest: payload.manifest,
-        bodyMarkdown: payload.markdown, publishedAt: now.toISOString() };
+      assert.ok(persisted);
+      return { kind: 'collection', id: releaseId, title: source.title, manifest: [storedEdition],
+        bodyMarkdown: persisted.markdown, publishedAt: staged!.now.toISOString() };
     } } as unknown as Parts[5],
     async (transaction, _source, release) => {
       assert.equal(transaction, db);
       queued = collectionReleaseXml(release).xml;
     },
   );
-  await collections.publish({ id: 'publisher', email: 'publisher@example.test', administrator: true } as never, source.id, releaseId);
-  const exported = await collections.exportPublicRelease(source.slug, releaseId);
-  assert.notEqual(collectionReleaseXml({ ...exported.release, manifest: [edition] } as never).xml, exported.artifact.xml);
+  const actor = { id: 'publisher', email: 'publisher@example.test', administrator: true };
+  const preview = await collections.stageRelease(actor, source.id, [edition.id]);
+  await collections.publish(actor, source.id, preview.reviewId, preview.digest);
+  const exported = await collections.exportPublicRelease(source.slug, preview.reviewId);
+  assert.equal(preview.artifacts.find(item => item.mime === 'application/xml')?.sha256, exported.artifact.sha256);
   assert.equal(queued, exported.artifact.xml);
 });

@@ -66,6 +66,17 @@ export function replaceEvidenceMarker(markdown: string, id: string, replacement:
   return markdown.slice(0, match.index) + replacement + markdown.slice(match.index + match[0].length);
 }
 
+const managedDestination = new RegExp('(?<![\\w/.-])' + prefix + uuid + '/' + uuid + '(?:\\?[^\\s<>()"\']*)?', 'g');
+export const privateEvidenceMarker = '#treeseed-private-evidence';
+
+export function rewriteEvidenceDestinations(markdown: string, replace: (url: string, key: string) => string) {
+  if (!markdown.includes(prefix)) return markdown;
+  return markdown.replace(managedDestination, url => {
+    const placement = readEvidenceLink(url);
+    return placement ? replace(url, evidenceKey(placement)) : url;
+  });
+}
+
 export const evidenceKey = (item: Pick<EvidencePlacement, 'revision' | 'sourceRevision'>) => item.revision + ':' + (item.sourceRevision ?? '');
 
 export function mediaKind(mime: string) {

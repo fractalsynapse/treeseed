@@ -1,5 +1,5 @@
 import { html, raw } from 'hono/html';
-import { evidenceKey, readEvidenceLink, type ReaderEvidence } from './evidence-links.ts';
+import { evidenceKey, privateEvidenceMarker, readEvidenceLink, type ReaderEvidence } from './evidence-links.ts';
 
 type InlineToken = {
   type: string; content: string;
@@ -14,22 +14,23 @@ export function evidenceRenderer(prefix: string, records: Readonly<Record<string
     const result: T[] = [];
     for (let index = 0; index < children.length; index++) {
       const token = children[index]!;
-      const placement = token.type === 'link_open' && readEvidenceLink(String(token.attrGet('href') ?? ''));
-      if (!placement) { result.push(token); continue; }
+      const href = token.type === 'link_open' ? String(token.attrGet('href') ?? '') : '';
+      const placement = readEvidenceLink(href);
+      if (!placement && href !== privateEvidenceMarker) { result.push(token); continue; }
       const labels: string[] = [];
       while (index + 1 < children.length && children[index + 1]!.type !== 'link_close') labels.push(children[++index]!.content);
       if (children[index + 1]?.type === 'link_close') index++;
-      const evidence = records?.[evidenceKey(placement)];
-      const label = labels.join('') || evidence?.title || 'Reference';
+      const evidence = placement && records?.[evidenceKey(placement)];
+      const label = labels.join('') || (evidence && evidence.title) || 'Reference';
       let output = html`<span class="evidence-unavailable">${label}</span>`;
-      if (evidence?.type === 'citation') {
+      if (placement && evidence && evidence.type === 'citation') {
         const number = ++counter;
         const id = prefix + 'source-' + placement.id;
         const entries = citations.get(section) ?? [];
         entries.push({ id, source: evidence });
         citations.set(section, entries);
         output = html`<sup class="section-citation"><a href="#${id}" aria-label="Reference ${number}, ${evidence.title}">${number}</a></sup>`;
-      } else if (evidence?.type === 'file' && evidence.url) {
+      } else if (placement && evidence && evidence.type === 'file' && evidence.url) {
         const content = evidence.kind === 'image'
           ? html`<img loading="lazy" src="${evidence.url}" alt="${placement.alt || evidence.description || label}">`
           : evidence.kind === 'video' ? html`<video src="${evidence.url}" aria-label="${label}" controls preload="metadata"></video>`

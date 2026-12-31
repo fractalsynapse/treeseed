@@ -8,6 +8,7 @@ import { KnowledgeFileError } from '../../../../packages/knowledge/src/xml/read.
 import { validBrowserCsrf } from '../../../../packages/access/src/session-tokens.ts';
 import type {} from '../../../../packages/access/src/default-workspace-access.ts';
 import { createWorkspaceTransport } from '../../../api/src/workspace-transport.ts';
+import { ReleaseApprovalProblem } from '../../../../packages/publication/src/collection-approvals.ts';
 import { PublishingAgentProblem, type PublishingAgent } from '../../../../packages/access/src/publishing-agent-access.ts';
 
 export default definePlugin({
@@ -73,7 +74,7 @@ export default definePlugin({
           });
         },
         discover: (actor, capability) => capability !== 'agent:access' || actor?.kind === 'agent',
-        problem: error => error instanceof PublishingAgentProblem ? { code: error.code, message: error.message }
+        problem: error => error instanceof PublishingAgentProblem || error instanceof ReleaseApprovalProblem ? { code: error.code, message: error.message }
           : error instanceof PublishingError || error instanceof RequestProblem ? {
             code: error.status === 404 ? 'not_found' : error.status === 409 ? 'conflict'
               : error.status === 401 ? 'unauthenticated' : error.status === 403 ? 'not_authorized' : 'invalid_input',

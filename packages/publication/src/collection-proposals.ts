@@ -124,15 +124,15 @@ function collectionProposals(ctx: Context) {
   }
 
   async function grant(db: Query, id: string, agent: PublishingAgent) {
-    const { rows: [row] } = await db.query<Actor & { revoked: boolean; expired: boolean }>(`
-      SELECT u.id,u.email,u.administrator,g.revoked_at IS NOT NULL AS revoked,g.expires_at<=now() AS expired
+    const { rows: [row] } = await db.query<Actor & { revoked: boolean; expired: boolean; binding: string }>(`
+      SELECT u.id,u.email,u.administrator,g.revoked_at IS NOT NULL AS revoked,g.expires_at<=now() AS expired,extract(epoch FROM g.expires_at)::text AS binding
       FROM publishing_collection_proposal_grants g JOIN tree_users u ON u.id=g.sponsor_id
       WHERE g.collection_id=$1 AND g.agent_subject=$2 AND g.agent_client=$3 AND g.sponsor_id=$4`,
     [recordId(id), agent.subject, agent.client, agent.sponsor]);
     if (!row) throw requiredGrant();
     if (row.revoked) throw new PublishingAgentProblem('grant_revoked', 'This collection proposal grant has been revoked.');
     if (row.expired) throw new PublishingAgentProblem('grant_expired', 'This collection proposal grant has expired.');
-    try { return await collections.collection(row, id, 'editor', db); }
+    try { return { entry: await collections.collection(row, id, 'editor', db), sponsor: { id: row.id, email: row.email, administrator: row.administrator }, binding: row.binding }; }
     catch (error) {
       if (error instanceof PublishingError) throw requiredGrant();
       throw error;
@@ -191,10 +191,11 @@ function collectionProposals(ctx: Context) {
           WHERE collection_id=$1 AND agent_subject=$2 AND agent_client=$3 AND sponsor_id=$4 AND revoked_at IS NULL`, scope);
       });
     },
+    authorizeAgent: grant,
     agentFind: (agent: PublishingAgent, id: string, filter: CandidateQuery) =>
-      inTransaction(pool, async db => discover(db, await grant(db, id, agent), filter)),
+      inTransaction(pool, async db => discover(db, (await grant(db, id, agent)).entry, filter)),
     agentValidate: (agent: PublishingAgent, id: string, value: unknown) => inTransaction(pool, async db => {
-      const entry = await grant(db, id, agent);
+      const { entry } = await grant(db, id, agent);
       return validate(db, entry, proposalInput(value), await inputs(db, entry));
     }),
     async agentSave(agent: PublishingAgent, id: string, request: string, value: unknown) {
@@ -202,7 +203,7 @@ function collectionProposals(ctx: Context) {
       return commitIntent(pool, { workspaceId: workspace, actorId: 'proposal:' + JSON.stringify([agent.subject, agent.client, agent.sponsor]),
         operationId: 'saveCollectionProposal', targetId: recordId(id), idempotencyKey: recordId(request), normalizedInput: input }, {
         authorize: async db => { await grant(db, id, agent); },
-        execute: async db => save(db, await grant(db, id, agent), input),
+        execute: async db => save(db, (await grant(db, id, agent)).entry, input),
       }, conflict);
     },
     async ready(db: Query, entry: Collection, revision: number) {
