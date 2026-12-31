@@ -167,8 +167,8 @@ test('publishing XML import, export, backup and transactional restore', { skip: 
     await captureMockup(admin, 'import-collection-complete');
     const imported = admin.getByRole('link', { name: 'Backup collection' });
     await imported.click();
-    const positions = await admin.getByRole('spinbutton').evaluateAll(inputs => inputs.map(input => (input as HTMLInputElement).value));
-    assert.deepEqual(positions.filter(Boolean).sort(), ['1', '2']);
+    const orderedBooks = admin.getByRole('list', { name: 'Release order' }).getByRole('link');
+    await expect(orderedBooks).toHaveText(['Linked book', 'Original book']);
     assert.equal((await admin.request.get(withdrawn + '/download.xml')).status(), 404);
     await form(admin, locator, { action: 'backup' });
     await expect.poll(async () => (await admin.request.get(locator + '?latest=backup', { maxRedirects: 0 })).status(), { timeout: 15_000 }).toBe(303);
