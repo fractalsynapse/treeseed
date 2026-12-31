@@ -248,8 +248,8 @@ function publishingEvidence(ctx: Context) {
     return { source: item(record), passages: passages.items, more: passages.more, cited };
   }
 
-  async function projection(group: string, markdown: string, release?: { slug: string; id: string }) {
-    const resolved = await resolve(pool, group, evidencePlacements(markdown));
+  async function projection(group: string, markdown: string, release?: { slug: string; id: string }, db: Query = pool) {
+    const resolved = await resolve(db, group, evidencePlacements(markdown));
     const result: Record<string, ReaderEvidence> = {};
     for (const [key, { row, source }] of resolved) {
       if (!source) {

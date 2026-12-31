@@ -9,7 +9,7 @@ import type { Context } from 'cordis';
 import type { PublishingPresentation } from '../../../../packages/ui/src/presentation.ts';
 import { editionComparison, markdownHeaders } from '../../../../packages/knowledge/src/editions.ts';
 import { compareSections } from '../../../../packages/knowledge/src/book-sections.ts';
-import { PublishingError, type Actor, type PublishingCollections } from '../../../../packages/publication/src/collections.ts';
+import { PublishingError, type PublishingCollections } from '../../../../packages/publication/src/collections.ts';
 import type { WorkingGroups } from '../../../../packages/workspace/src/working-groups.ts';
 import type { PublishingBooks } from '../../../../packages/knowledge/src/publishing-editions.ts';
 
@@ -24,6 +24,9 @@ import { publicReleasePath, workspaceEditionPath } from '../../../../packages/kn
 import { changeSavedReference, savedReferences } from './research.ts';
 import type {} from '../../../../packages/publication/src/homepage-collections.ts';
 import type {} from '../../../../packages/knowledge/src/publishing-drafts.ts';
+import { editorialPath, editorialStatus } from '../../../../packages/knowledge/src/editorial-contract.ts';
+import { editorialBrowserOperations, editorialTasks } from './editorial.ts';
+import { field, readForm, redirect, type BrowserOperation, type BrowserView, type Fields } from './browser-input.ts';
 import { evidenceReader } from './evidence-reading.ts';
 import { discoveryResults, knowledgeSearchForm } from './discovery.ts';
 import { publicReaderDestination } from '../../../../packages/publication/src/public-reader.ts';
@@ -43,6 +46,7 @@ export type BrowserAdapters = {
   search: Context['publishingSearch'];
   references: Context['publishingResearchReferences'];
   drafts: Context['publishingDrafts'];
+  editorial: Context['publishingEditorial'];
   evidence: Context['publishingEvidence'];
   homepage: Context['publishingHomepageCollections'];
   notices: Context['publishingNotices'];
@@ -52,16 +56,11 @@ export type BrowserAdapters = {
   agentAccess: Context['publishingAgentAccess'];
   access: Context['publishingAccess'];
 };
-type Fields = Record<string, string | File | (string | File)[]>;
 
 const fonts = [
   ['geist', '@fontsource-variable/geist/files/geist-latin-wght-normal.woff2'],
   ['space-grotesk', '@fontsource-variable/space-grotesk/files/space-grotesk-latin-wght-normal.woff2'],
 ].map(([name, path]) => ({ name, bytes: new Uint8Array(readFileSync(new URL(import.meta.resolve(path!)))) }));
-
-function field(form: Fields, name: string) {
-  return typeof form[name] === 'string' ? form[name] : '';
-}
 
 function pins(form: Fields): string[] {
   const exact = field(form, 'editions');
@@ -75,9 +74,6 @@ function pins(form: Fields): string[] {
   return order.sort((first, second) => first.position - second.position).map(item => item.edition);
 }
 
-type BrowserInput = { request: Request; params: Record<string, string>; actor?: Actor };
-type BrowserOperation = (input: BrowserInput) => Promise<Response>;
-
 const browserHeaders = {
   'Cache-Control': 'no-store',
   'X-Content-Type-Options': 'nosniff',
@@ -85,27 +81,18 @@ const browserHeaders = {
   'Content-Security-Policy': "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' https:; media-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
 };
 
-function redirect(location: string, status: number, headers = new Headers()) {
-  headers.set('Location', location);
-  return new Response(null, { status, headers });
-}
-
-async function readForm(request: Request): Promise<Fields> {
-  return Object.fromEntries(await request.formData());
-}
-
 export function publishingBrowser(origin: URL, identity: Identity, { groups: groupService, books: bookService, collections: collectionService }: Services,
-  presentation: PublishingPresentation, { transfers, accounts, branding, search, references, drafts, evidence, homepage, notices, signIn, knowledge, knowledgePage, agentAccess, access }: Partial<BrowserAdapters>) {
+  presentation: PublishingPresentation, { transfers, accounts, branding, search, references, drafts, editorial, evidence, homepage, notices, signIn, knowledge, knowledgePage, agentAccess, access }: Partial<BrowserAdapters>) {
   const { css, editor, page } = presentation;
   const releaseReader = evidenceReader(presentation.releaseReader, evidence);
   const sessionName = 'treeseed_session';
   const signInCookies = browserSignInCookies(origin, { proof: 'treeseed_signin', session: sessionName });
   const cookie = (request: Request, name: string) => parse(request.headers.get('cookie') ?? '', name)[name];
 
-  async function view(title: string, body: ReturnType<typeof html>, actor?: Actor, status = 200, fields?: object) {
+  const view: BrowserView = async (title, body, actor, status = 200, fields) => {
     return Response.json({ title, body: String(await page(title, body)), signedIn: Boolean(actor), ...fields },
       { status, headers: { 'X-Treeseed-View': 'publishing' } });
-  }
+  };
 
   const managedAccount = accounts && accountBrowser(origin, accounts, identity, request => cookie(request, sessionName),
     (location, key) => {
@@ -126,6 +113,7 @@ export function publishingBrowser(origin: URL, identity: Identity, { groups: gro
     return adapter;
   }
   const operations: Record<string, BrowserOperation> = {
+    ...editorialBrowserOperations(view, editorial, evidence),
     createPublishingDraft: async ({ request, actor }) => {
       const form = await readForm(request);
       const draft = await requireAdapter(drafts, 'drafts').create(actor!, field(form, 'group'),
@@ -214,7 +202,7 @@ export function publishingBrowser(origin: URL, identity: Identity, { groups: gro
       const { release, artifact } = await collectionService.exportPublicRelease(params.slug!, params.release!);
       return xmlResponse(artifact.xml, release.id, artifact.sha256, artifact.bytes);
     },
-    publishingNotices: ({ request, actor }) => requireAdapter(notice, 'notices').page(request, actor!),
+    publishingNotices: async ({ request, actor }) => requireAdapter(notice, 'notices').page(request, actor!, await editorial?.tasks(actor!)),
     markPublishingNoticeRead: ({ request, actor }) => requireAdapter(notice, 'notices').page(request, actor!),
     publishingSearch: async ({ request, actor }) => {
       const query = new URL(request.url).searchParams;
@@ -278,8 +266,11 @@ export function publishingBrowser(origin: URL, identity: Identity, { groups: gro
 
     workspace: async ({ request, params, actor }) => {
       const [groups, collections] = await Promise.all([groupService.groups(actor!), collectionService.collections(actor!)]);
-      const recent = await drafts?.recentOwned(actor!, groups.filter(group => group.role !== 'reader').map(group => group.id));
+      const [recent, tasks] = await Promise.all([
+        drafts?.recentOwned(actor!, groups.filter(group => group.role !== 'reader').map(group => group.id)), editorial?.tasks(actor!),
+      ]);
       return view('Workspace', html`${knowledgeSearchForm('/work/search', { combinedHome: true })}
+        ${editorialTasks(tasks ?? [])}
         ${recent?.length ? html`<section class="panel"><h2>Continue writing</h2><ul class="record-list">${recent.map(draft =>
           html`<li><a href="/work/drafts/${draft.id}">${draft.title}</a><span class="secondary">${groups.find(group => group.id === draft.group_id)?.name}</span></li>`)}</ul></section>` : ''}
         <div class="cols workspace-overview">
@@ -370,13 +361,20 @@ export function publishingBrowser(origin: URL, identity: Identity, { groups: gro
       const { candidate: selected, base: baseline } = comparison;
       const editable = (await groupService.groups(actor!)).some(item => item.id === group && item.role !== 'reader');
       const changes = baseline ? compareSections(baseline.markdown, selected.markdown) : [];
+      const reviews = await editorial?.status(editions.map(edition => edition.id));
+      const discussion = editorial && await editorial.hasDiscussion(actor!, { book: selected.book_id, edition: selected.id }, group);
       return view(selected.title, html`
+        ${reviews ? html`<div class="editorial-summary" aria-label="Editorial status">
+          <span class="role-label">${editorialStatus(reviews.get(selected.id))}</span>
+          ${discussion ? html`<a href="${editorialPath(selected.book_id, selected.id)}">Editorial review</a>` : ''}
+        </div>` : ''}
         ${editable && drafts && !baseline ? html`<form method="post" action="/work/drafts" class="book-revise-action">
           <input type="hidden" name="group" value="${group}"><input type="hidden" name="book" value="${selected.book_id}">
           <input type="hidden" name="base" value="${selected.id}"><button class="secondary-action">Revise edition</button>
         </form>` : ''}
         <nav class="panel edition-nav" aria-label="Editions"><h2>Editions</h2><ul class="record-list">${editions.map(edition =>
         html`<li><a href="?edition=${edition.id}" aria-current="${selected.id === edition.id ? 'page' : 'false'}">Edition ${edition.number}</a> <span class="secondary">· ${edition.id === current?.id ? 'Latest saved' : 'Earlier edition'}</span>
+        ${reviews?.has(edition.id) ? html`<span class="secondary"> · ${editorialStatus(reviews.get(edition.id))}</span>` : ''}
         ${selected.id !== edition.id ? html` · <a href="?edition=${selected.id}&amp;compare=${edition.id}">Compare</a>` : ''}</li>`)}</ul></nav>
         ${baseline ? html`<section class="panel comparison" aria-label="Edition comparison"><h2>Changes from edition ${baseline.number} to ${selected.number}</h2>
         ${changes.length ? changes.map(change => html`<section class="panel"><h3>${change.label}</h3><p class="secondary">${change.kind}</p>
@@ -412,7 +410,14 @@ export function publishingBrowser(origin: URL, identity: Identity, { groups: gro
       const id = params.id!;
       const selected = pins(await readForm(request));
       const release = await collectionService.stageRelease(actor!, id, selected);
-      return view(`Preview · ${release.entry.title}`, html`${await releaseReader(release, undefined, undefined, { group: release.entry.group_id })}<form method="post" action="/work/collections/${id}/publish">
+      const statuses = await editorial?.status(release.manifest.map(edition => edition.id));
+      return view(`Preview · ${release.entry.title}`, html`
+        ${statuses ? html`<section class="panel" aria-label="Editorial status"><h2>Editorial status</h2>
+          <ul class="record-list">${release.manifest.map(edition => html`<li>
+            <a href="${editorialPath(edition.book_id, edition.id)}">${edition.title} · Edition ${edition.number}</a>
+            <span class="secondary">${editorialStatus(statuses.get(edition.id))}</span>
+          </li>`)}</ul></section>` : ''}
+        ${await releaseReader(release, undefined, undefined, { group: release.entry.group_id })}<form method="post" action="/work/collections/${id}/publish">
         <input type="hidden" name="review" value="${release.reviewId}"><button type="submit">Publish this release</button></form>`, actor);
     },
     publishPublishingCollection: async ({ request, params, actor }) => {

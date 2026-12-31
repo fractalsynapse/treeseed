@@ -1,5 +1,5 @@
 version: 1
-digest: ce1b37fc6852840b22552ffb5eadcb185418b885fd5cc822d62043ec9b5aaaa1
+digest: 7d3fc82e5b128964ec934086158efb8f3c2a6309c47d3b1932f179a879e51f99
 name: publication
 plugins:
   - publishing-database
@@ -45,6 +45,7 @@ plugins:
   - publishing-transfers
   - publishing-accounts
   - publishing-evidence-operations
+  - publishing-editorial
   - publishing-notice-browser
   - publishing-access
   - default-workspace-access
@@ -52,6 +53,7 @@ plugins:
   - publishing-invitations
   - publishing-collections
   - default-invitation-delivery
+  - publishing-editorial-operations
   - workspace-account-assembly
   - default-workspace-sign-in
   - invitation-account-delivery
@@ -100,6 +102,8 @@ routes:
     pattern: /work/groups
   - id: set-publishing-group-member
     pattern: /work/groups/[group]/members
+  - id: publishing-editorial-review
+    pattern: /work/books/[book]/review
   - id: publishing-book
     pattern: /work/books/[book]
   - id: save-publishing-edition
@@ -143,6 +147,12 @@ operations:
     replace: false
   - id: changeDraftSectionEvidence
     owner: publishing-evidence-operations
+    replace: false
+  - id: getEditorialReview
+    owner: publishing-editorial-operations
+    replace: false
+  - id: recordEditorialFindings
+    owner: publishing-editorial-operations
     replace: false
   - id: listBookDrafts
     owner: publishing-drafts
@@ -214,6 +224,12 @@ operations:
     owner: publishing-workspace-web
     replace: false
   - id: publishingBook
+    owner: publishing-workspace-web
+    replace: false
+  - id: publishingEditorialReview
+    owner: publishing-workspace-web
+    replace: false
+  - id: changePublishingEditorialReview
     owner: publishing-workspace-web
     replace: false
   - id: savePublishingEdition
@@ -317,3 +333,5 @@ migrations:
     checksum: b2c384adef3f5083890850563d79fc301a1aceb5aabb70af1c3bcb8298ef13dd
   - id: publishing-drafts/024_publishing_draft_evidence_access.sql
     checksum: 50a281118d37429504ec9e4207f4034971a58fe9b933eb8298f8dbbcd963c90e
+  - id: publishing-editorial/025_publishing_editorial_reviews.sql
+    checksum: 1cec41491f86b78599a725575cd1f73bdc0fd306cd9e740f2fac785a7f5f5a1b

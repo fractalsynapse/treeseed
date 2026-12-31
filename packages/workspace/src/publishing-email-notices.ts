@@ -3,6 +3,7 @@ import type { Pool, PoolClient } from 'pg';
 import type { Actor } from '../../access/src/publishing-identity.ts';
 import { inTransaction } from '../../runtime/src/postgres.ts';
 import { PublishingError } from '../../runtime/src/record-input.ts';
+import { editorialPath, editorialTaskLabel } from '../../knowledge/src/editorial-contract.ts';
 import { standaloneWorkspaceId } from './working-groups.ts';
 
 export const notificationEvents = ['action-required', 'book-updated'] as const;
@@ -112,5 +113,51 @@ export async function sendBookNotifications(pool: Pool, origin: URL, send: (addr
       SET finished_at=CASE WHEN $3 THEN now() ELSE finished_at END,
           send_at=CASE WHEN $3 THEN send_at ELSE now()+interval '5 minutes' END
       WHERE owner_id=$1 AND edition_id=ANY($2::text[])`, [due.owner_id, rows.map(row => row.edition_id), delivered]);
+  });
+}
+
+export async function queueEditorialEmail(db: Query, task: string, recipient: string, book: string, group: string) {
+  await db.query(`INSERT INTO publishing_editorial_email (task_id,recipient_id,frequency,send_at)
+    SELECT $1,u.id,r.frequency,
+      CASE r.frequency
+        WHEN 'daily' THEN (date_trunc('day', now() AT TIME ZONE $5) + interval '1 day 9 hours') AT TIME ZONE $5
+        WHEN 'weekly' THEN (date_trunc('week', now() AT TIME ZONE $5) + interval '1 week 9 hours') AT TIME ZONE $5
+        ELSE now() END
+    FROM tree_users u JOIN publishing_notification_rules r ON r.owner_id=u.id
+    WHERE u.id=$2 AND r.event='action-required' AND (r.book_ids IS NULL OR $3=ANY(r.book_ids))
+      AND (u.administrator OR EXISTS (SELECT 1 FROM tree_members m WHERE m.user_id=u.id AND m.group_id::text=$4))
+    ON CONFLICT DO NOTHING`, [task, recipient, book, group, digestTimeZone()]);
+}
+
+export async function sendEditorialEmail(pool: Pool, origin: URL, send: (address: string, subject: string, text: string) => Promise<boolean>) {
+  await inTransaction(pool, async db => {
+    const { rows: [lock] } = await db.query<{ acquired: boolean }>('SELECT pg_try_advisory_xact_lock(1969253312) AS acquired');
+    if (!lock?.acquired) return;
+    const { rows: [due] } = await db.query<{ recipient_id: string; frequency: string }>(`SELECT recipient_id,frequency
+      FROM publishing_editorial_email WHERE finished_at IS NULL AND send_at<=now() ORDER BY send_at LIMIT 1`);
+    if (!due) return;
+    const { rows } = await db.query<{ id: string; eligible: boolean; email: string; book: string; edition: string;
+      number: number; title: string; kind: 'assigned' | 'changes-requested' }>(`
+      SELECT d.task_id AS id,u.email,t.book,t.edition,t.number,COALESCE(t.title,b.title) AS title,t.kind,
+        (t.id IS NOT NULL AND EXISTS (
+          SELECT 1 FROM publishing_notification_rules r WHERE r.owner_id=u.id AND r.event='action-required'
+            AND r.frequency=d.frequency AND (r.book_ids IS NULL OR t.book=ANY(r.book_ids)))
+          AND EXISTS (SELECT 1 FROM participant_identities i JOIN bundled_verified_addresses a ON a.identity_id=i.id
+            WHERE i.participant_id=u.id AND i.revoked_at IS NULL AND NOT i.restore_detached AND a.email=lower(u.email))) AS eligible
+      FROM publishing_editorial_email d JOIN tree_users u ON u.id=d.recipient_id
+        LEFT JOIN publishing_editorial_active_tasks t ON t.id=d.task_id
+        LEFT JOIN documents b ON b.id=t.book
+      WHERE d.recipient_id=$1 AND d.frequency=$2 AND d.finished_at IS NULL AND d.send_at<=now()
+      ORDER BY d.send_at,d.task_id LIMIT 100`, [due.recipient_id, due.frequency]);
+    const visible = rows.filter(row => row.eligible);
+    const subject = due.frequency === 'daily' ? 'Your daily TreeSeed review tasks'
+      : due.frequency === 'weekly' ? 'Your weekly TreeSeed review tasks' : 'TreeSeed review action required';
+    const body = visible.map(row =>
+      `${editorialTaskLabel(row.kind)}: ${row.title} · Edition ${row.number}\n${new URL(editorialPath(row.book, row.edition), origin).href}`).join('\n\n');
+    const delivered = !visible.length || await send(visible[0]!.email, subject, body);
+    await db.query(`UPDATE publishing_editorial_email
+      SET finished_at=CASE WHEN $2 THEN now() ELSE finished_at END,
+          send_at=CASE WHEN $2 THEN send_at ELSE now()+interval '5 minutes' END
+      WHERE task_id=ANY($1::uuid[])`, [rows.map(row => row.id), delivered]);
   });
 }

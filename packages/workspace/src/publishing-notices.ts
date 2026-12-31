@@ -7,7 +7,7 @@ import { publishingEmailRules, queueBookNotifications, sendBookNotifications } f
 import type { CollectionDelivery } from '../../publication/src/collections.ts';
 import { publishingOrigin } from '../../runtime/src/config.ts';
 import { pollTask } from '../../runtime/src/poll-task.ts';
-import { hostedAccountMail, localAccountMail } from '../../access/src/account-provider.ts';
+import { publishingNotificationSender } from './notification-sender.ts';
 
 export { publishingNoticeChoices } from './default-notice-policy.ts';
 
@@ -35,10 +35,8 @@ export default definePlugin({
   apply(ctx) {
     ctx.provide('publishingNotices', publishingNotices(ctx));
     const origin = publishingOrigin();
-    const { TREESEED_ACCOUNT_SMTP_URL: relay, TREESEED_ACCOUNT_MAIL_FROM: sender, TREESEED_ACCOUNT_MAIL_ORIGIN: inbox } = process.env;
-    const local = origin.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(origin.hostname);
-    const send = relay || sender ? hostedAccountMail(relay, sender, 'TreeSeed') : local && inbox ? localAccountMail(inbox, 'TreeSeed') : undefined;
-    if (send) ctx.effect(() => pollTask(() => sendBookNotifications(ctx.publishingDatabase, origin,
-      (address, subject, text) => send(address, { subject, text })), () => console.error('TreeSeed could not deliver book notifications.'), 1000));
+    const send = publishingNotificationSender(origin);
+    if (send) ctx.effect(() => pollTask(() => sendBookNotifications(ctx.publishingDatabase, origin, send),
+      () => console.error('TreeSeed could not deliver book notifications.'), 1000));
   },
 });

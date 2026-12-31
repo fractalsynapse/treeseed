@@ -62,6 +62,10 @@ patches:
         name: ../../packages/knowledge/src/evidence-operations.js
       - id: publishing-evidence-web
         name: ../../apps/web/src/publishing/evidence-feature.js
+      - id: publishing-editorial
+        name: ../../packages/knowledge/src/publishing-editorial.js
+      - id: publishing-editorial-operations
+        name: ../../packages/knowledge/src/editorial-operations.js
       - id: publishing-drafts
         name: ../../packages/knowledge/src/publishing-drafts.js
       - id: publishing-drafts-web

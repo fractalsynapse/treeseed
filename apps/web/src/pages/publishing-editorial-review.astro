@@ -1,0 +1,19 @@
+---
+import PublishingView from './PublishingView.astro';
+import PageTabs from '../../../../packages/ui/src/workspace/PageTabs.astro';
+import { loadPublishingView } from './publishing-view.ts';
+
+const operation = Astro.request.method === 'POST' ? 'changePublishingEditorialReview' : 'publishingEditorialReview';
+const view = await loadPublishingView<{ bookPath?: string; reviewPath?: string }>(
+  Astro.locals, operation, Astro.request, Astro.params, Astro.response,
+);
+if (view instanceof Response) return view;
+Astro.response.status = view.status;
+const tabs = view.bookPath && view.reviewPath ? [
+  { label: 'Book', href: view.bookPath },
+  { label: 'Review', href: view.reviewPath, current: true },
+] : undefined;
+---
+<PublishingView title={view.title} body={view.body} signedIn={view.signedIn}>
+  {tabs && <PageTabs slot="tabs" label="Book" {tabs} />}
+</PublishingView>

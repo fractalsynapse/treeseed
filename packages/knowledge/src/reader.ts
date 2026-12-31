@@ -25,6 +25,7 @@ export type PassageAnchor = { sectionId: string; start: number; end: number; quo
 
 export type ReaderOptions = {
   sectionNumbers?: boolean;
+  selectedSection?: string;
   evidence?: Readonly<Record<string, ReaderEvidence>>;
   sectionAnchors?: ReadonlyMap<number, string>;
   paragraphHeading?(paragraph: string): string | undefined;
@@ -99,7 +100,11 @@ export function renderBookMarkdown(text: string, idPrefix = '', options: ReaderO
       }
     }
   }
-  const html = tokens.map((token, index) => {
+  let selectedStart = options.selectedSection === initialId ? 0 : undefined;
+  let selectedEnd: number | undefined;
+  let incomingReferences = 0;
+  let selectedReferences = '';
+  const rendered = tokens.map((token, index) => {
     const position = positions.get(token);
     if (token.type === 'inline') {
       const inline = renderInline(evidence.inline(token.children ?? [], position?.id ?? active), markdown.options, {});
@@ -115,16 +120,32 @@ export function renderBookMarkdown(text: string, idPrefix = '', options: ReaderO
     const transition = heading && (token.type === 'heading_open' || token.type === 'paragraph_open');
     const references = transition ? sources() : '';
     if (transition) {
+      if (options.selectedSection && token.level === 0) {
+        if (selectedStart !== undefined && selectedEnd === undefined) {
+          selectedEnd = index;
+          selectedReferences = references;
+        }
+        if (heading === options.selectedSection) {
+          selectedStart = index;
+          selectedEnd = undefined;
+          incomingReferences = references.length;
+        }
+      }
       active = heading;
       if (idPrefix) token.attrSet('id', idPrefix + heading);
     }
     return references + (renderer.rules[token.type]?.(tokens, index, markdown.options, {}, renderer)
       ?? renderer.renderToken(tokens, index, markdown.options));
-  }).map((markup, index) => (anchorTokens.get(index)?.map(id => `<span id="${markdown.utils.escapeHtml(id)}"></span>`).join('') ?? '') + markup).join('') + sources();
+  }).map((markup, index) => (anchorTokens.get(index)?.map(id => `<span id="${markdown.utils.escapeHtml(id)}"></span>`).join('') ?? '') + markup);
+  const remainder = sources();
+  const html = rendered.join('') + remainder;
+  const selectedHtml = selectedStart === undefined ? undefined
+    : rendered.slice(selectedStart, selectedEnd).join('').slice(incomingReferences) +
+      (selectedEnd === undefined ? remainder : selectedReferences);
   const sections = new Map([...sectionBlocks].map(([id, section]) => [id, section.parts.join('\n')]));
   const titles = new Map(headings.map(({ id, title }) => [id, title]));
   const passages = [...sections].map(([id, text]) => ({ id, text, title: titles.get(id) ?? 'Opening text' }));
-  return { headings, sections, passages, initialId, html };
+  return { headings, sections, passages, initialId, html, selectedHtml };
 }
 
 export function matchesReaderPassage(markdown: string, anchor: PassageAnchor, options: ReaderOptions = {}) {

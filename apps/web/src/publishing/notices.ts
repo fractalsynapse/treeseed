@@ -4,6 +4,7 @@ import type { Context } from 'cordis';
 import type { NativeHandler } from '../../../../packages/sdk/src/sdk.ts';
 import { notificationEvents, notificationFrequencies, type NotificationRuleInput } from '../../../../packages/workspace/src/publishing-email-notices.ts';
 import { PublishingError } from '../../../../packages/runtime/src/record-input.ts';
+import { editorialTasks, type ReviewTask } from './editorial.ts';
 import { readAccountJson } from './account.ts';
 
 export function noticeBrowser(origin: URL, notices: Context['publishingNotices'], identity: Awaited<ReturnType<typeof publishingIdentity>>,
@@ -42,7 +43,7 @@ export function noticeBrowser(origin: URL, notices: Context['publishingNotices']
     },
   };
   return { handlers, preferences: (actor: Actor) => notices.readPreferences(actor), options: publishingNoticeChoices,
-    async page(request: Request, actor: Actor) {
+    async page(request: Request, actor: Actor, tasks: ReviewTask[] = []) {
       if (request.method === 'POST') {
         const data = await request.formData();
         const event = data.get('notice');
@@ -51,7 +52,7 @@ export function noticeBrowser(origin: URL, notices: Context['publishingNotices']
       }
       const unread = new URL(request.url).searchParams.get('view') === 'unread';
       const feed = await notices.feed(actor, unread);
-      return Response.json({ title: 'Notices', body: '', signedIn: true, unread,
+      return Response.json({ title: 'Notices', body: String(await editorialTasks(tasks)), signedIn: true, unread,
         items: feed.map(item => ({
           id: item.id, title: item.title, topicLabel: item.topic === 'published' ? 'Published' : 'Withdrawn',
           createdAt: item.recorded_at, timeLabel: new Date(item.recorded_at).toLocaleDateString('en-US'),
