@@ -483,6 +483,75 @@ tools:
       properties:
         ok: {const: true}
         result: {$ref: 'openapi.yaml#/components/schemas/PublishingEditorialFindingsReceipt'}
+  findCollectionEditions:
+    operationId: findCollectionEditions
+    uiRoute: publishing-collection
+    description: Find exact editions available in the working group of the granted collection.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+    argumentBindings: {id: path:id, q: query:q, page: query:page, book: query:book}
+    annotations: {readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [id]
+      properties:
+        id: {type: string, format: uuid}
+        q: {type: string, maxLength: 160}
+        page: {type: integer, minimum: 1, maximum: 10000}
+        book: {type: string, format: uuid}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/CollectionProposalDiscovery'}
+  validateCollectionManifest:
+    operationId: validateCollectionManifest
+    uiRoute: publishing-collection
+    description: Validate the proposed exact ordering and release base before saving.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+    argumentBindings: {id: path:id, proposal: body:proposal}
+    annotations: {readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [id, proposal]
+      properties:
+        id: {type: string, format: uuid}
+        proposal: {$ref: 'openapi.yaml#/components/schemas/CollectionProposalInput'}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/CollectionProposalValidation'}
+  saveCollectionProposal:
+    operationId: saveCollectionProposal
+    uiRoute: publishing-collection
+    description: Save a private proposal under a named collection grant. Reuse the request identifier for retries.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+    argumentBindings: {id: path:id, request: body:request, proposal: body:proposal}
+    annotations: {readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [id, request, proposal]
+      properties:
+        id: {type: string, format: uuid}
+        request: {type: string, format: uuid}
+        proposal: {$ref: 'openapi.yaml#/components/schemas/CollectionProposalInput'}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/CollectionProposalSaveResult'}
 resources:
   exact_release:
     name: Exact publishing release

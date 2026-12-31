@@ -200,7 +200,7 @@ Default to the latest edition. Selecting `?edition=` pins the reader. The compar
 
 `GET /work/collections/{id}` · Scoped reader, editor, publisher, or administrator · `publishingCollection`
 
-Group editors can create the collection and supply a unique public slug. Publishers and installation administrators can number the editions starting at 1 and enter review. Other group members can inspect release history. Published entries link to exact editions. Withdrawn entries show their status in history without a public link. A withdrawal applies to the selected release only.
+Group editors can create the collection and supply a unique public slug. Editors and publishers can assemble a private proposal. The publish role is required to open its release preview. Other group members can inspect release history. Published entries link to exact editions. Withdrawn entries show their status in history without a public link. A withdrawal applies to the selected release only.
 
 | State | Start and action | Check |
 | --- | --- | --- |
@@ -209,6 +209,17 @@ Group editors can create the collection and supply a unique public slug. Publish
 | Slug already taken | Create a second collection with the same slug. | HTTP 409. The original address remains assigned. |
 
 [Collection artwork](mockups/README.md#discover-read-and-publish) · [Collection fixture](../tests/publishing/page-states.test.mts)
+
+### Private collection proposal
+
+| Entry | Authority and contract | Acceptance |
+| --- | --- | --- |
+| Build a release | `publishingCollection` shows the builder to group editors and publishers. Native `publishing-proposal-data` and `publishing-proposal-change` use `/work/collections/{id}/proposal-data`. Requests are session scoped and writes require the application origin. | Start with the current available release order or the imported order for a never-published collection. Search exact editions, add or replace one book at a time, and reorder with drag or arrow keys. Save a private note with the exact ordered selection. |
+| Save and validate | One shared private proposal per collection. Saves use the expected proposal revision and exact base release including withdrawal state. An explicit update to the latest base keeps the selection. | A blocker prevents a save or preview. Blockers cover empty or duplicate books, unavailable editions, missing pinned evidence, and stale data. Warnings identify omitted related editions and evidence that stays private. |
+| Preview | `previewPublishingCollection` accepts the saved proposal revision. It validates the saved order again and stages the existing exact reader preview for a publisher. | Preview order matches the saved revision. Editing the proposal or changing its release base makes an unconfirmed preview stale. Successful release-confirmation retries return the same exact release. Existing direct edition submissions keep their separate contract. |
+| Agents | `findCollectionEditions`, `validateCollectionManifest`, and `saveCollectionProposal` require an explicit named 24-hour collection grant from a current group editor or publisher. | Search returns edition metadata and private proposal state for that collection. An agent save has a request identifier and retries return its receipt. Revocation and sponsor role loss end access. Agents cannot preview or publish through this grant. |
+
+The **Assemble a collection for release** Explorer workflow covers selecting, reordering, warning review, and reopening a saved proposal. Proposals appear only in authorized workspace and MCP requests.
 
 ### Release review
 
