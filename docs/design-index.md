@@ -97,6 +97,8 @@ The People tab at `/work/groups/{group}?tab=people` shows requests and grants fo
 
 The browser submits `changePublishingAgentAccess` to `POST /work/groups/{group}/agent-access`. The cookie session, origin, CSRF token, expected revision and request key bind the decision. The stock installation starts with no enrolled agents. Each enrolled service identity is bound to a named agent and one sponsor by the installation configuration.
 
+[Agent access fixture](../tests/publishing/agent-access.test.mts) · [Enrollment and transport](architecture.md#standalone-agent-access)
+
 | State | Start and action | Check |
 | --- | --- | --- |
 | Empty group and reader group | Compare an empty group as administrator with a populated group as assigned reader. | The reader sees books and exports. Editing and group administration controls are absent. |

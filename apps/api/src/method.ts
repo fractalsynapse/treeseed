@@ -32,6 +32,8 @@ export function operationMethod(contracts: ApprovedContracts, id: string) {
 
   const request = raw.requestBody as (JsonContent & { required?: boolean }) | undefined;
   const body = request?.content?.['application/json']?.schema;
+  const pngBody = Boolean(request?.content?.['image/png']);
+  const xmlBody = Boolean(request?.content?.['application/xml']);
   const result = response.content?.['application/json']?.schema;
   const parameterTypes = (where: Parameter['in']) => new Map(parameters.filter(({ in: location }) => location === where)
     .map(({ name, schema }) => [name, schemaType(contracts.components, schema)]));
@@ -45,9 +47,9 @@ export function operationMethod(contracts: ApprovedContracts, id: string) {
 
   return {
     ...mapped, parameters, parameterChecks, queryTypes: parameterTypes('query'), headerTypes: parameterTypes('header'), status: Number(status), responseHeaders,
-    requiredBody: request?.required ?? false,
-    pngBody: Boolean(request?.content?.['image/png']),
-    xmlBody: Boolean(request?.content?.['application/xml']),
+    requiredBody: Boolean(request?.required && (body !== undefined || pngBody || xmlBody)),
+    pngBody,
+    xmlBody,
     validateBody: body === undefined ? undefined : compileSchema(contracts.bundle(body)),
     validateResult: result === undefined ? undefined : compileSchema(contracts.bundle(result)),
   };

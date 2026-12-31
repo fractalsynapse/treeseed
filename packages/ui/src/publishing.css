@@ -142,6 +142,9 @@
 .rail-collapsed .rail-label { display: none; }
 .workspace-rail .shell-tooltip { inset-block-start: 3px; inset-inline: calc(100% + 5px) auto; }
 .rail-collapsed .workspace-rail a:is(:hover, :focus-visible) .shell-tooltip { display: block; }
+.workspace-tabs { display: flex; flex-wrap: wrap; gap: 0 18px; border-bottom: 1px solid var(--divider); margin-block-end: 18px; }
+.workspace-tabs a { display: inline-grid; align-items: center; min-height: 44px; color: var(--text); text-decoration: none; border-bottom: 2px solid transparent; font-weight: 650; }
+.workspace-tabs a:hover, .workspace-tabs a[aria-current="page"] { color: var(--primary); border-bottom-color: currentColor; }
 
 .panel {
   min-width: 0;
@@ -394,3 +397,10 @@ button:hover { background: var(--primary-hover); }
 .notice-rule-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; overflow-wrap: anywhere; }
 .notice-rule-row .profile-actions { margin-top: 0; }
 .notice-preference-form input[type='checkbox'] { width: 18px; height: 18px; min-height: 0; padding: 0; accent-color: var(--primary); }
+
+.agent-facts { display: grid; gap: 8px 20px; grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr)); }
+.agent-facts dt { font-weight: 650; }
+.agent-facts dd { margin: 0; color: var(--secondary); overflow-wrap: anywhere; }
+.agent-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.agent-access-list li { padding-block: 12px; overflow-wrap: anywhere; }
+.agent-access-list form { width: min(100%, 440px); }

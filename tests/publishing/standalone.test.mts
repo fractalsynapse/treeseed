@@ -162,8 +162,10 @@ test('a group publishes exact linked editions and withdraws their public release
     await submit(admin, groupUrl + '/members', { email: 'reader@treeseed.local', role: 'reader' });
     assert.equal((await reader.request.get(groupUrl)).status(), 200);
     await admin.goto(groupUrl);
-    await admin.getByText('reader@treeseed.local · reader', { exact: true }).waitFor();
     await captureMockup(admin, 'working-group-empty');
+    await admin.getByRole('link', { name: 'People', exact: true }).click();
+    await admin.getByText('reader@treeseed.local · reader', { exact: true }).waitFor();
+    await captureMockup(admin, 'working-group-people');
     await submit(reader, '/work/books', { group, title: 'Denied', markdown: '# Denied' }, 403);
 
     const book = await submit(admin, '/work/books', { group, title: 'Handbook', markdown: '# Welcome\n\nOriginal wording' });

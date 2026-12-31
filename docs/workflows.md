@@ -57,11 +57,13 @@ Open **Account** from the TreeSeed workspace. TreeSeed owns the forms, session c
 | Search private books | Open **Search books** from the workspace. Search saved titles or Markdown and optionally filter to an assigned working group. | Results identify exact editions the user may read and link to their private readers. Page links are tied to the current search, user, and access scope. |
 | Find work | Open `/work`. Choose a working group to reach its books, or go directly to a collection from the workspace list. | The workspace shows assigned groups, each role, and collections in the visible groups. It has empty states for both lists. |
 | Create a working group | As installation administrator, enter a group name in **Workspace → Working groups**, then choose **Create group**. | The new group appears in the workspace. An existing name produces a conflict. |
-| Open a working group | Select a group at `/work/groups/{group}`. | See the current edition of each book and an empty state before the first book. The group shows authoring and collection creation to editors and publishers, and group access controls to the installation administrator. |
-| Grant group access | As installation administrator, find **Group access** on the group page. Enter the participant's verified email and choose reader, editor, or publisher. | The group and its records appear in that participant's workspace. The participant must have completed a TreeSeed sign-in first. This form grants access to an existing account and sends no invitation. |
+| Open a working group | Select a group at `/work/groups/{group}`. | Books shows the current edition of each book and authoring controls for editors and publishers. People shows group access and sponsored agent requests. |
+| Grant group access | As installation administrator, open **People → Group access**. Enter the participant's verified email and choose reader, editor, or publisher. | The signed-in participant gains the selected group role. Use Manage invitations to invite someone by email. |
 | Change or revoke group access | Enter the same participant's email and save another role or **remove**. | The next private request uses the changed authority. Removing access from one group leaves other groups and public releases available under their own rules. |
+| Approve or deny an agent request | Open **People → Agent access**, or follow the agent's review link. Check the named agent, purpose and exact edition. Choose when access expires, then grant access or deny the request. | The agent checks the decision through MCP. A one-time grant permits one successful read with retries for the same request. |
+| Revoke an agent's access | In People, select **Revoke access** beside the agent and book. Enter a reason and confirm. | Subsequent calls using that grant fail immediately, including retries. The decision and reason remain available in People. |
 
-[Workspace and group handlers](../apps/web/src/publishing/browser.ts)
+[Workspace and group handlers](../apps/web/src/publishing/browser.ts) · [Agent access contract](design-index.md#agent-access)
 
 ## Books and editions
 

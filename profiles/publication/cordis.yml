@@ -180,5 +180,7 @@ patches:
         name: ../../packages/workspace/src/capability-grant-operations.js
       - id: sponsored-grant-operations
         name: ../../packages/access/src/sponsored-grant-operations.js
+      - id: publishing-agent-access
+        name: ../../packages/access/src/publishing-agent-access.js
       - id: publishing-invitations
         name: ../../packages/workspace/src/publishing-invitations.js

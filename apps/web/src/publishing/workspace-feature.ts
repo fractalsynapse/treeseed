@@ -14,6 +14,8 @@ const workspaceAdapters = (ctx: Context) => ({
   transfers: ctx.publishingTransfers,
   signIn: ctx.workspaceSignIn,
   knowledgePage: ctx.treeseedProfile.routes.some(route => route.id === 'publishing-knowledge'),
+  agentAccess: ctx.get('publishingAgentAccess'),
+  access: ctx.get('publishingAccess'),
 });
 
 export default definePlugin({
@@ -27,6 +29,7 @@ export default definePlugin({
   routes: [
     {id: 'workspace', fallback: true, forOperation: 'workspace', pattern: '/work', entrypoint: './../pages/workspace.astro'},
     {id: 'publishing-group', pattern: '/work/groups/[group]', entrypoint: './../pages/publishing-group.astro'},
+    {id: 'publishing-agent-access', pattern: '/work/groups/[group]/agent-access', entrypoint: './../pages/change-publishing-agent-access.astro'},
     {id: 'create-publishing-group', pattern: '/work/groups', entrypoint: './../pages/create-publishing-group.astro'},
     {id: 'set-publishing-group-member', pattern: '/work/groups/[group]/members', entrypoint: './../pages/set-publishing-group-member.astro'},
     {id: 'publishing-book', pattern: '/work/books/[book]', entrypoint: './../pages/publishing-book.astro'},
@@ -37,7 +40,7 @@ export default definePlugin({
     {id: 'publish-publishing-collection', pattern: '/work/collections/[id]/publish', entrypoint: './../pages/publish-publishing-collection.astro'},
     {id: 'withdraw-publishing-collection', pattern: '/work/collections/[id]/withdraw', entrypoint: './../pages/withdraw-publishing-collection.astro'},
   ],
-  operations: publishingPageOperations(['workspace', 'publishingGroup', 'createPublishingGroup', 'setPublishingGroupMember', 'publishingBook', 'savePublishingEdition', 'publishingCollection', 'createPublishingCollection', 'previewPublishingCollection', 'publishPublishingCollection', 'withdrawPublishingCollection'], workspaceAdapters),
+  operations: publishingPageOperations(['workspace', 'publishingGroup', 'changePublishingAgentAccess', 'createPublishingGroup', 'setPublishingGroupMember', 'publishingBook', 'savePublishingEdition', 'publishingCollection', 'createPublishingCollection', 'previewPublishingCollection', 'publishPublishingCollection', 'withdrawPublishingCollection'], workspaceAdapters),
   native,
   nativeHandlers: publishingNativeHandlers(native, workspaceAdapters),
 });

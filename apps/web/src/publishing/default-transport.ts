@@ -8,6 +8,7 @@ import { KnowledgeFileError } from '../../../../packages/knowledge/src/xml/read.
 import { validBrowserCsrf } from '../../../../packages/access/src/session-tokens.ts';
 import type {} from '../../../../packages/access/src/default-workspace-access.ts';
 import { createWorkspaceTransport } from '../../../api/src/workspace-transport.ts';
+import { PublishingAgentProblem, type PublishingAgent } from '../../../../packages/access/src/publishing-agent-access.ts';
 
 export default definePlugin({
   transport(ctx): TransportPolicy<never> {
@@ -23,7 +24,8 @@ export default definePlugin({
       const actor = methods?.get(id)?.operation['x-policy'].actor;
       return actor && actor !== 'public' && actor !== 'browser_context';
     };
-    type Actor = NonNullable<Awaited<ReturnType<NonNullable<ReturnType<typeof access>>['workspaceActor']>>>;
+    type Human = NonNullable<Awaited<ReturnType<NonNullable<ReturnType<typeof access>>['workspaceActor']>>>;
+    type Actor = Human | PublishingAgent;
     function access() { return ctx.get('publishingAccess'); }
     const transport: TransportPolicy<Actor> = {
       origin,
@@ -34,13 +36,14 @@ export default definePlugin({
         authorize(method, actor) {
           if (!protectedActor(method.operation.operationId)) return;
           const policy = method.operation['x-policy'];
-          if (!actor) throw new RequestProblem(401, 'invalid_request', 'Sign in to continue.');
-          if (policy.actor === 'integration' || !actor.capabilities.includes(policy.capability)) {
+          if (!actor) throw new RequestProblem(401, 'invalid_request', policy.actor === 'scoped_agent' ? 'An enrolled agent is required.' : 'Sign in to continue.');
+          if (policy.actor === 'integration' || (policy.actor === 'scoped_agent') !== (actor.kind === 'agent') ||
+              !actor.capabilities.some(capability => capability === policy.capability)) {
             throw new RequestProblem(403, 'invalid_request', 'This capability is unavailable to the current participant.');
           }
         },
         verifyRequest(method, actor, input) {
-          if (!actor || method.operation['x-policy'].effect === 'read') return;
+          if (actor?.kind !== 'human' || method.operation['x-policy'].effect === 'read') return;
           const submitted = input.header['X-CSRF-Token'];
           if (!validBrowserCsrf(actor.csrfToken, typeof submitted === 'string' ? submitted : null)) {
             throw new RequestProblem(403, 'invalid_request', 'The browser proof is invalid.');
@@ -63,7 +66,19 @@ export default definePlugin({
       },
       mcp: {
         path: '/mcp', name: 'treeseed', version: '0.1.0', origin,
-        problem: error => error instanceof PublishingError ? { message: error.message } : undefined,
+        async actor(request) {
+          if (!request.headers.has('Authorization')) return null;
+          return await ctx.get('publishingAgentAccess')?.identify(request) ?? new Response(null, {
+            status: 401, headers: { 'WWW-Authenticate': 'Bearer realm="treeseed-mcp"' },
+          });
+        },
+        discover: (actor, capability) => capability !== 'agent:access' || actor?.kind === 'agent',
+        problem: error => error instanceof PublishingAgentProblem ? { code: error.code, message: error.message }
+          : error instanceof PublishingError || error instanceof RequestProblem ? {
+            code: error.status === 404 ? 'not_found' : error.status === 409 ? 'conflict'
+              : error.status === 401 ? 'unauthenticated' : error.status === 403 ? 'not_authorized' : 'invalid_input',
+            message: error.message,
+          } : undefined,
       },
     };
     return transport as TransportPolicy<never>;

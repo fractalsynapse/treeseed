@@ -4,8 +4,3 @@ const { label, tabs } = Astro.props as { label: string; tabs: readonly { label: 
 <nav class="workspace-tabs" aria-label={label}>
   {tabs.map(tab => <a href={tab.href} aria-current={tab.current ? 'page' : undefined}>{tab.label}</a>)}
 </nav>
-<style>
-  .workspace-tabs { display: flex; flex-wrap: wrap; gap: 0 18px; border-bottom: 1px solid var(--divider); margin-block-end: 18px; }
-  a { display: inline-grid; align-items: center; min-height: 44px; color: var(--text); text-decoration: none; border-bottom: 2px solid transparent; font-weight: 650; }
-  a:hover, a[aria-current="page"] { color: var(--primary); border-bottom-color: currentColor; }
-</style>

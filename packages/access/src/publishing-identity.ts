@@ -15,7 +15,8 @@ import { participantIdentities } from './participant-identities.ts';
 export const publishingBrokerClaim = 'treeseed_provider';
 
 export function publishingIdentityDestination(value?: string) {
-  return value && /^\/work\/invitations\/[0-9a-f-]{36}$/.test(value) ? value : '/work';
+  return value && (/^\/work\/invitations\/[0-9a-f-]{36}$/.test(value) ||
+    /^\/work\/groups\/[0-9a-f-]{36}\?tab=people(?:&request=[0-9a-f-]{36})?$/.test(value)) ? value : '/work';
 }
 
 export type Actor = { id: string; email: string; administrator: boolean };

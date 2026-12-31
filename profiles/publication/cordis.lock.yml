@@ -1,5 +1,5 @@
 version: 1
-digest: c8b1b59a5ae266ea381b48c7bd2599d5fef3c2cb580fa80e62d2e075997d5462
+digest: 85aff149930e100e9ac8630d0da157a911d7b4afebb76a7966767c8afd3a7d4b
 name: publication
 plugins:
   - publishing-database
@@ -39,6 +39,7 @@ plugins:
   - workspace-notice-operations
   - default-public-record-policy
   - identity-connection-operations
+  - publishing-agent-access
   - publishing-transfers
   - publishing-accounts
   - publishing-notice-browser
@@ -74,6 +75,8 @@ routes:
     pattern: /work
   - id: publishing-group
     pattern: /work/groups/[group]
+  - id: publishing-agent-access
+    pattern: /work/groups/[group]/agent-access
   - id: create-publishing-group
     pattern: /work/groups
   - id: set-publishing-group-member
@@ -132,6 +135,9 @@ operations:
   - id: publishingGroup
     owner: publishing-workspace-web
     replace: false
+  - id: changePublishingAgentAccess
+    owner: publishing-workspace-web
+    replace: false
   - id: createPublishingGroup
     owner: publishing-workspace-web
     replace: false
@@ -180,6 +186,18 @@ operations:
   - id: getPublishedRelease
     owner: published-collection-operations
     replace: false
+  - id: getMyGrant
+    owner: publishing-agent-access
+    replace: false
+  - id: requestAgentScope
+    owner: publishing-agent-access
+    replace: false
+  - id: getAgentScopeRequest
+    owner: publishing-agent-access
+    replace: false
+  - id: getAgentEdition
+    owner: publishing-agent-access
+    replace: false
 migrations:
   - id: publishing-database/001_publishing_core.sql
     checksum: 1f413cf1feb8f6bd45fa7004c663df042f4c1e63a986e368bf7154242227f475
@@ -209,3 +227,5 @@ migrations:
     checksum: aa0ebb7dd29c92ca80560f0775f3f61941427273368eaed7f10069d0013c79f2
   - id: publishing-notice-browser/018_publishing_notification_rules.sql
     checksum: ee256ccc2e3ac70fe38969c8891c8d37bf75ce2f5a612e8bba4a0b5593c4e77a
+  - id: publishing-agent-access/019_publishing_agent_access.sql
+    checksum: de684ffb501ed78407b34ea11189d6a540555bc82872c7628435a4afa3ba6f17

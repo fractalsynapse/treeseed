@@ -4,7 +4,7 @@ import { parse } from 'hono/utils/cookie';
 import type { NativeHandler } from '../../../../packages/sdk/src/sdk.ts';
 import { html } from 'hono/html';
 import { readFileSync } from 'node:fs';
-import type { publishingIdentity } from '../../../../packages/access/src/publishing-identity.ts';
+import { publishingIdentityDestination, type publishingIdentity } from '../../../../packages/access/src/publishing-identity.ts';
 import type { Context } from 'cordis';
 import type { PublishingPresentation } from '../../../../packages/ui/src/presentation.ts';
 import { editionComparison, markdownHeaders } from '../../../../packages/knowledge/src/editions.ts';
@@ -24,6 +24,9 @@ import { publicReaderDestination } from '../../../../packages/publication/src/pu
 import { accountBrowser } from './account.ts';
 import type {} from '../../../../packages/access/src/publishing-accounts.ts';
 import { knowledgeBrowser, knowledgePath, type BrowserKnowledgeExchange } from './knowledge.ts';
+import { publishingAgentPeople } from './agent-access.ts';
+import { agentPeoplePath } from '../../../../packages/access/src/publishing-agent-access.ts';
+import type {} from '../../../../packages/access/src/default-workspace-access.ts';
 
 type Identity = Awaited<ReturnType<typeof publishingIdentity>>;
 type Services = { groups: WorkingGroups; books: PublishingBooks; collections: PublishingCollections };
@@ -36,6 +39,8 @@ export type BrowserAdapters = {
   signIn: Context['workspaceSignIn'];
   knowledge: BrowserKnowledgeExchange;
   knowledgePage: boolean;
+  agentAccess: Context['publishingAgentAccess'];
+  access: Context['publishingAccess'];
 };
 type Fields = Record<string, string | File | (string | File)[]>;
 
@@ -80,7 +85,7 @@ async function readForm(request: Request): Promise<Fields> {
 }
 
 export function publishingBrowser(origin: URL, identity: Identity, { groups: groupService, books: bookService, collections: collectionService }: Services,
-  presentation: PublishingPresentation, { transfers, accounts, branding, search, notices, signIn, knowledge, knowledgePage }: Partial<BrowserAdapters>) {
+  presentation: PublishingPresentation, { transfers, accounts, branding, search, notices, signIn, knowledge, knowledgePage, agentAccess, access }: Partial<BrowserAdapters>) {
   const { css, editor, page, releaseReader } = presentation;
   const sessionName = 'treeseed_session';
   const signInCookies = browserSignInCookies(origin, { proof: 'treeseed_signin', session: sessionName });
@@ -104,6 +109,7 @@ export function publishingBrowser(origin: URL, identity: Identity, { groups: gro
   const notice = notices && noticeBrowser(origin, notices, identity, request => cookie(request, sessionName));
   const transferPage = transfers && transferBrowser(groupService, bookService, transfers, view);
   const groupKnowledge = knowledge && knowledgeBrowser(groupService, knowledge, view);
+  const people = agentAccess && access && publishingAgentPeople(agentAccess, access);
   function requireAdapter<T>(adapter: T | undefined, name: keyof BrowserAdapters): T {
     if (!adapter) throw new Error(`The publishing browser requires the ${name} adapter.`);
     return adapter;
@@ -183,12 +189,36 @@ export function publishingBrowser(origin: URL, identity: Identity, { groups: gro
       const group = params.group!;
       const form = await readForm(request);
       await groupService.setMember(actor!, group, field(form, 'email'), field(form, 'role'));
-      return redirect(`/work/groups/${group}`, 303);
+      const destination = field(form, 'return') === 'people' ? agentPeoplePath(group) : `/work/groups/${group}`;
+      return redirect(destination, 303);
+    },
+    changePublishingAgentAccess: async ({ request, params, actor }) => {
+      try {
+        return await requireAdapter(people, 'agentAccess').submit(request, params.group!);
+      } catch (error) {
+        if (!(error instanceof PublishingError)) throw error;
+        return view('Agent access', html`<p role="alert">${error.message}</p>
+          <a href="${agentPeoplePath(params.group!)}">Back to People</a>`, actor, error.status);
+      }
     },
     publishingGroup: async ({ request, params, actor }) => {
       const groupId = params.group!;
+      const group = (await groupService.groups(actor!)).find(item => item.id === groupId);
+      if (!group) throw new PublishingError(404, 'Record unavailable.');
+      const groupPath = `/work/groups/${group.id}`;
+      const query = new URL(request.url).searchParams;
+      if (query.get('tab') === 'people') {
+        return view(group.name, html`
+          ${query.has('request') ? '' : actor!.administrator ? html`<form method="post" action="${groupPath}/members" class="panel form">
+            <h2>Group access</h2><p><a href="${groupPath}/invitations">Manage invitations</a></p>
+            <ul class="record-list">${(await groupService.roster(actor!, group.id)).map(member => html`<li>${member.email} · ${member.role}</li>`)}</ul>
+            <input type="hidden" name="return" value="people"><label>Verified email<input name="email" type="email" required></label>
+            <label>Role<select name="role"><option>reader</option><option>editor</option><option>publisher</option><option>remove</option></select></label>
+            <button type="submit">Save group access</button></form>`
+            : html`<section class="panel"><h2>Your group access</h2><p class="role-label">${group.role}</p></section>`}
+          ${people && await people.panel(request, group.id)}`, actor);
+      }
       const editions = await bookService.groupEditions(actor!, groupId);
-      const group = (await groupService.groups(actor!)).find(item => item.id === groupId)!;
       const books = editions.filter(edition => !editions.some(other => other.book_id === edition.book_id && other.number > edition.number));
       return view(group.name, html`<section class="panel"><h2>Books</h2><p><a href="/work/transfers?group=${groupId}">Import and export</a>${knowledgePage
         ? html` · <a href="${knowledgePath(groupId)}">Knowledge marketplace</a>` : ''}</p>
@@ -199,11 +229,6 @@ export function publishingBrowser(origin: URL, identity: Identity, { groups: gro
           <div class="group-side"><form method="post" action="/work/collections" class="panel form"><h2>New collection</h2>
           <input type="hidden" name="group" value="${group.id}"><label>Title<input name="title" required></label>
           <label>Public slug<input name="slug" required></label><button type="submit">Create collection</button></form>
-          ${actor!.administrator ? html`<form method="post" action="/work/groups/${group.id}/members" class="panel form">
-          <h2>Group access</h2><p><a href="/work/groups/${group.id}/invitations">Manage invitations</a></p>
-          <ul class="record-list">${(await groupService.roster(actor!, group.id)).map(member => html`<li>${member.email} · ${member.role}</li>`)}</ul><label>Verified email<input name="email" type="email" required></label><label>Role<select name="role">
-          <option>reader</option><option>editor</option><option>publisher</option><option>remove</option></select></label>
-          <button type="submit">Save group access</button></form>` : ''}
           </div></div>` : ''}`, actor);
     },
     savePublishingEdition: async ({ request, params, actor }) => {
@@ -326,9 +351,13 @@ export function publishingBrowser(origin: URL, identity: Identity, { groups: gro
       return actor ? requireAdapter(transfers, 'transfers').preview(actor, id) : null;
     },
     operations: Object.fromEntries(Object.entries(operations).map(([id, handle]) => [id, secure(async (request, params) => {
-      const path = new URL(request.url).pathname;
+      const url = new URL(request.url);
+      const path = url.pathname;
       const actor = path === '/work' || path.startsWith('/work/') ? await identity.actor(cookie(request, sessionName)) : undefined;
-      if ((path === '/work' || path.startsWith('/work/')) && !actor) return redirect('/auth/sign-in', 303);
+      if ((path === '/work' || path.startsWith('/work/')) && !actor) {
+        const resume = publishingIdentityDestination(path + url.search);
+        return redirect(resume === '/work' ? '/auth/sign-in' : '/auth/sign-in?' + new URLSearchParams({ continue: resume }), 303);
+      }
       return handle({ request, params: { ...params }, actor });
     })])),
     native: Object.fromEntries(Object.entries(assetsAndIdentity).map(([id, handle]) => [id, secure(handle)])),

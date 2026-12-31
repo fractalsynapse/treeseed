@@ -2,8 +2,8 @@
 set -eu
 publishing_suite=${1:-full}
 case "$publishing_suite" in
-  full|light|accounts|workspace-access|backup-source|backup-restore|knowledge) ;;
-  *) echo 'Use audit:publishing with full, light, accounts, workspace-access, backup-source, backup-restore, or knowledge.' >&2; exit 2 ;;
+  full|light|accounts|agent-access|workspace-access|backup-source|backup-restore|knowledge) ;;
+  *) echo 'Use audit:publishing with full, light, accounts, agent-access, workspace-access, backup-source, backup-restore, or knowledge.' >&2; exit 2 ;;
 esac
 audit_begin treeseed
 TREESEED_PORT=${TREESEED_AUDIT_PORT:-24324}
@@ -15,6 +15,7 @@ TREESEED_DATABASE_PASSWORD=local-treeseed-database
 TREESEED_KEYCLOAK_PASSWORD=local-keycloak-database
 TREESEED_POSTGRES_PASSWORD=local-postgres-admin
 TREESEED_IMAGE=${TREESEED_AUDIT_IMAGE:-treeseed-local:development}
+TREESEED_MCP_AGENTS=
 TREESEED_OIDC_BROKERS='
 audit:
   issuer: https://broker.example.test/realms/audit
@@ -22,7 +23,7 @@ audit:
   credentialRef: audit-credential
   label: Audit identity broker
 '
-export TREESEED_OIDC_BROKERS
+export TREESEED_OIDC_BROKERS TREESEED_MCP_AGENTS
 export TREESEED_PORT TREESEED_IDENTITY_PORT TREESEED_MAIL_PORT TREESEED_ADMIN_EMAIL TREESEED_KEYCLOAK_ADMIN_PASSWORD
 export TREESEED_DATABASE_PASSWORD TREESEED_KEYCLOAK_PASSWORD TREESEED_POSTGRES_PASSWORD TREESEED_IMAGE
 case "$publishing_suite" in
@@ -37,16 +38,11 @@ audit_build "${TREESEED_AUDIT_IMAGE:-}"
 if [ "$publishing_suite" = knowledge ]; then
   . "$PWD/tests/publishing/knowledge-audit.sh"
 fi
-audit_up
 export TREESEED_ACCEPTANCE_PROJECT=$audit_project
 export TREESEED_ACCEPTANCE_ORIGIN=http://127.0.0.1:$TREESEED_PORT
 export TREESEED_ACCEPTANCE_IDENTITY_ORIGIN=http://127.0.0.1:$TREESEED_IDENTITY_PORT
 export TREESEED_ACCEPTANCE_MAIL_ORIGIN=http://127.0.0.1:$TREESEED_MAIL_PORT
-node --test tests/publishing/smoke.test.mts
-if [ "$publishing_suite" = light ]; then exit 0; fi
-stack run --rm --no-deps -e TREESEED_ISOLATED_ACCEPTANCE=1 \
-  -v "$PWD/packages/runtime:/app/packages/runtime:ro" \
-  app node --test packages/runtime/tests/idempotency.integration.test.ts
+
 seed_users() {
   stack exec -T -e "TREESEED_SEED_PROVIDER_REVIEW=${TREESEED_MOCKUP_DIRECTORY:+1}" identity bash -euc '
   kcadm=/opt/keycloak/bin/kcadm.sh
@@ -63,6 +59,21 @@ seed_users() {
   fi
 '
 }
+if [ "$publishing_suite" = agent-access ]; then
+  audit_up postgres identity mail
+  seed_users
+  TREESEED_MCP_AGENTS=$(node tests/publishing/setup-agent-access.mts)
+  export TREESEED_MCP_AGENTS
+  audit_up
+  node --test tests/publishing/agent-access.test.mts || { stack logs --no-color --tail 50 app; exit 1; }
+  exit 0
+fi
+audit_up
+node --test tests/publishing/smoke.test.mts
+if [ "$publishing_suite" = light ]; then exit 0; fi
+stack run --rm --no-deps -e TREESEED_ISOLATED_ACCEPTANCE=1 \
+  -v "$PWD/packages/runtime:/app/packages/runtime:ro" \
+  app node --test packages/runtime/tests/idempotency.integration.test.ts
 seed_users
 if [ "$publishing_suite" = knowledge ]; then
   node --test tests/publishing/knowledge-browser.test.ts || { stack logs --no-color --tail 50 app; exit 1; }
