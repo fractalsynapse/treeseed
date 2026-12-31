@@ -13,7 +13,8 @@
 .proposal-rows button[draggable] { cursor: grab; touch-action: none; }
 .proposal-row-actions { display: flex; gap: 4px; }
 .proposal-actions { margin-top: 12px; }
-.proposal-builder textarea { display: block; width: 100%; margin-top: 4px; min-height: 4rem; }
+.proposal-actions button:disabled { opacity: .55; cursor: default; }
+.proposal-builder textarea { display: block; width: 100%; margin-top: 4px; min-height: 4rem; font: inherit; }
 .proposal-picker { width: min(46rem, calc(100% - 32px)); max-height: calc(100dvh - 32px); overflow: auto; padding: 18px; color: var(--text); background: var(--surface); border: 1px solid var(--divider); border-radius: 12px; }
 .proposal-picker::backdrop { background: rgb(18 35 28 / 48%); }
 .proposal-picker input { width: 100%; margin-top: 5px; }

@@ -112,6 +112,7 @@ export function CollectionProposal({ collection, canPublish }: { collection: str
   if (!proposal) return problem ? <p role="alert">{problem}</p> : <p role="status">Opening the collection proposal…</p>;
   const stale = !sameProposalBase(proposal.base, proposal.latest);
   const hasConflict = validation?.issues.some(issue => issue.code === 'stale_revision');
+  const displayedIssues = validation?.issues.filter(issue => !stale || issue.code !== 'stale_base') ?? [];
 
   function update(changes: Partial<ProposalState>) {
     setProposal(current => current && { ...current, ...changes });
@@ -208,7 +209,8 @@ export function CollectionProposal({ collection, canPublish }: { collection: str
           const title = item?.title ?? 'Unavailable edition';
           return <li key={id} data-proposal-row={id} data-proposal-dragging={dragging === id || undefined}
             onDragOver={event => { if (moving.current) event.preventDefault(); }} onDrop={event => dropOn(event, id)}>
-            <EvidenceButton icon="drag" label={'Reorder ' + title} disabled={busy} draggable
+            <EvidenceButton icon="drag" label={'Reorder ' + title} aria-description="Use the up and down arrow keys to move this book."
+              disabled={busy} draggable
               onKeyDown={event => {
                 if (!['ArrowUp', 'ArrowDown'].includes(event.key)) return;
                 event.preventDefault();
@@ -249,10 +251,10 @@ export function CollectionProposal({ collection, canPublish }: { collection: str
         <button type="button" className="secondary-action" disabled={busy}
           onClick={() => update({ base: proposal.latest, baseNumber: proposal.latestNumber })}>Use latest release as base</button>
       </div>}
-      {validation && (validation.issues.length ? <div className="proposal-validation" aria-label="Proposal checks">
-        <h3>Proposal checks</h3><ul>{validation.issues.map((issue, index) =>
+      {displayedIssues.length ? <div className="proposal-validation" aria-label="Proposal checks">
+        <h3>Proposal checks</h3><ul>{displayedIssues.map((issue, index) =>
           <li key={issue.code + index}><strong>{issue.severity === 'blocking' ? 'Fix' : 'Heads up'}</strong> · {issue.message}</li>)}</ul>
-      </div> : !status && <p role="status">Ready for release preview.</p>)}
+      </div> : validation?.ready && !status && <p role="status">Ready for release preview.</p>}
       {problem && <p role="alert">{problem}</p>}
       {status && <p role="status">{status}</p>}
       <div className="proposal-actions">
