@@ -20,6 +20,19 @@ This catalog specifies the standalone `publication` profile. It covers the Astro
 
 ## Page catalog
 
+### Search and exact reading
+
+| Entry | Contract | Acceptance |
+| --- | --- | --- |
+| Public home `/` | `library` accepts `q` and a scoped `cursor`. | Search published collection titles and book passages in current public releases. A matched passage opens the exact release at the section. The home without a query lists published collections. |
+| Workspace home `/work` | `workspace` opens `/work/search` with the query and selected scope. | Both homes use the same search control. Workspace search can include both libraries or narrow to workspace or public books. |
+| Workspace search `/work/search` | `publishingSearch` accepts `q`, `scope`, `versions`, `group`, and `cursor`. The existing default is workspace search. | Results show the matching edition, its latest, earlier, or published status, and the matching passage when available. Workspace version and group filters apply before paging. A cursor is bound to the query, filters and current authorization. |
+| Workspace reader `/work/books/{book}?edition=…` | `publishingBook` accepts exact `edition` and existing `compare` addresses. | Choose an edition and navigate directly to a named section. Full screen keeps reading controls and section navigation available. Copied citations point to exact private editions and remain subject to group access. |
+| Public reader `/read/{slug}/{release}` | `exactRelease` and `currentRelease` use the same reader. | Readers can open the current or an earlier available release and cite the release, book, or section. The copy action uses the exact release even on a current link. Withdrawal makes the exact address and the associated public citations unavailable. |
+| MCP | `searchKnowledge`, `resolvePublicRelease`, and `getReleasePassage`. | Public discovery is anonymous. Workspace search requires an enrolled agent and active reusable grants to exact editions. A single-use grant continues to be used through `getAgentEdition`. The public passage result includes rendered section text, publication date, and the canonical citation. |
+
+Section anchors use the existing reader-generated names, prefixed by the exact edition. Earlier public releases stay addressable through the release selector. Workspace editions carry saved version status. Draft discovery, saved research references, and curated homepage promotions are outside this increment.
+
 ### Public library
 
 `GET /` · Anonymous or signed in · `library`

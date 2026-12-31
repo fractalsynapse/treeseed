@@ -50,6 +50,20 @@ paths:
       operationId: library
       x-phase: publishing
       x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: read}
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 160
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 2048
       responses:
         '200':
           description: Browser response
@@ -116,6 +130,42 @@ paths:
       operationId: publishingSearch
       x-phase: publishing
       x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: read}
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 160
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 2048
+        - name: group
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: scope
+          in: query
+          required: false
+          schema:
+            enum:
+              - all
+              - public
+              - workspace
+        - name: versions
+          in: query
+          required: false
+          schema:
+            enum:
+              - all
+              - latest
+              - earlier
       responses:
         '200':
           description: Browser search results
@@ -187,6 +237,16 @@ paths:
       x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: read}
       parameters:
         - {name: book, in: path, required: true, schema: {type: string}}
+        - name: edition
+          in: query
+          required: false
+          schema: &a1
+            type: string
+            format: uuid
+        - name: compare
+          in: query
+          required: false
+          schema: *a1
       responses:
         '200':
           description: Browser response
@@ -351,6 +411,141 @@ paths:
         '403': {description: This browser session cannot manage the request}
         '404': {description: The group or record is unavailable}
         '409': {description: Review the latest request or grant}
+  /api/v1/discovery/search:
+    get:
+      operationId: searchKnowledge
+      summary: Find exact editions and matching sections. Workspace search uses active
+        reusable grants.
+      x-phase: publishing
+      x-policy: &a1
+        actor: public
+        scope: publishing
+        capability: public:read
+        effect: read
+      x-channel: mcp
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 160
+        - name: scope
+          in: query
+          required: false
+          schema:
+            enum:
+              - public
+              - workspace
+        - name: versions
+          in: query
+          required: false
+          schema:
+            enum:
+              - all
+              - latest
+              - earlier
+        - name: group
+          in: query
+          required: false
+          schema: &a2
+            type: string
+            format: uuid
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 2048
+      responses:
+        "200":
+          description: Find exact editions and matching sections. Workspace search uses
+            active reusable grants.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublishingDiscoveryPage"
+        "400":
+          description: Invalid filters or page link
+        "403":
+          description: Workspace search needs an enrolled agent
+        "404":
+          description: Record unavailable
+  /api/v1/discovery/collections/{slug}:
+    get:
+      operationId: resolvePublicRelease
+      summary: Resolve a public collection to its exact release, edition links and
+        available earlier releases.
+      x-phase: publishing
+      x-policy: *a1
+      x-channel: mcp
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema: &a3
+            type: string
+            maxLength: 100
+            pattern: ^[a-z0-9]+(?:-[a-z0-9]+)*$
+        - name: release
+          in: query
+          required: false
+          schema: *a2
+      responses:
+        "200":
+          description: Resolve a public collection to its exact release, edition links and
+            available earlier releases.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublishingReleaseResolution"
+        "400":
+          description: Invalid filters or page link
+        "403":
+          description: Workspace search needs an enrolled agent
+        "404":
+          description: Record unavailable
+  /api/v1/discovery/collections/{slug}/{release}/{edition}/{section}:
+    get:
+      operationId: getReleasePassage
+      summary: Read a section and its citation in an available exact release.
+      x-phase: publishing
+      x-policy: *a1
+      x-channel: mcp
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema: *a3
+        - name: release
+          in: path
+          required: true
+          schema: *a2
+        - name: edition
+          in: path
+          required: true
+          schema: *a2
+        - name: section
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[a-z0-9-]+$
+            maxLength: 120
+      responses:
+        "200":
+          description: Read a section and its citation in an available exact release.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublishingReleasePassage"
+        "400":
+          description: Invalid filters or page link
+        "403":
+          description: Workspace search needs an enrolled agent
+        "404":
+          description: Record unavailable
 components:
   schemas:
     PublishingScopeInput:
@@ -402,6 +597,153 @@ components:
         title: {type: string}
         markdown: {type: string}
         related: {type: [string, "null"], format: uuid}
+    PublishingDiscoveryPage:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+        - nextCursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublishingDiscoveryHit"
+        nextCursor:
+          type:
+            - string
+            - "null"
+    PublishingDiscoveryHit:
+      type: object
+      additionalProperties: false
+      required:
+        - kind
+        - title
+        - url
+        - status
+      properties:
+        kind:
+          enum:
+            - collection
+            - edition
+        title: &a1
+          type: string
+        url: *a1
+        collection: *a1
+        group: *a1
+        bookId: &a2
+          type: string
+          format: uuid
+        edition: *a2
+        number:
+          type: integer
+        status:
+          enum:
+            - published
+            - latest
+            - earlier
+            - granted
+        section: &a3
+          type: string
+          pattern: ^[a-z0-9-]+$
+          maxLength: 120
+        sectionTitle: *a1
+        excerpt: *a1
+        release: *a2
+        grantId: *a1
+    PublishingReleaseVersion:
+      type: object
+      additionalProperties: false
+      required:
+        - release
+        - title
+        - publishedAt
+        - url
+        - current
+      properties:
+        release: *a2
+        title: *a1
+        publishedAt:
+          type: string
+          format: date-time
+        url: *a1
+        current:
+          type: boolean
+    PublishingReleaseResolution:
+      type: object
+      additionalProperties: false
+      required:
+        - release
+        - versions
+        - editions
+      properties:
+        release:
+          $ref: "#/components/schemas/PublishingReleaseVersion"
+        versions:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublishingReleaseVersion"
+        editions:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              - edition
+              - bookId
+              - title
+              - number
+              - url
+              - sections
+            properties:
+              edition: *a2
+              bookId: *a2
+              title: *a1
+              number:
+                type: integer
+              url: *a1
+              sections:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: false
+                  required:
+                    - section
+                    - title
+                    - url
+                  properties:
+                    section: *a3
+                    title: *a1
+                    url: *a1
+    PublishingReleasePassage:
+      type: object
+      additionalProperties: false
+      required:
+        - release
+        - collection
+        - publishedAt
+        - edition
+        - bookTitle
+        - number
+        - section
+        - sectionTitle
+        - text
+        - url
+        - citation
+      properties:
+        release: *a2
+        collection: *a1
+        publishedAt:
+          type: string
+          format: date-time
+        edition: *a2
+        bookTitle: *a1
+        number:
+          type: integer
+        section: *a3
+        sectionTitle: *a1
+        text: *a1
+        url: *a1
+        citation: *a1
     PublishedRelease:
       type: object
       required: [id, title, manifest, markdown]

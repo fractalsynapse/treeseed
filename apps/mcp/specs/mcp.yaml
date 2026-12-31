@@ -97,6 +97,144 @@ tools:
       properties:
         ok: {const: true}
         result: {$ref: 'openapi.yaml#/components/schemas/PublishingAgentEdition'}
+  searchKnowledge:
+    operationId: searchKnowledge
+    uiRoute: search
+    description: Find exact editions and matching sections. Workspace search uses
+      active reusable grants.
+    phase: publishing
+    policy: &a1
+      actor: public
+      scope: publishing
+      capability: public:read
+      effect: read
+    argumentBindings:
+      q: query:q
+      scope: query:scope
+      versions: query:versions
+      group: query:group
+      cursor: query:cursor
+    annotations:
+      readOnlyHint: true
+      destructiveHint: false
+      idempotentHint: true
+      openWorldHint: false
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required:
+        - q
+      properties:
+        q:
+          type: string
+          minLength: 1
+          maxLength: 160
+        scope:
+          enum:
+            - public
+            - workspace
+        versions:
+          enum:
+            - all
+            - latest
+            - earlier
+        group: &a2
+          type: string
+          format: uuid
+        cursor:
+          type: string
+          maxLength: 2048
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required:
+        - ok
+        - result
+      properties:
+        ok:
+          const: true
+        result:
+          $ref: openapi.yaml#/components/schemas/PublishingDiscoveryPage
+  resolvePublicRelease:
+    operationId: resolvePublicRelease
+    uiRoute: current-release
+    description: Resolve a public collection to its exact release, edition links and
+      available earlier releases.
+    phase: publishing
+    policy: *a1
+    argumentBindings:
+      slug: path:slug
+      release: query:release
+    annotations:
+      readOnlyHint: true
+      destructiveHint: false
+      idempotentHint: true
+      openWorldHint: false
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required:
+        - slug
+      properties:
+        slug: &a3
+          type: string
+          maxLength: 100
+          pattern: ^[a-z0-9]+(?:-[a-z0-9]+)*$
+        release: *a2
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required:
+        - ok
+        - result
+      properties:
+        ok:
+          const: true
+        result:
+          $ref: openapi.yaml#/components/schemas/PublishingReleaseResolution
+  getReleasePassage:
+    operationId: getReleasePassage
+    uiRoute: exact-release
+    description: Read a section and its citation in an available exact release.
+    phase: publishing
+    policy: *a1
+    argumentBindings:
+      slug: path:slug
+      release: path:release
+      edition: path:edition
+      section: path:section
+    annotations:
+      readOnlyHint: true
+      destructiveHint: false
+      idempotentHint: true
+      openWorldHint: false
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required:
+        - slug
+        - release
+        - edition
+        - section
+      properties:
+        slug: *a3
+        release: *a2
+        edition: *a2
+        section:
+          type: string
+          pattern: ^[a-z0-9-]+$
+          maxLength: 120
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required:
+        - ok
+        - result
+      properties:
+        ok:
+          const: true
+        result:
+          $ref: openapi.yaml#/components/schemas/PublishingReleasePassage
 resources:
   exact_release:
     name: Exact publishing release

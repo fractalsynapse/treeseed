@@ -2,7 +2,7 @@ routes:
   library:
     label: Published collections
     path: /
-    operations: [listPublishedCollections]
+    operations: [listPublishedCollections, library]
   exact-release:
     label: Exact release
     path: /read/{slug}/{release}
