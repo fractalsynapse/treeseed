@@ -32,7 +32,14 @@ export function knowledgeSearchForm(action: string, options: {
   </form>`;
 }
 
-const versionLabels = { published: 'Published', latest: 'Latest saved', earlier: 'Earlier edition', granted: 'Granted' };
+const versionLabels = { published: 'Published', latest: 'Latest saved', earlier: 'Earlier', granted: 'Granted' };
+
+function resultPassage(item: PublishingDiscoveryHit) {
+  if (!item.sectionTitle) return '';
+  const heading = item.sectionTitle + ' ';
+  const excerpt = item.excerpt?.startsWith(heading) ? item.excerpt.slice(heading.length) : item.excerpt;
+  return html`<p><strong>${item.sectionTitle}</strong>${excerpt ? html` · ${excerpt}` : ''}</p>`;
+}
 
 export function discoveryResults(items: readonly PublishingDiscoveryHit[], publicHome = false) {
   if (!items.length) return html`<p>No matching editions.</p>`;
@@ -41,7 +48,7 @@ export function discoveryResults(items: readonly PublishingDiscoveryHit[], publi
       ${publicHome ? html`<h2><a href="${item.url}">${item.title}</a></h2>` : html`<a href="${item.url}">${item.title}</a>`}
       <span class="secondary">${item.number ? `Edition ${item.number} · ` : ''}${versionLabels[item.status]}
         ${item.group || item.collection ? ' · ' + (item.group || item.collection) : ''}</span>
-      ${item.sectionTitle ? html`<p><strong>${item.sectionTitle}</strong>${item.excerpt ? html` · ${item.excerpt}` : ''}</p>` : ''}
+      ${resultPassage(item)}
     </li>`)}
   </ul>`;
 }
