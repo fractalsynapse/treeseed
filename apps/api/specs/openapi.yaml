@@ -676,6 +676,7 @@ paths:
                 revision: {type: integer, minimum: 1}
                 outline: {type: string, contentMediaType: application/json, description: JSON encoding of PublishingDraftOutline}
                 agent: {type: string}
+                evidence: {enum: ["yes", "no"]}
       responses:
         '200': {description: Outline revision, exact edition, or draft access result}
         '400': {description: Invalid outline or input}
@@ -802,8 +803,154 @@ paths:
         '404': {description: Draft unavailable}
         '409': {description: Draft or base changed}
         '422': {description: Draft is not ready to save}
+  /api/v1/agents/book-drafts/{draft}/evidence:
+    get:
+      operationId: getDraftEvidence
+      summary: Browse authorized group media or source passages from one granted draft.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+      x-channel: mcp
+      parameters:
+        - {name: draft, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: kind, in: query, required: true, schema: {enum: [file, passage]}}
+        - {name: q, in: query, required: false, schema: {type: string, maxLength: 160}}
+        - {name: folder, in: query, required: false, schema: {type: string, maxLength: 50}}
+        - {name: page, in: query, required: false, schema: {type: integer, minimum: 1}}
+        - {name: type, in: query, required: false, schema: {enum: [image, video, download]}}
+        - {name: sort, in: query, required: false, schema: {enum: [name, recent]}}
+      responses:
+        '200':
+          description: Authorized result
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublishingEvidenceLibrary'}
+        '400': {description: Invalid locator, file, or edit}
+        '401': {description: Enrolled service identity required}
+        '403': {description: Draft evidence access required}
+        '404': {description: The selected record is unavailable}
+        '409': {description: Draft or library record changed}
+    post:
+      operationId: saveDraftEvidence
+      summary: Capture a source, a passage, or an uploaded file for the granted draft’s working group.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+      x-channel: mcp
+      parameters:
+        - {name: draft, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [entry]
+              properties:
+                entry: {$ref: '#/components/schemas/PublishingEvidenceCapture'}
+      responses:
+        '200':
+          description: Authorized result
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublishingEvidenceRecord'}
+        '400': {description: Invalid locator, file, or edit}
+        '401': {description: Enrolled service identity required}
+        '403': {description: Draft evidence access required}
+        '404': {description: The selected record is unavailable}
+        '409': {description: Draft or library record changed}
+  /api/v1/agents/book-drafts/{draft}/section-evidence:
+    post:
+      operationId: changeDraftSectionEvidence
+      summary: Insert, edit, replace, or remove a managed item within one draft section.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+      x-channel: mcp
+      parameters:
+        - {name: draft, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision, section, action]
+              properties:
+                revision: {type: integer, minimum: 1}
+                section: {type: string, format: uuid}
+                action: {enum: [insert, edit, replace, remove]}
+                placement: {type: string, format: uuid}
+                item: {$ref: '#/components/schemas/PublishingEvidencePlacement'}
+                after: {type: string, maxLength: 4000}
+      responses:
+        '200':
+          description: Authorized result
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublishingBookDraft'}
+        '400': {description: Invalid locator, file, or edit}
+        '401': {description: Enrolled service identity required}
+        '403': {description: Draft evidence access required}
+        '404': {description: The selected record is unavailable}
+        '409': {description: Draft or library record changed}
 components:
   schemas:
+    PublishingEvidencePlacement:
+      type: object
+      additionalProperties: false
+      required: [revision, label]
+      properties:
+        revision: {type: string, format: uuid}
+        sourceRevision: {type: string, format: uuid}
+        label: {type: string, minLength: 1, maxLength: 160}
+        alt: {type: string, maxLength: 400}
+        caption: {type: string, maxLength: 400}
+    PublishingEvidenceCapture:
+      type: object
+      additionalProperties: false
+      required: [type]
+      properties:
+        type: {enum: [source, passage, file]}
+        title: {type: string, maxLength: 160}
+        attribution: {type: string, maxLength: 400}
+        sourceKind: {enum: [website, upload, book]}
+        original: {type: string, maxLength: 2000}
+        file: {type: string, format: uuid}
+        edition: {type: string, format: uuid}
+        source: {type: string, format: uuid}
+        location: {type: string, maxLength: 160}
+        link: {type: string, maxLength: 2000}
+        excerpt: {type: string, maxLength: 262144}
+        publicExcerpt: {type: boolean}
+        filename: {type: string, maxLength: 160}
+        mime: {type: string, maxLength: 100}
+        base64: {type: string, maxLength: 2796204}
+        description: {type: string, maxLength: 400}
+        share: {type: boolean}
+        folder: {type: string, format: uuid}
+    PublishingEvidenceRecord:
+      type: object
+      required: [id, revision, type, title]
+      properties:
+        id: {type: string, format: uuid}
+        revision: {type: string, format: uuid}
+        type: {enum: [file, source, passage, folder]}
+        title: {type: string}
+        sourceRevision: {type: string, format: uuid}
+        sourceTitle: {type: string}
+        source: {type: string, format: uuid}
+        filename: {type: string}
+        mime: {type: string}
+        description: {type: string}
+        location: {type: string}
+        excerpt: {type: string}
+    PublishingEvidenceLibrary:
+      type: object
+      required: [items, folders, more]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/PublishingEvidenceRecord'}}
+        folders: {type: array, items: {$ref: '#/components/schemas/PublishingEvidenceRecord'}}
+        more: {type: boolean}
     PublishingDraftOutline:
       type: object
       additionalProperties: false

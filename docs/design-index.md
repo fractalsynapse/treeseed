@@ -157,6 +157,18 @@ Search titles and saved Markdown over editions in visible groups. Filter to a vi
 
 Generated Markdown carries stable chapter and section anchors through existing edition readers, exact URLs, and transfers. Earlier editions and their addresses remain intact. Draft-only notes are stored separately from edition content and follow the owner’s sections when that owner revises the saved edition.
 
+### Sources and section media
+
+| Entry | Authority and contract | Acceptance |
+| --- | --- | --- |
+| `/work/groups/{group}/sources`, `/work/groups/{group}/sources/{source}` | Group members read sources. Editors register a website, uploaded file, or exact group book. Editors add, edit, or remove pinned passages. | Source details shows clickable uses grouped by book and edition, and by the owner’s drafts. A separate passage link opens its exact location. A removed source or passage disappears from selection. Existing inserts keep the version already cited. |
+| `/work/groups/{group}/media` | Group members browse files. Editors upload and organize files into named folders. | Search by name or filename, filter images, video and downloads, sort, preview, create or rename a folder, and move files. Raster images, PDF, plain text, MP4, and WebM are accepted. Images require a description. |
+| Section editor, owner | Existing `changePublishingDraft` saves ordered Markdown with managed links. Each placement has a stable ID, exact file revision or exact source and passage revisions, and display details. | Insert at the writing position. Select an inserted item to edit its details, replace it in place, or remove it. Preview and edition readers render the same placement. Existing ordinary Markdown links remain ordinary links. |
+| Named agent over MCP | `getDraftEvidence`, `saveDraftEvidence`, `changeDraftSectionEvidence`. Draft grant must explicitly include evidence access. | Agent can browse and capture supporting records in the working group, then modify placements in the exact private draft with its expected revision. Revocation ends access on the next call. A grant without this option cannot introduce or change managed items. |
+| Protected delivery | `publishing-evidence-list` and `publishing-evidence-change` at `/work/groups/{group}/evidence`. `publishing-evidence-file` at `/work/media/{revision}` and `publishing-evidence-public-file` at `/read/{slug}/{release}/media/{revision}`. | Private delivery checks group access. Public delivery requires an exact available release containing the file and explicit sharing permission. Private excerpts and original files cited as evidence stay inside their group. |
+
+Site links are recorded without fetching external content. Draft and edition citations pin revisions before rendering. The publishing release review will surface any inaccessible evidence in Phase 4.
+
 ### Book
 
 `GET /work/books/{book}` · Scoped reader or editor · `publishingBook`, `savePublishingEdition`

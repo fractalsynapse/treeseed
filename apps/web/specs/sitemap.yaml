@@ -63,6 +63,18 @@ routes:
     label: Manage agent access
     path: /work/groups/{group}/agent-access
     operations: [changePublishingAgentAccess]
+  publishing-sources:
+    label: Sources
+    path: /work/groups/{group}/sources
+    operations: []
+  publishing-source:
+    label: Source details
+    path: /work/groups/{group}/sources/{source}
+    operations: []
+  publishing-media:
+    label: Media
+    path: /work/groups/{group}/media
+    operations: []
   new-book-draft:
     label: New book draft
     path: /work/drafts

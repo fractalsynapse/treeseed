@@ -361,6 +361,82 @@ tools:
       properties:
         ok: {const: true}
         result: {$ref: 'openapi.yaml#/components/schemas/PublishingDraftEdition'}
+  getDraftEvidence:
+    operationId: getDraftEvidence
+    uiRoute: book-draft
+    description: Browse authorized group media or source passages from one granted draft.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+    argumentBindings: {draft: path:draft, kind: query:kind, q: query:q, folder: query:folder, page: query:page, type: query:type, sort: query:sort}
+    annotations: {readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [draft, kind]
+      properties:
+        draft: {type: string, format: uuid}
+        kind: {enum: [file, passage]}
+        q: {type: string, maxLength: 160}
+        folder: {type: string, maxLength: 50}
+        page: {type: integer, minimum: 1}
+        type: {enum: [image, video, download]}
+        sort: {enum: [name, recent]}
+    outputSchema:
+      type: object
+      required: [ok, result]
+      additionalProperties: false
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/PublishingEvidenceLibrary'}
+  saveDraftEvidence:
+    operationId: saveDraftEvidence
+    uiRoute: book-draft
+    description: Capture a source, a passage, or an uploaded file for the granted draft’s working group.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+    argumentBindings: {draft: path:draft, entry: body:entry}
+    annotations: {readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [draft, entry]
+      properties:
+        draft: {type: string, format: uuid}
+        entry: {$ref: 'openapi.yaml#/components/schemas/PublishingEvidenceCapture'}
+    outputSchema:
+      type: object
+      required: [ok, result]
+      additionalProperties: false
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/PublishingEvidenceRecord'}
+  changeDraftSectionEvidence:
+    operationId: changeDraftSectionEvidence
+    uiRoute: book-draft
+    description: Insert, edit, replace, or remove a managed item within one draft section.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+    argumentBindings: {draft: path:draft, revision: body:revision, section: body:section, action: body:action, placement: body:placement, item: body:item, after: body:after}
+    annotations: {readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [draft, revision, section, action]
+      properties:
+        draft: {type: string, format: uuid}
+        revision: {type: integer, minimum: 1}
+        section: {type: string, format: uuid}
+        action: {enum: [insert, edit, replace, remove]}
+        placement: {type: string, format: uuid}
+        item: {$ref: 'openapi.yaml#/components/schemas/PublishingEvidencePlacement'}
+        after: {type: string, maxLength: 4000}
+    outputSchema:
+      type: object
+      required: [ok, result]
+      additionalProperties: false
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/PublishingBookDraft'}
 resources:
   exact_release:
     name: Exact publishing release
