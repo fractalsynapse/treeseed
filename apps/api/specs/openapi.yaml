@@ -667,14 +667,14 @@ paths:
       requestBody:
         required: true
         content:
-          application/json:
+          application/x-www-form-urlencoded:
             schema:
               type: object
               required: [action]
               properties:
                 action: {enum: [save, finish, grant, revoke]}
                 revision: {type: integer, minimum: 1}
-                outline: {$ref: '#/components/schemas/PublishingDraftOutline'}
+                outline: {type: string, contentMediaType: application/json, description: JSON encoding of PublishingDraftOutline}
                 agent: {type: string}
       responses:
         '200': {description: Outline revision, exact edition, or draft access result}
@@ -689,7 +689,7 @@ paths:
       x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: read}
       parameters:
         - {name: draft, in: path, required: true, schema: {type: string, format: uuid}}
-        - {name: revision, in: query, required: true, schema: {type: integer, minimum: 1}}
+        - {name: revision, in: query, required: false, schema: {type: integer, minimum: 1}}
       responses:
         '200': {description: Read the requested private draft revision}
         '404': {description: Draft unavailable}
