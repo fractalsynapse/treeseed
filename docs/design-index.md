@@ -221,17 +221,18 @@ Group editors can create the collection and supply a unique public slug. Editors
 
 The **Assemble a collection for release** Explorer workflow covers selecting, reordering, warning review, and reopening a saved proposal. Proposals appear only in authorized workspace and MCP requests.
 
-### Release review
+### Exact release review and approval
 
-`POST /work/collections/{id}/preview` and `POST /work/collections/{id}/publish` · Publisher or installation administrator · `previewPublishingCollection`, `publishPublishingCollection`
-
-Review an ordered exact manifest of 1 to 100 editions, with one edition per book. A successful publish redirects to the exact reader. Confirming an already-published review returns the same exact address. A review belongs to its publisher and expires after 30 minutes. Denied reviews show a browser problem and leave the release history intact.
-
-| State | Start and action | Check |
+| Entry | Authority and contract | Acceptance |
 | --- | --- | --- |
-| Review ready | Select exact editions in a different order from their appearance in the group. | Preview and exact release agree with the selected order. |
-| Invalid selection | Repeat a position or select two editions of the same book. | HTTP 400 before a publishable review is created. |
-| Review expired or changed | Confirm after expiry. A changed projection is a separate service-level conflict. | HTTP 409 and an instruction to re-preview. No release for the expired review becomes available. |
+| Stage a human preview | `POST /work/collections/{id}/preview` · `previewPublishingCollection` · Publisher. Staging pins the ordered exact editions and the public reader projection. | The preview displays the public manuscript, permitted files, citations, and excerpts. It lists omissions and offers the same Markdown and XML bytes as the eventual public release. Editorial approval stays optional. |
+| Exact review and decision | `GET\|POST /work/collections/{id}/reviews/{review}` · `publishingReleaseReview`, `changePublishingReleaseApproval`. The author of a human preview can reopen it. A current publisher can open a requested agent preview and approve or decline its displayed digest. | Requests appear on the collection’s Build a release tab. A decision applies to that named agent and exact preview only. Expired or changed previews explain how to start again. |
+| Private review artifacts | `publishing-review-file` serves `/work/collections/{id}/reviews/{review}/{asset}`. `publishing-review-media` serves `/work/collections/{id}/reviews/{review}/media/{revision}`. | The workspace checks authorization to see the exact preview before returning a frozen download or pinned file. Public addresses become live after confirmation. |
+| Human confirmation | `POST /work/collections/{id}/publish` · `publishPublishingCollection` · Publisher. The exact staged preview is confirmed by its author. | Project and approval checks run in the commit transaction. An unconfirmed review created under older preview rules must be opened afresh. A successful confirmation returns the exact public address and retries return that address. |
+| Agent staging and decision | `stageReleasePreview`, `requestReleaseApproval`, `getApprovalStatus` · Named agent with current collection proposal access. Staging retries use a request identifier. | The agent gets the exact private review address, digest, expiration, edition order, warnings, and public artifact metadata. Staging and requesting approval leave the public collection unchanged. |
+| Agent publication and readback | `publishApprovedRelease` · The same named agent submits the approved digest. The collection grant, current human publisher authority, saved proposal revision and release base, expiry, and public content are checked before commit. | Approval is human-only and preview-specific. A changed payload or a wrong digest cannot publish. A successful retry returns the original release address while the grant is active. `verifyPublishedArtifacts` checks the published downloads and files and reports whether this release is current. The existing exact release resource remains the public readback. |
+
+New releases store the public evidence snapshot and pin media by revision and digest. Private file placements and unpublished excerpts stay out of that snapshot. Exact releases already published continue through their existing compatibility path. The preview expires after 30 minutes.
 
 [Review artwork](mockups/README.md#discover-read-and-publish) · [Release service](../packages/publication/src/releases.ts)
 

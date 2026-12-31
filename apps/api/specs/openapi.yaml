@@ -307,6 +307,31 @@ paths:
       responses:
         '200':
           description: Browser response
+  /work/collections/{id}/reviews/{review}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: review, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: publishingReleaseReview
+      summary: Reopen a human preview or inspect an agent’s approval request as a publisher.
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: read}
+      responses:
+        '200': {description: Private exact preview and current decision}
+        '303': {description: Sign in and return to this exact review}
+        '404': {description: Preview is unavailable to this participant}
+    post:
+      operationId: changePublishingReleaseApproval
+      summary: Approve or decline the exact staged digest as a human publisher.
+      description: Same-origin browser form submits decision (approve or decline) and the staged digest.
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: write}
+      responses:
+        '200': {description: Browser response}
+        '303': {description: Return to the exact review and its recorded decision}
+        '403': {description: Human publisher authority required}
+        '404': {description: Approval request unavailable}
+        '409': {description: Expired preview, stale binding, or existing decision}
   /work/collections/{id}/publish:
     post:
       operationId: publishPublishingCollection
@@ -1042,8 +1067,193 @@ paths:
               schema: {$ref: '#/components/schemas/CollectionProposalValidation'}
         '401': {description: Enrolled agent required}
         '403': {description: Active named collection grant required}
+  /api/v1/agents/collections/{id}/previews:
+    post:
+      operationId: stageReleasePreview
+      summary: Stage an exact preview of the saved proposal without publishing it.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+      x-channel: mcp
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision, request]
+              properties:
+                revision: {type: integer, minimum: 1}
+                request: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Authorized release workflow result
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CollectionReleaseApprovalView'}
+        '401': {description: Enrolled agent required}
+        '403': {description: Active collection grant and applicable approval required}
+        '404': {description: Exact review or release unavailable}
+        '409': {description: Preview, approval, or request binding changed}
+  /api/v1/agents/collections/{id}/previews/{review}/approval:
+    post:
+      operationId: requestReleaseApproval
+      summary: Send the exact preview digest to the collection’s human publishers for approval.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+      x-channel: mcp
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: review, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [digest]
+              properties:
+                digest: {type: string, pattern: '^[0-9a-f]{64}$'}
+      responses:
+        '200':
+          description: Authorized release workflow result
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CollectionReleaseApprovalView'}
+        '401': {description: Enrolled agent required}
+        '403': {description: Active collection grant and applicable approval required}
+        '404': {description: Exact review or release unavailable}
+        '409': {description: Preview, approval, or request binding changed}
+    get:
+      operationId: getApprovalStatus
+      summary: Read the status of an exact private release approval request.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+      x-channel: mcp
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: review, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Authorized release workflow result
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CollectionReleaseApprovalView'}
+        '401': {description: Enrolled agent required}
+        '403': {description: Active collection grant and applicable approval required}
+        '404': {description: Exact review or release unavailable}
+        '409': {description: Preview, approval, or request binding changed}
+  /api/v1/agents/collections/{id}/previews/{review}/commit:
+    post:
+      operationId: publishApprovedRelease
+      summary: Publish only a current preview with a matching human approval. Retrying returns the original exact release.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+      x-channel: mcp
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: review, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [digest]
+              properties:
+                digest: {type: string, pattern: '^[0-9a-f]{64}$'}
+      responses:
+        '200':
+          description: Authorized release workflow result
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CollectionReleaseReceipt'}
+        '401': {description: Enrolled agent required}
+        '403': {description: Active collection grant and applicable approval required}
+        '404': {description: Exact review or release unavailable}
+        '409': {description: Preview, approval, or request binding changed}
+  /api/v1/agents/collections/{id}/previews/{review}/artifacts:
+    get:
+      operationId: verifyPublishedArtifacts
+      summary: Verify the approved release’s exact downloads and pinned public files after publishing.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+      x-channel: mcp
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: review, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Authorized release workflow result
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CollectionReleaseArtifactVerification'}
+        '401': {description: Enrolled agent required}
+        '403': {description: Active collection grant and applicable approval required}
+        '404': {description: Exact review or release unavailable}
+        '409': {description: Preview, approval, or request binding changed}
 components:
   schemas:
+    CollectionReleaseReceipt:
+      type: object
+      additionalProperties: false
+      required: [id, slug, path]
+      properties:
+        id: {type: string, format: uuid}
+        slug: {type: string}
+        path: {type: string}
+    CollectionReleaseArtifact:
+      type: object
+      additionalProperties: false
+      required: [name, path, mime, bytes, sha256]
+      properties:
+        name: {type: string}
+        path: {type: string}
+        mime: {type: string}
+        bytes: {type: integer, minimum: 0}
+        sha256: {type: string, pattern: '^[0-9a-f]{64}$'}
+    CollectionReleaseApprovalView:
+      type: object
+      additionalProperties: false
+      required: [preview, digest, path, title, expiresAt, status, editions, artifacts, warnings]
+      properties:
+        preview: {type: string, format: uuid}
+        digest: {type: string, pattern: '^[0-9a-f]{64}$'}
+        path: {type: string}
+        title: {type: string}
+        expiresAt: {type: string, format: date-time}
+        status: {enum: [staged, pending, approved, declined, stale, expired, published]}
+        editions:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, title, number]
+            properties:
+              id: {type: string, format: uuid}
+              title: {type: string}
+              number: {type: integer, minimum: 1}
+        artifacts:
+          type: array
+          items: {$ref: '#/components/schemas/CollectionReleaseArtifact'}
+        warnings:
+          type: array
+          items: {type: string}
+        release: {$ref: '#/components/schemas/CollectionReleaseReceipt'}
+    CollectionReleaseArtifactVerification:
+      type: object
+      additionalProperties: false
+      required: [release, artifacts, current]
+      properties:
+        release: {$ref: '#/components/schemas/CollectionReleaseReceipt'}
+        artifacts:
+          type: array
+          items: {$ref: '#/components/schemas/CollectionReleaseArtifact'}
+        current: {type: boolean}
     CollectionProposalBase:
       anyOf:
         - type: object

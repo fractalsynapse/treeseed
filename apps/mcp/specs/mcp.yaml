@@ -552,6 +552,119 @@ tools:
       properties:
         ok: {const: true}
         result: {$ref: 'openapi.yaml#/components/schemas/CollectionProposalSaveResult'}
+  stageReleasePreview:
+    operationId: stageReleasePreview
+    uiRoute: publishing-release-review
+    description: Stage an exact preview of the saved proposal without publishing it.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+    argumentBindings: {id: path:id, revision: body:revision, request: body:request}
+    annotations: {readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [id, revision, request]
+      properties:
+        id: {type: string, format: uuid}
+        revision: {type: integer, minimum: 1}
+        request: {type: string, format: uuid}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/CollectionReleaseApprovalView'}
+  requestReleaseApproval:
+    operationId: requestReleaseApproval
+    uiRoute: publishing-release-review
+    description: Send the exact preview digest to the collection’s human publishers for approval.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+    argumentBindings: {id: path:id, review: path:review, digest: body:digest}
+    annotations: {readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [id, review, digest]
+      properties:
+        id: {type: string, format: uuid}
+        review: {type: string, format: uuid}
+        digest: {type: string, pattern: '^[0-9a-f]{64}$'}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/CollectionReleaseApprovalView'}
+  getApprovalStatus:
+    operationId: getApprovalStatus
+    uiRoute: publishing-release-review
+    description: Read the status of an exact private release approval request.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+    argumentBindings: {id: path:id, review: path:review}
+    annotations: {readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [id, review]
+      properties:
+        id: {type: string, format: uuid}
+        review: {type: string, format: uuid}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/CollectionReleaseApprovalView'}
+  publishApprovedRelease:
+    operationId: publishApprovedRelease
+    uiRoute: publishing-release-review
+    description: Publish only a current preview with a matching human approval. Retrying returns the original exact release.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+    argumentBindings: {id: path:id, review: path:review, digest: body:digest}
+    annotations: {readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [id, review, digest]
+      properties:
+        id: {type: string, format: uuid}
+        review: {type: string, format: uuid}
+        digest: {type: string, pattern: '^[0-9a-f]{64}$'}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/CollectionReleaseReceipt'}
+  verifyPublishedArtifacts:
+    operationId: verifyPublishedArtifacts
+    uiRoute: publishing-release-review
+    description: Verify the approved release’s exact downloads and pinned public files after publishing.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+    argumentBindings: {id: path:id, review: path:review}
+    annotations: {readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [id, review]
+      properties:
+        id: {type: string, format: uuid}
+        review: {type: string, format: uuid}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/CollectionReleaseArtifactVerification'}
 resources:
   exact_release:
     name: Exact publishing release
