@@ -169,6 +169,18 @@ Generated Markdown carries stable chapter and section anchors through existing e
 
 Site links are recorded without fetching external content. Draft and edition citations pin revisions before rendering. The publishing release review will surface any inaccessible evidence in Phase 4.
 
+### Editorial and evidence review
+
+| Entry | Authority and contract | Acceptance |
+| --- | --- | --- |
+| Exact book edition and its Review tab | `/work/books/{book}/review?edition=…` opens one immutable candidate. Editors can assign or reassign a working-group member while a review is open. The review uses the candidate’s exact parent edition for comparison. | Open the same review from the reader, workspace, or Notices. The review includes section links and pinned references. No assignment is needed to read an edition with existing book access. |
+| Section findings and decision | The assigned human reviewer records a section finding, optionally with a quote that occurs in that exact section. They can request revision with a note, or approve the edition with an optional note. The expected review revision protects against stale writes. | Findings show the author and exact section. A final decision remains with its edition. After revising, the requester sends the new edition for a fresh review. |
+| Publisher status | The book and collection preview show the status of each selected edition. Editorial review is optional for human publishers. | An approval on an earlier edition does not approve a new one. Human publishers still confirm the exact release preview. |
+| Workspace and Notices | Open review tasks are visible to the assigned reviewer. Revision requests are visible to the requester until a later edition is sent for review. The existing Action required email rules cover those events. | Alerts follow all-book or selected-book rules and real-time, daily or weekly delivery. Pending email delivery checks the task, group access, current rule and verified primary address again. |
+| Named agent over MCP | `getEditorialReview` reads the assigned candidate and baseline with their pinned evidence. `recordEditorialFindings` attaches one or more findings to the candidate’s exact sections. The current reviewer can give a named sponsored agent 24-hour access and revoke it. Reassignment revokes existing review grants. | A grant applies to this edition and its baseline. The current reviewer’s group access is checked on each call. A same-payload retry returns the original receipt and a changed payload conflicts. Agents can contribute a recheck while their grant is active. All decisions require the assigned human reviewer. |
+
+The reviewed Explorer workflow is **Editorial and evidence review**, including the assignment, reader and findings, revision request, revised edition, and approval states. Review findings, discussion, and decisions are private working-group records and are separate from public release contents.
+
 ### Book
 
 `GET /work/books/{book}` · Scoped reader or editor · `publishingBook`, `savePublishingEdition`

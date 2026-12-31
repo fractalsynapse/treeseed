@@ -251,6 +251,32 @@ paths:
       responses:
         '200':
           description: Browser response
+  /work/books/{book}/review:
+    parameters:
+      - {name: book, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: edition, in: query, required: true, schema: {type: string, format: uuid}}
+      - {name: section, in: query, required: false, schema: {type: string, maxLength: 120}}
+    get:
+      operationId: publishingEditorialReview
+      summary: Open the exact edition’s editorial review and evidence.
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: read}
+      responses:
+        '200': {description: Exact edition review or assignment form}
+        '303': {description: Sign in and return to the exact review}
+        '404': {description: Working group, edition, or review unavailable}
+    post:
+      operationId: changePublishingEditorialReview
+      summary: Assign a reviewer, record a finding, submit a verdict, or manage a named agent’s access.
+      description: Same-origin browser form with action and expected review revision (0 before assignment). Assignment uses reviewer. Findings use section, optional quote, and text. A revision request requires text. Agent access uses agent.
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: write}
+      responses:
+        '303': {description: Redirect to the exact review}
+        '403': {description: Assigned reviewer or group editor authority required}
+        '404': {description: Working group, edition, or review unavailable}
+        '409': {description: Review version changed or a final decision already exists}
+        '422': {description: Invalid reviewer, section, quote, or finding}
   /work/collections:
     post:
       operationId: createPublishingCollection
@@ -893,8 +919,138 @@ paths:
         '403': {description: Draft evidence access required}
         '404': {description: The selected record is unavailable}
         '409': {description: Draft or library record changed}
+  /api/v1/agents/books/{book}/editions/{edition}/editorial-review:
+    parameters:
+      - {name: book, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: edition, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: getEditorialReview
+      summary: Read the granted exact editorial candidate, baseline, and cited evidence.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+      x-channel: mcp
+      responses:
+        '200':
+          description: Exact private editorial review
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublishingEditorialReview'}
+        '401': {description: Enrolled service identity required}
+        '403': {description: Active named review grant required}
+        '404': {description: Exact review unavailable}
+    post:
+      operationId: recordEditorialFindings
+      summary: Send one or more exact section findings to the assigned human reviewer.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+      x-channel: mcp
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [request, findings]
+              properties:
+                request: {type: string, format: uuid}
+                findings: {$ref: '#/components/schemas/PublishingEditorialFindingsInput'}
+      responses:
+        '200':
+          description: Stable receipt for this agent request
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublishingEditorialFindingsReceipt'}
+        '401': {description: Enrolled service identity required}
+        '403': {description: Active named review grant required}
+        '404': {description: Exact review unavailable}
+        '409': {description: Request identifier already used with a different payload}
+        '422': {description: Finding does not match the exact section}
 components:
   schemas:
+    PublishingEditorialFindingInput:
+      type: object
+      additionalProperties: false
+      required: [section, text]
+      properties:
+        section: {type: string, minLength: 1, maxLength: 120}
+        quote: {type: string, minLength: 1, maxLength: 1600}
+        text: {type: string, minLength: 1, maxLength: 4000}
+    PublishingEditorialFindingsInput:
+      type: array
+      minItems: 1
+      maxItems: 20
+      items: {$ref: '#/components/schemas/PublishingEditorialFindingInput'}
+    PublishingEditorialFindingsReceipt:
+      type: object
+      additionalProperties: false
+      required: [edition, findings]
+      properties:
+        edition: {type: string, format: uuid}
+        findings:
+          type: array
+          items: {type: string, format: uuid}
+    PublishingEditorialSnapshot:
+      type: object
+      additionalProperties: false
+      required: [id, number, title, markdown, path, sections, evidence]
+      properties:
+        id: {type: string, format: uuid}
+        number: {type: integer, minimum: 1}
+        title: {type: string}
+        markdown: {type: string}
+        path: {type: string}
+        sections:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, title, text]
+            properties:
+              id: {type: string}
+              title: {type: string}
+              text: {type: string}
+        evidence:
+          type: object
+          additionalProperties:
+            type: object
+            required: [type, title]
+            properties:
+              type: {enum: [file, citation]}
+              kind: {enum: [image, video, download]}
+              title: {type: string}
+              location: {type: string}
+              attribution: {type: string}
+              description: {type: string}
+              excerpt: {type: string}
+              url: {type: string}
+    PublishingEditorialReview:
+      type: object
+      additionalProperties: false
+      required: [book, path, candidate, baseline, status, reviewer, note, findings]
+      properties:
+        book: {type: string, format: uuid}
+        path: {type: string}
+        candidate: {$ref: '#/components/schemas/PublishingEditorialSnapshot'}
+        baseline:
+          anyOf:
+            - {$ref: '#/components/schemas/PublishingEditorialSnapshot'}
+            - {type: 'null'}
+        status: {enum: [pending, changes-requested, approved]}
+        reviewer: {type: string}
+        note: {type: string}
+        findings:
+          type: array
+          items:
+            type: object
+            required: [id, author, kind, section, text]
+            properties:
+              id: {type: string, format: uuid}
+              author: {type: string}
+              kind: {enum: [human, agent]}
+              section: {type: string}
+              quote: {type: string}
+              text: {type: string}
     PublishingEvidencePlacement:
       type: object
       additionalProperties: false

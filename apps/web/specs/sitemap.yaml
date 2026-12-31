@@ -91,6 +91,10 @@ routes:
     label: Publishing book
     path: /work/books/{book}
     operations: [publishingBook]
+  publishing-editorial-review:
+    label: Editorial review
+    path: /work/books/{book}/review
+    operations: [publishingEditorialReview, changePublishingEditorialReview]
   publishing-collection:
     label: Publishing collection
     path: /work/collections/{id}

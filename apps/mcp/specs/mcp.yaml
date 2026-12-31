@@ -437,6 +437,52 @@ tools:
       properties:
         ok: {const: true}
         result: {$ref: 'openapi.yaml#/components/schemas/PublishingBookDraft'}
+  getEditorialReview:
+    operationId: getEditorialReview
+    uiRoute: publishing-editorial-review
+    description: Read the exact review candidate, baseline, findings, and pinned evidence with a named review grant.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+    argumentBindings: {book: path:book, edition: path:edition}
+    annotations: {readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [book, edition]
+      properties:
+        book: {type: string, format: uuid}
+        edition: {type: string, format: uuid}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/PublishingEditorialReview'}
+  recordEditorialFindings:
+    operationId: recordEditorialFindings
+    uiRoute: publishing-editorial-review
+    description: Record findings for exact candidate sections. Reuse the request identifier for retries. Only the human reviewer can decide the review.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+    argumentBindings: {book: path:book, edition: path:edition, request: body:request, findings: body:findings}
+    annotations: {readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [book, edition, request, findings]
+      properties:
+        book: {type: string, format: uuid}
+        edition: {type: string, format: uuid}
+        request: {type: string, format: uuid}
+        findings: {$ref: 'openapi.yaml#/components/schemas/PublishingEditorialFindingsInput'}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/PublishingEditorialFindingsReceipt'}
 resources:
   exact_release:
     name: Exact publishing release
