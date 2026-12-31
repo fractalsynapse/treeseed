@@ -9,6 +9,9 @@ import { inTransaction } from '../../runtime/src/postgres.ts';
 import { PublishingError, recordId } from '../../runtime/src/record-input.ts';
 import { standaloneWorkspaceId } from '../../workspace/src/working-groups.ts';
 import { outlineFromEdition, outlineMarkdown, validateBookOutline, type BookOutline } from './book-outline.ts';
+import type {} from './publishing-evidence.ts';
+import { evidencePlacements, replaceEvidenceMarker, writeEvidenceLink } from './evidence-links.ts';
+import { invalidEvidence, normalizePlacement, unavailableEvidence, type EvidenceFields } from './evidence-input.ts';
 import { workspaceEditionPath } from './publishing-references.ts';
 
 export type DraftEdition = { book: string; edition: string; number: number; path: string };
@@ -17,8 +20,8 @@ type DraftRow = {
   base_number: number | null; related_id: string | null; revision: number; outline: BookOutline; saved: DraftEdition | null;
 };
 export type BookDraft = ReturnType<typeof draftDetails>;
-export type DraftAgent = { subject: string; name: string; expiresAt?: string };
-type DraftGrant = { agent_subject: string; agent_client: string; expires_at: Date; revoked_at: Date | null };
+export type DraftAgent = { subject: string; name: string; expiresAt?: string; evidence?: boolean };
+type DraftGrant = { agent_subject: string; agent_client: string; expires_at: Date; revoked_at: Date | null; evidence: boolean };
 type Principal = Actor | PublishingAgent;
 
 const unavailable = () => new PublishingError(404, 'This private draft is unavailable.');
@@ -52,14 +55,16 @@ function publishingDrafts(ctx: Context) {
       WHERE id=$1 AND owner_id=$2 FOR ${write ? 'UPDATE' : 'SHARE'}`, [recordId(draft), owner]);
     if (!row) throw unavailable();
     const actor = await requireEditor(db, owner, row.group_id);
+    let evidence = !agent;
     if (agent) {
       const { rows: [grant] } = await db.query<DraftGrant>(`SELECT * FROM publishing_book_draft_grants
         WHERE draft_id=$1 AND agent_subject=$2 AND agent_client=$3`, [row.id, agent.subject, agent.client]);
       if (!grant) throw scopeRequired();
       if (grant.revoked_at) throw new PublishingAgentProblem('grant_revoked', 'This draft grant has been revoked.');
       if (grant.expires_at <= new Date()) throw new PublishingAgentProblem('grant_expired', 'This draft grant has expired.');
+      evidence = grant.evidence;
     }
-    return { row, actor };
+    return { row, actor, evidence };
   }
 
   async function create(actor: Actor, group: string, book?: string, base?: string) {
@@ -127,16 +132,77 @@ function publishingDrafts(ctx: Context) {
 
   const read = (principal: Principal, draft: string) => inTransaction(pool, async db => draftDetails((await load(db, principal, draft)).row));
 
+  function placements(outline: BookOutline) {
+    const sections = outline.chapters.flatMap(chapter => chapter.sections).sort((left, right) => left.id.localeCompare(right.id));
+    return sections.flatMap(section => evidencePlacements(section.markdown).map(item => ({ ...item, section: section.id })));
+  }
+
+  async function writeOutline(db: PoolClient, row: DraftRow, revision: number, input: unknown, evidence: boolean) {
+    if (row.saved || (row.revision !== revision && row.revision !== revision + 1)) throw changed();
+    const outline = validateBookOutline(input);
+    if (digestJson(row.outline) === digestJson(outline)) return draftDetails(row);
+    if (row.revision !== revision) throw changed();
+    if (!evidence && digestJson(placements(row.outline)) !== digestJson(placements(outline))) {
+      throw new PublishingAgentProblem('scope_required', 'The owner must allow evidence access to change files or citations.');
+    }
+    await ctx.get('publishingEvidence')?.validate(db, row.group_id, outline);
+    const { rows: [next] } = await db.query<DraftRow>(`UPDATE publishing_book_drafts
+      SET outline=$2,revision=revision+1,updated_at=now() WHERE id=$1 RETURNING *`, [row.id, outline]);
+    return draftDetails(next!);
+  }
+
   async function change(principal: Principal, draft: string, revision: number, input: unknown) {
     return inTransaction(pool, async db => {
-      const { row } = await load(db, principal, draft, true);
-      if (row.saved || (row.revision !== revision && row.revision !== revision + 1)) throw changed();
-      const outline = validateBookOutline(input);
-      if (digestJson(row.outline) === digestJson(outline)) return draftDetails(row);
-      if (row.revision !== revision) throw changed();
-      const { rows: [next] } = await db.query<DraftRow>(`UPDATE publishing_book_drafts
-        SET outline=$2,revision=revision+1,updated_at=now() WHERE id=$1 RETURNING *`, [row.id, outline]);
-      return draftDetails(next!);
+      const { row, evidence } = await load(db, principal, draft, true);
+      return writeOutline(db, row, revision, input, evidence);
+    });
+  }
+
+  function withEvidence<T>(agent: PublishingAgent, draft: string, write: boolean,
+    work: (db: PoolClient, row: DraftRow) => Promise<T>) {
+    return inTransaction(pool, async db => {
+      const { row, evidence } = await load(db, agent, draft, write);
+      if (!evidence) throw new PublishingAgentProblem('scope_required', 'The owner must allow evidence access for this draft.');
+      if (write && row.saved) throw changed();
+      return work(db, row);
+    });
+  }
+
+  function changeEvidence(agent: PublishingAgent, draft: string, input: EvidenceFields) {
+    return withEvidence(agent, draft, true, async (db, row) => {
+      const revision = Number(input.revision);
+      if (revision !== row.revision) throw changed();
+      const outline = structuredClone(row.outline);
+      const section = outline.chapters.flatMap(chapter => chapter.sections).find(section => section.id === input.section);
+      if (!section) throw unavailableEvidence();
+      const action = input.action;
+      if (action === 'insert') {
+        const marker = writeEvidenceLink(normalizePlacement(input.item, randomUUID()));
+        if (typeof input.after === 'string' && input.after) {
+          const first = section.markdown.indexOf(input.after);
+          if (first < 0 || section.markdown.indexOf(input.after, first + 1) !== -1) throw invalidEvidence('Choose a unique passage in the section.');
+          const end = first + input.after.length;
+          const updated = section.markdown.slice(0, end) + ' ' + marker + section.markdown.slice(end);
+          if (evidencePlacements(updated).length !== evidencePlacements(section.markdown).length + 1) {
+            throw invalidEvidence('Choose text outside an existing link or code example.');
+          }
+          section.markdown = updated;
+        } else section.markdown = [section.markdown.trimEnd(), marker].filter(Boolean).join('\n\n');
+      } else {
+        const target = evidencePlacements(section.markdown).find(item => item.id === input.placement);
+        if (!target) throw unavailableEvidence();
+        let marker = '';
+        if (action === 'edit' || action === 'replace') {
+          const next = normalizePlacement(input.item, target.id);
+          if (!!next.sourceRevision !== !!target.sourceRevision || (action === 'edit' &&
+            (next.revision !== target.revision || next.sourceRevision !== target.sourceRevision))) throw invalidEvidence();
+          marker = writeEvidenceLink(next);
+        } else if (action !== 'remove') throw invalidEvidence();
+        const updated = replaceEvidenceMarker(section.markdown, target.id, marker);
+        if (updated === undefined) throw unavailableEvidence();
+        section.markdown = updated;
+      }
+      return writeOutline(db, row, revision, outline, true);
     });
   }
 
@@ -156,11 +222,14 @@ function publishingDrafts(ctx: Context) {
       if (!row.outline.chapters.some(chapter => chapter.sections.some(section => section.markdown.trim()))) {
         throw new PublishingError(422, 'Write at least one section before saving an edition.');
       }
+      const evidence = ctx.get('publishingEvidence');
+      await evidence?.validate(db, row.group_id, row.outline);
       const result = await books.writeEdition(db, actor, {
         title: row.outline.title, markdown: outlineMarkdown(row.outline), group: row.group_id,
         book: row.book_id ?? undefined, base: row.base_id ?? undefined, related: row.related_id ?? undefined,
       });
       const exact = { ...result, path: workspaceEditionPath(result.book, result.edition) };
+      await evidence?.recordUses(db, row.group_id, row.outline, result.book, result.edition);
       await db.query('UPDATE publishing_book_drafts SET saved=$2,updated_at=now() WHERE id=$1', [row.id, exact]);
       return exact;
     });
@@ -172,12 +241,12 @@ function publishingDrafts(ctx: Context) {
       const { rows } = await db.query<DraftGrant>('SELECT * FROM publishing_book_draft_grants WHERE draft_id=$1', [row.id]);
       return sponsoredAgents(actor.id).map(({ subject, name, client }): DraftAgent => {
         const grant = rows.find(item => item.agent_subject === subject && item.agent_client === client && !item.revoked_at && item.expires_at > new Date());
-        return { subject, name, ...(grant && { expiresAt: grant.expires_at.toISOString() }) };
+        return { subject, name, ...(grant && { expiresAt: grant.expires_at.toISOString(), evidence: grant.evidence }) };
       });
     });
   }
 
-  function setGrant(actor: Actor, draft: string, subject: string, grant: boolean) {
+  function setGrant(actor: Actor, draft: string, subject: string, grant: boolean, evidence = false) {
     return inTransaction(pool, async db => {
       const { row } = await load(db, actor, draft, true);
       const agent = sponsoredAgents(actor.id).find(item => item.subject === subject);
@@ -185,10 +254,10 @@ function publishingDrafts(ctx: Context) {
       if (grant) {
         if (row.saved) throw changed();
         const { rows: [result] } = await db.query<{ expires_at: Date }>(`INSERT INTO publishing_book_draft_grants
-          (draft_id,agent_subject,agent_client,expires_at) VALUES ($1,$2,$3,now()+interval '24 hours')
+          (draft_id,agent_subject,agent_client,expires_at,evidence) VALUES ($1,$2,$3,now()+interval '24 hours',$4)
           ON CONFLICT (draft_id,agent_subject) DO UPDATE SET agent_client=excluded.agent_client,
-            expires_at=excluded.expires_at,revoked_at=NULL RETURNING expires_at`, [row.id, subject, agent.client]);
-        return { subject, name: agent.name, expiresAt: result!.expires_at.toISOString() };
+            expires_at=excluded.expires_at,evidence=excluded.evidence,revoked_at=NULL RETURNING expires_at`, [row.id, subject, agent.client, evidence]);
+        return { subject, name: agent.name, expiresAt: result!.expires_at.toISOString(), evidence };
       }
       await db.query(`UPDATE publishing_book_draft_grants SET revoked_at=now()
         WHERE draft_id=$1 AND agent_subject=$2 AND revoked_at IS NULL`, [row.id, subject]);
@@ -196,7 +265,7 @@ function publishingDrafts(ctx: Context) {
     });
   }
 
-  return { create, listOwned, recentOwned, listGranted, read, change, preview, finish, agents, setGrant };
+  return { create, listOwned, recentOwned, listGranted, read, change, preview, finish, agents, setGrant, withEvidence, changeEvidence };
 }
 
 declare module 'cordis' {
@@ -212,7 +281,7 @@ export default definePlugin({
   catalogScoped: true,
   provides: ['publishingDrafts'],
   inject: ['publishingDatabase', 'publishingBooks', 'publishingWorkingGroups'],
-  appendedMigrations: ['../../../config/postgres/migrations/022_publishing_book_drafts.sql'],
+  appendedMigrations: ['../../../config/postgres/migrations/022_publishing_book_drafts.sql', '../../../config/postgres/migrations/024_publishing_draft_evidence_access.sql'],
   operations: defineOperations<PublishingAgent>()(ctx => ctx.publishingDrafts, {
     listBookDrafts: service => (_input, actor, channel) => service.listGranted(enrolled(actor, channel)),
     getBookDraft: service => ({ path }, actor, channel) => service.read(enrolled(actor, channel), String(path.draft)),

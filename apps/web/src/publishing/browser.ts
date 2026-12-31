@@ -24,6 +24,7 @@ import { publicReleasePath, workspaceEditionPath } from '../../../../packages/kn
 import { changeSavedReference, savedReferences } from './research.ts';
 import type {} from '../../../../packages/publication/src/homepage-collections.ts';
 import type {} from '../../../../packages/knowledge/src/publishing-drafts.ts';
+import { evidenceReader } from './evidence-reading.ts';
 import { discoveryResults, knowledgeSearchForm } from './discovery.ts';
 import { publicReaderDestination } from '../../../../packages/publication/src/public-reader.ts';
 import { accountBrowser } from './account.ts';
@@ -42,6 +43,7 @@ export type BrowserAdapters = {
   search: Context['publishingSearch'];
   references: Context['publishingResearchReferences'];
   drafts: Context['publishingDrafts'];
+  evidence: Context['publishingEvidence'];
   homepage: Context['publishingHomepageCollections'];
   notices: Context['publishingNotices'];
   signIn: Context['workspaceSignIn'];
@@ -80,7 +82,7 @@ const browserHeaders = {
   'Cache-Control': 'no-store',
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'same-origin',
-  'Content-Security-Policy': "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' https:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+  'Content-Security-Policy': "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' https:; media-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
 };
 
 function redirect(location: string, status: number, headers = new Headers()) {
@@ -93,8 +95,9 @@ async function readForm(request: Request): Promise<Fields> {
 }
 
 export function publishingBrowser(origin: URL, identity: Identity, { groups: groupService, books: bookService, collections: collectionService }: Services,
-  presentation: PublishingPresentation, { transfers, accounts, branding, search, references, drafts, homepage, notices, signIn, knowledge, knowledgePage, agentAccess, access }: Partial<BrowserAdapters>) {
-  const { css, editor, page, releaseReader } = presentation;
+  presentation: PublishingPresentation, { transfers, accounts, branding, search, references, drafts, evidence, homepage, notices, signIn, knowledge, knowledgePage, agentAccess, access }: Partial<BrowserAdapters>) {
+  const { css, editor, page } = presentation;
+  const releaseReader = evidenceReader(presentation.releaseReader, evidence);
   const sessionName = 'treeseed_session';
   const signInCookies = browserSignInCookies(origin, { proof: 'treeseed_signin', session: sessionName });
   const cookie = (request: Request, name: string) => parse(request.headers.get('cookie') ?? '', name)[name];
@@ -151,7 +154,7 @@ export function publishingBrowser(origin: URL, identity: Identity, { groups: gro
           return json ? Response.json(edition) : redirect(edition.path, 303);
         }
         if (json && (action === 'grant' || action === 'revoke') && field(input, 'agent')) {
-          return Response.json(await service.setGrant(actor!, id, field(input, 'agent'), action === 'grant'));
+          return Response.json(await service.setGrant(actor!, id, field(input, 'agent'), action === 'grant', field(input, 'evidence') === 'yes'));
         }
         throw new PublishingError(400, 'Choose a valid draft action.');
       } catch (error) {
@@ -189,8 +192,8 @@ export function publishingBrowser(origin: URL, identity: Identity, { groups: gro
               <button type="submit">Save edition</button>
             </form>` : html`<p>Write a section before saving an edition.</p>`}
         </div>
-        ${releaseReader({ manifest: [{ id: draft.draft, book_id: draft.book ?? draft.draft, number: (draft.baseNumber ?? 0) + 1,
-          title: preview.title, markdown: preview.markdown, related: null }] }, undefined, { preview: true })}`, actor);
+        ${await releaseReader({ manifest: [{ id: draft.draft, book_id: draft.book ?? draft.draft, number: (draft.baseNumber ?? 0) + 1,
+          title: preview.title, markdown: preview.markdown, related: null }] }, undefined, { preview: true }, { group: draft.group })}`, actor);
     },
     publishingSavedReferences: async ({ request, actor }) => view('Saved references',
       await savedReferences(requireAdapter(references, 'references'), actor!, new URL(request.url)), actor),
@@ -265,12 +268,12 @@ export function publishingBrowser(origin: URL, identity: Identity, { groups: gro
       const exact = publicReleasePath(slug, release.id);
       const versions = await collectionService.publicVersions(slug);
       const reader = references ? await identity.actor(cookie(request, sessionName)) : undefined;
-      return view(release.title, releaseReader(release, {
+      return view(release.title, await releaseReader(release, {
         title: release.title, exact, canonical: new URL(exact, origin).href, publishedAt: release.created_at.toISOString(),
         download: `${exact}/download`, xml: `${exact}/download.xml`, versions: versions.map(version => ({
           ...version, path: publicReleasePath(slug, version.id),
         })), selected: release.id, save: reader ? { slug, release: release.id } : undefined,
-      }), reader);
+      }, undefined, { slug, id: release.id }), reader);
     },
 
     workspace: async ({ request, params, actor }) => {
@@ -381,7 +384,7 @@ export function publishingBrowser(origin: URL, identity: Identity, { groups: gro
           ${change.kind !== 'Added' ? html`<div><h4>Edition ${baseline.number}</h4><pre>${change.before}</pre></div>` : ''}
           ${change.kind !== 'Removed' ? html`<div><h4>Edition ${selected.number}</h4><pre>${change.after}</pre></div>` : ''}
           </div>`}</section>`) : html`<p>No changes to the document text.</p>`}</section>`
-        : releaseReader({ manifest: [selected] }, undefined, { canonical: new URL(workspaceEditionPath(selected.book_id, selected.id), origin).href, save: Boolean(references) })}
+        : await releaseReader({ manifest: [selected] }, undefined, { canonical: new URL(workspaceEditionPath(selected.book_id, selected.id), origin).href, save: Boolean(references) }, { group })}
         ${!drafts && editable && current && selected.id === current.id ? editor(group, await bookService.groupEditions(actor!, group), current) : ''}`, actor);
     },
     createPublishingCollection: async ({ request, params, actor }) => {
@@ -409,7 +412,7 @@ export function publishingBrowser(origin: URL, identity: Identity, { groups: gro
       const id = params.id!;
       const selected = pins(await readForm(request));
       const release = await collectionService.stageRelease(actor!, id, selected);
-      return view(`Preview · ${release.entry.title}`, html`${releaseReader(release)}<form method="post" action="/work/collections/${id}/publish">
+      return view(`Preview · ${release.entry.title}`, html`${await releaseReader(release, undefined, undefined, { group: release.entry.group_id })}<form method="post" action="/work/collections/${id}/publish">
         <input type="hidden" name="review" value="${release.reviewId}"><button type="submit">Publish this release</button></form>`, actor);
     },
     publishPublishingCollection: async ({ request, params, actor }) => {

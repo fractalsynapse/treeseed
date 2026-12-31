@@ -1,5 +1,5 @@
 version: 1
-digest: 4ce12a936f841ca8126078ca0a0921e4c4a6174ddde6870b6ae4d8898ae82360
+digest: ce1b37fc6852840b22552ffb5eadcb185418b885fd5cc822d62043ec9b5aaaa1
 name: publication
 plugins:
   - publishing-database
@@ -35,6 +35,7 @@ plugins:
   - publishing-books
   - publishing-identity
   - installed-workspace-identity
+  - publishing-evidence
   - publishing-drafts
   - historical-knowledge
   - workspace-notice-operations
@@ -43,6 +44,7 @@ plugins:
   - publishing-agent-access
   - publishing-transfers
   - publishing-accounts
+  - publishing-evidence-operations
   - publishing-notice-browser
   - publishing-access
   - default-workspace-access
@@ -53,6 +55,7 @@ plugins:
   - workspace-account-assembly
   - default-workspace-sign-in
   - invitation-account-delivery
+  - publishing-evidence-web
   - publishing-research-references
   - publishing-homepage-collections
   - publishing-search
@@ -69,6 +72,12 @@ plugins:
   - publishing-transfer-web
   - publishing-workspace-web
 routes:
+  - id: publishing-sources
+    pattern: /work/groups/[group]/sources
+  - id: publishing-source
+    pattern: /work/groups/[group]/sources/[source]
+  - id: publishing-media
+    pattern: /work/groups/[group]/media
   - id: new-book-draft
     pattern: /work/drafts
   - id: book-draft
@@ -126,6 +135,15 @@ routes:
   - id: publishing-transfers
     pattern: /work/transfers
 operations:
+  - id: getDraftEvidence
+    owner: publishing-evidence-operations
+    replace: false
+  - id: saveDraftEvidence
+    owner: publishing-evidence-operations
+    replace: false
+  - id: changeDraftSectionEvidence
+    owner: publishing-evidence-operations
+    replace: false
   - id: listBookDrafts
     owner: publishing-drafts
     replace: false
@@ -295,3 +313,7 @@ migrations:
     checksum: 57426788e2d4b4ac9ecbf455e0fd9755ed3b44348eba8164c69d2c52a49a5a7d
   - id: publishing-drafts/022_publishing_book_drafts.sql
     checksum: 34d75c76554b8ac6eec4b6c62e1ea0231dcdaf6695a429b4d22088f405eebc8a
+  - id: publishing-evidence/023_publishing_evidence.sql
+    checksum: b2c384adef3f5083890850563d79fc301a1aceb5aabb70af1c3bcb8298ef13dd
+  - id: publishing-drafts/024_publishing_draft_evidence_access.sql
+    checksum: 50a281118d37429504ec9e4207f4034971a58fe9b933eb8298f8dbbcd963c90e

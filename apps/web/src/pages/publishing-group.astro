@@ -8,6 +8,10 @@ Astro.response.status = view.status;
 const people = Astro.url.searchParams.get('tab') === 'people';
 const tabs = [
   { label: 'Books', href: Astro.url.pathname, current: !people },
+  ...(Object.hasOwn(Astro.locals, 'publishingEvidencePage') ? [
+    { label: 'Sources', href: Astro.url.pathname + '/sources', current: false },
+    { label: 'Media', href: Astro.url.pathname + '/media', current: false },
+  ] : []),
   { label: 'People', href: Astro.url.pathname + '?tab=people', current: people },
 ];
 ---

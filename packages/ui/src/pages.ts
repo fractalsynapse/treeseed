@@ -1,4 +1,5 @@
 import { html, raw } from 'hono/html';
+import type { ReaderEvidence } from '../../knowledge/src/evidence-links.ts';
 import { renderBookMarkdown } from '../../knowledge/src/reader.ts';
 import { bookAnchor, editionCitation, releaseCitation, sectionAnchor, sectionPrefix } from '../../knowledge/src/publishing-references.ts';
 import type { Edition, Release } from '../../publication/src/collections.ts';
@@ -41,9 +42,9 @@ function readerIcon(name: keyof typeof readerIcons) {
     stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${readerIcons[name]}"/></svg>`;
 }
 
-export function releaseReader(release: Pick<Release, 'manifest'>, reference?: ReleaseReference, workspace?: WorkspaceReference) {
+export function releaseReader(release: Pick<Release, 'manifest'>, reference?: ReleaseReference, workspace?: WorkspaceReference, evidence?: ReadonlyMap<string, Record<string, ReaderEvidence>>) {
   const rendered = release.manifest.map(book => ({
-    book, content: renderBookMarkdown(book.markdown, sectionPrefix(book.id)),
+    book, content: renderBookMarkdown(book.markdown, sectionPrefix(book.id), { evidence: evidence?.get(book.id) }),
   }));
   const interactive = Boolean(reference || workspace);
   const readingDraft = Boolean(workspace && 'preview' in workspace);

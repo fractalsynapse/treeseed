@@ -98,6 +98,14 @@ The Knowledge draft provider owns revisioned outlines and planning notes. It loc
 
 [Draft contracts](design-index.md#private-book-draft)
 
+## Sources and section media
+
+The Knowledge evidence provider owns working-group sources, passages, folders, and uploaded bytes. Stable library records point at immutable revisions. Removing a source or passage updates discovery while previous editions keep the revision pair in each citation. The edition commit indexes citation uses against the exact book and section in the same transaction.
+
+The section editor writes managed links into ordinary Markdown. The reader resolves only revisions in the book’s working group. Public file delivery verifies the exact live release, the referenced revision, and the upload’s sharing choice. Workspace originals and unpublished excerpts remain scoped by group. The MCP evidence tools use the draft lock and an explicit option on the owner’s grant. Contracted agents can capture new group evidence but shared library management uses the browser.
+
+[Source and media contracts](design-index.md#sources-and-section-media) · [Browser and MCP replay](../tests/publishing/evidence.test.mts)
+
 ## Shared Web pages
 
 A plugin can bind an approved address to an installed Astro page. The route contribution identifies the sitemap entry by ID and specifies the exported page as its `entrypoint`. It can set a fixed pattern or use the selected sitemap’s pattern. TreeSeed’s `catalogScoped` feature contributions are available when the product catalog selects their route or operation IDs. Exported pages live under `@fractalsynapse/treeseed/web/pages/`. A native handler can follow the page owner with `forPage` or stay with a selected operation through `forOperation`. The stock sign-in, download, and asset handlers stay available when a derivative swaps the library or workspace page.

@@ -53,6 +53,7 @@ for (const path of [
   'packages/ui/src/account/notice-list.css',
   'packages/ui/src/publishing.css',
   'packages/ui/src/publishing-drafts.css',
+  'packages/ui/src/publishing-evidence.css',
   'packages/ui/src/workspace/InvitationReview.astro',
   'packages/ui/src/workspace/InvitationDetails.astro',
   'packages/ui/src/publication/VisitorPreview.astro',

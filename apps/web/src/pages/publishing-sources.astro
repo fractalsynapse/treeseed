@@ -1,0 +1,25 @@
+---
+import PublishingView from './PublishingView.astro';
+import PageTabs from '../../../../packages/ui/src/workspace/PageTabs.astro';
+import { EvidenceLibrary } from '../../../../packages/ui/src/evidence/SourceLibrary.js';
+import type { EvidencePage } from '../publishing/evidence-feature.ts';
+const { publishingEvidencePage } = Astro.locals as { publishingEvidencePage: EvidencePage };
+const group = Astro.params.group ?? '';
+const details = await publishingEvidencePage(Astro.request, group);
+if (!details) return new Response('Library unavailable.', { status: 404 });
+const groupPath = '/work/groups/' + group;
+const mode = Astro.params.source ? 'details' : Astro.url.pathname.endsWith('/media') ? 'media' : 'sources';
+const title = mode === 'details' ? 'Source details' : mode === 'media' ? 'Media' : 'Source library';
+const tabs = [
+  { label: 'Books', href: groupPath },
+  { label: 'Sources', href: groupPath + '/sources', current: mode !== 'media' },
+  { label: 'Media', href: groupPath + '/media', current: mode === 'media' },
+  { label: 'People', href: groupPath + '?tab=people' },
+];
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+Astro.response.headers.set('Content-Security-Policy', "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; font-src 'self'; img-src 'self' https:; media-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+---
+<PublishingView {title} body="" signedIn>
+  <PageTabs slot="tabs" label={details.name} {tabs} />
+  <EvidenceLibrary client:only="react" {group} {mode} source={Astro.params.source} canEdit={details.canEdit} />
+</PublishingView>

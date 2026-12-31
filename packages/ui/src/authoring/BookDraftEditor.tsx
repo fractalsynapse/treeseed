@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type R
 import type { BookOutline, DraftChapter, DraftSection } from '../../../knowledge/src/book-outline.ts';
 import type { BookDraft, DraftAgent } from '../../../knowledge/src/publishing-drafts.ts';
 import { renderBookMarkdown } from '../../../knowledge/src/reader.ts';
+import { SectionEvidenceEditor } from '../evidence/SectionEvidenceEditor.tsx';
 import { MarkdownEditor } from './MarkdownEditor.tsx';
 
 const paths = {
@@ -52,12 +53,14 @@ function reorder(outline: BookOutline, item: Item, target: Position): BookOutlin
       chapter === source ? { ...chapter, sections: chapter.sections.filter(current => current !== section) } : chapter) };
 }
 
-export function BookDraftEditor({ initial, agents: startingAgents }: { initial: BookDraft; agents: DraftAgent[] }) {
+export function BookDraftEditor({ initial, agents: startingAgents, evidenceEnabled = false, initialSection }: { initial: BookDraft; agents: DraftAgent[]; evidenceEnabled?: boolean; initialSection?: string }) {
   const [saved, setSaved] = useState(initial);
   const [outline, setOutline] = useState(initial.outline);
   const [agents, setAgents] = useState(startingAgents);
-  const [mode, setMode] = useState<'outline' | 'write'>('outline');
-  const [picked, setPicked] = useState<Picked>();
+  const linkedChapter = initialSection ? initial.outline.chapters.find(chapter => chapter.sections.some(item => item.id === initialSection)) : undefined;
+  const [mode, setMode] = useState<'outline' | 'write'>(linkedChapter ? 'write' : 'outline');
+  const [picked, setPicked] = useState<Picked | undefined>(linkedChapter ? { chapter: linkedChapter.id, section: initialSection } : undefined);
+  const [allowEvidence, setAllowEvidence] = useState(false);
   const [expanded, setExpanded] = useState(() => new Set<string>());
   const [editingTitle, setEditingTitle] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -264,7 +267,7 @@ export function BookDraftEditor({ initial, agents: startingAgents }: { initial: 
     setBusy(true);
     setFeedback(undefined);
     try {
-      const result = await mutate<DraftAgent>({ action: agent.expiresAt ? 'revoke' : 'grant', agent: agent.subject });
+      const result = await mutate<DraftAgent>({ action: agent.expiresAt ? 'revoke' : 'grant', agent: agent.subject, evidence: allowEvidence ? 'yes' : 'no' });
       setAgents(current => current.map(item => item.subject === result.subject ? result : item));
       setFeedback({ text: result.expiresAt ? 'Draft access granted.' : 'Draft access revoked.' });
     } catch (error) {
@@ -384,10 +387,13 @@ export function BookDraftEditor({ initial, agents: startingAgents }: { initial: 
                 <p className="secondary">{chapter.title}</p><h3>{section.title}</h3>
                 {section.notes && <aside className="draft-note-preview"><strong>Planning notes</strong>
                   <div dangerouslySetInnerHTML={{ __html: renderBookMarkdown(section.notes).html }} /></aside>}
-                <h4 id="draft-section-text">Section text</h4>
-                <MarkdownEditor key={'writing-' + section.id} code initial={section.markdown} labelId="draft-section-text"
-                  sourceLabel="Section Markdown" placeholder="Write this section…"
-                  onChange={markdown => updateSection(chapter.id, section.id, { markdown })} />
+                {evidenceEnabled ? <SectionEvidenceEditor key={section.id} group={saved.group} markdown={section.markdown}
+                  onChange={markdown => updateSection(chapter.id, section.id, { markdown })} /> : <>
+                  <h4 id="draft-section-text">Section text</h4>
+                  <MarkdownEditor key={'writing-' + section.id} code initial={section.markdown} labelId="draft-section-text"
+                    sourceLabel="Section Markdown" placeholder="Write this section…"
+                    onChange={markdown => updateSection(chapter.id, section.id, { markdown })} />
+                </>}
               </> : <p>Add or choose a section in the outline to start writing.</p>}
             </section>
           </>}
@@ -402,8 +408,12 @@ export function BookDraftEditor({ initial, agents: startingAgents }: { initial: 
     {feedback && <p role={feedback.error ? 'alert' : 'status'}>{feedback.text}</p>}
     {agents.some(agent => !saved.saved || agent.expiresAt) && <section className="panel draft-agent-panel"><h3>Agent access</h3>
       {!saved.saved && <p>Grant an agent access to read, edit, and save this draft as an edition.</p>}
+      {!saved.saved && evidenceEnabled && <label className="evidence-checkbox">
+        <input type="checkbox" checked={allowEvidence} onChange={event => setAllowEvidence(event.target.checked)} />
+        Include the working group’s sources and media
+      </label>}
       <ul className="record-list">{agents.filter(agent => !saved.saved || agent.expiresAt).map(agent => <li key={agent.subject}>
-        <span>{agent.name}</span><button type="button" className="secondary-action" disabled={busy}
+        <span>{agent.name}{agent.evidence && ' · Sources and media'}</span><button type="button" className="secondary-action" disabled={busy}
           aria-label={agent.expiresAt ? 'Revoke access for ' + agent.name : 'Grant ' + agent.name + ' 24-hour access'}
           onClick={() => void share(agent)}>{agent.expiresAt ? 'Revoke access' : 'Grant 24-hour access'}</button>
       </li>)}</ul>

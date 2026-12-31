@@ -1,6 +1,8 @@
 import Prism from 'prismjs';
 import 'prismjs/components/prism-json.js';
 import 'prismjs/components/prism-typescript.js';
+import type { ReaderEvidence } from './evidence-links.ts';
+import { evidenceRenderer } from './evidence-renderer.ts';
 import { bookMarkdownParser, readOutlineMarker } from './book-outline-markdown.ts';
 
 const markdown = bookMarkdownParser();
@@ -23,6 +25,7 @@ export type PassageAnchor = { sectionId: string; start: number; end: number; quo
 
 export type ReaderOptions = {
   sectionNumbers?: boolean;
+  evidence?: Readonly<Record<string, ReaderEvidence>>;
   sectionAnchors?: ReadonlyMap<number, string>;
   paragraphHeading?(paragraph: string): string | undefined;
 };
@@ -78,6 +81,11 @@ export function renderBookMarkdown(text: string, idPrefix = '', options: ReaderO
     sectionBlocks.set(current, section);
   }
   const renderer = markdown.renderer;
+  const evidence = evidenceRenderer(idPrefix, options.evidence);
+  let active = initialId;
+  const sources = (): string => evidence.bibliography(active, text =>
+    // There are no nested evidence links or DOM identifiers in a source excerpt.
+    renderBookMarkdown(text).html.replace(/ id="[^"]+"/g, ''));
   const anchorTokens = new Map<number, string[]>();
   if (options.sectionAnchors) {
     const anchors = [...options.sectionAnchors.entries()].sort((a, b) => a[0] - b[0]);
@@ -94,7 +102,7 @@ export function renderBookMarkdown(text: string, idPrefix = '', options: ReaderO
   const html = tokens.map((token, index) => {
     const position = positions.get(token);
     if (token.type === 'inline') {
-      const inline = renderInline(token.children ?? [], markdown.options, {});
+      const inline = renderInline(evidence.inline(token.children ?? [], position?.id ?? active), markdown.options, {});
       const anchor = position?.id === initialId && position.start === 0 ? `${idPrefix}${initialId}` : undefined;
       return position ? passageBlock(position.id, position.start, inline, anchor, displayPrefixes.get(index)) : inline;
     }
@@ -103,10 +111,16 @@ export function renderBookMarkdown(text: string, idPrefix = '', options: ReaderO
       const code = passageBlock(position.id, position.start, codeMarkup(position.text, language));
       return `<pre><code${language ? ` class="language-${markdown.utils.escapeHtml(language)}"` : ''}>${code}</code></pre>\n`;
     }
-    if (idPrefix && token.attrGet('id') && (token.type === 'heading_open' || token.type === 'paragraph_open')) token.attrSet('id', `${idPrefix}${token.attrGet('id')}`);
-    return renderer.rules[token.type]?.(tokens, index, markdown.options, {}, renderer)
-      ?? renderer.renderToken(tokens, index, markdown.options);
-  }).map((markup, index) => (anchorTokens.get(index)?.map(id => `<span id="${markdown.utils.escapeHtml(id)}"></span>`).join('') ?? '') + markup).join('');
+    const heading = String(token.attrGet('id') ?? '');
+    const transition = heading && (token.type === 'heading_open' || token.type === 'paragraph_open');
+    const references = transition ? sources() : '';
+    if (transition) {
+      active = heading;
+      if (idPrefix) token.attrSet('id', idPrefix + heading);
+    }
+    return references + (renderer.rules[token.type]?.(tokens, index, markdown.options, {}, renderer)
+      ?? renderer.renderToken(tokens, index, markdown.options));
+  }).map((markup, index) => (anchorTokens.get(index)?.map(id => `<span id="${markdown.utils.escapeHtml(id)}"></span>`).join('') ?? '') + markup).join('') + sources();
   const sections = new Map([...sectionBlocks].map(([id, section]) => [id, section.parts.join('\n')]));
   const titles = new Map(headings.map(({ id, title }) => [id, title]));
   const passages = [...sections].map(([id, text]) => ({ id, text, title: titles.get(id) ?? 'Opening text' }));

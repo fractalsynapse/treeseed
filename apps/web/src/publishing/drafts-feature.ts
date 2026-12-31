@@ -12,6 +12,6 @@ export default definePlugin({
   ],
   operations: publishingPageOperations(
     ['createPublishingDraft', 'publishingDraft', 'changePublishingDraft', 'publishingDraftPreview'],
-    ctx => ({ drafts: ctx.publishingDrafts }),
+    ctx => ({ drafts: ctx.publishingDrafts, evidence: ctx.get('publishingEvidence') }),
   ),
 });
