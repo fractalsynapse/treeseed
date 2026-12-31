@@ -3,8 +3,100 @@ transport:
     endpoint: /mcp
     protocol: "2026-07-28"
 bindings:
-  browserOnly: []
-tools: {}
+  browserOnly: [changePublishingAgentAccess]
+tools:
+  getMyGrant:
+    operationId: getMyGrant
+    uiRoute: publishing-group
+    description: Inspect current grants in a working group.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+    argumentBindings: {group: path:group}
+    annotations: {readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [group]
+      properties:
+        group: {type: string, format: uuid}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/PublishingAgentGrants'}
+  requestAgentScope:
+    operationId: requestAgentScope
+    uiRoute: publishing-group
+    description: Ask your sponsor for permission to read one exact book edition.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+    argumentBindings: {group: path:group, key: header:Idempotency-Key, capability: body:capability, target: body:target, purpose: body:purpose, maxUses: body:maxUses}
+    annotations: {readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [group, key, capability, target, purpose]
+      properties:
+        group: {type: string, format: uuid}
+        key: {type: string, pattern: '^[a-zA-Z0-9_-]{8,100}$'}
+        capability: {const: knowledge:read}
+        target: {type: string, format: uuid}
+        purpose: {type: string, minLength: 1, maxLength: 240}
+        maxUses: {const: 1}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/PublishingScopeRequest'}
+  getAgentScopeRequest:
+    operationId: getAgentScopeRequest
+    uiRoute: publishing-group
+    description: Read the decision on your scope request.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+    argumentBindings: {requestId: path:requestId}
+    annotations: {readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [requestId]
+      properties:
+        requestId: {type: string, format: uuid}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/PublishingScopeRequest'}
+  getAgentEdition:
+    operationId: getAgentEdition
+    uiRoute: publishing-group
+    description: Read the exact edition covered by the selected grant. Reuse the request key when retrying.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+    argumentBindings: {group: path:group, edition: path:edition, grant: query:grant, key: header:Idempotency-Key}
+    annotations: {readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [group, edition, grant, key]
+      properties:
+        group: {type: string, format: uuid}
+        edition: {type: string, format: uuid}
+        grant: {type: string, pattern: '^grant_[a-f0-9-]{36}$'}
+        key: {type: string, pattern: '^[a-zA-Z0-9_-]{8,100}$'}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/PublishingAgentEdition'}
 resources:
   exact_release:
     name: Exact publishing release

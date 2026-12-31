@@ -238,8 +238,170 @@ paths:
       responses:
         '200':
           description: Browser response
+  /api/v1/agents/groups/{group}/grants:
+    get:
+      operationId: getMyGrant
+      summary: Inspect current grants in a working group.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+      x-channel: mcp
+      parameters:
+        - {name: group, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Inspect current grants in a working group.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublishingAgentGrants'}
+        '401': {description: Agent identity required}
+        '403': {description: Scope unavailable or grant no longer permits this action}
+        '404': {description: Record unavailable}
+        '409': {description: Request key already used with different input}
+  /api/v1/agents/groups/{group}/scope-requests:
+    post:
+      operationId: requestAgentScope
+      summary: Ask your sponsor for permission to read one exact book edition.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+      x-channel: mcp
+      parameters:
+        - {name: group, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, pattern: '^[a-zA-Z0-9_-]{8,100}$'}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PublishingScopeInput'}
+      responses:
+        '200':
+          description: Ask your sponsor for permission to read one exact book edition.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublishingScopeRequest'}
+        '401': {description: Agent identity required}
+        '403': {description: Scope unavailable or grant no longer permits this action}
+        '404': {description: Record unavailable}
+        '409': {description: Request key already used with different input}
+  /api/v1/agents/scope-requests/{requestId}:
+    get:
+      operationId: getAgentScopeRequest
+      summary: Read the decision on your scope request.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+      x-channel: mcp
+      parameters:
+        - {name: requestId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Read the decision on your scope request.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublishingScopeRequest'}
+        '401': {description: Agent identity required}
+        '403': {description: Scope unavailable or grant no longer permits this action}
+        '404': {description: Record unavailable}
+        '409': {description: Request key already used with different input}
+  /api/v1/agents/groups/{group}/editions/{edition}/read:
+    post:
+      operationId: getAgentEdition
+      summary: Read the exact edition covered by the selected grant. Reuse the request key when retrying.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+      x-channel: mcp
+      parameters:
+        - {name: group, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: edition, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: grant, in: query, required: true, schema: {type: string, pattern: '^grant_[a-f0-9-]{36}$'}}
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, pattern: '^[a-zA-Z0-9_-]{8,100}$'}}
+      responses:
+        '200':
+          description: Read the exact edition covered by the selected grant. Reuse the request key when retrying.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublishingAgentEdition'}
+        '401': {description: Agent identity required}
+        '403': {description: Scope unavailable or grant no longer permits this action}
+        '404': {description: Record unavailable}
+        '409': {description: Request key already used with different input}
+  /work/groups/{group}/agent-access:
+    post:
+      operationId: changePublishingAgentAccess
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: write}
+      parameters:
+        - {name: group, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [action, record, revision, key, csrf]
+              properties:
+                action: {enum: [approve, deny, revoke]}
+                record: {type: string}
+                revision: {type: integer, minimum: 1}
+                key: {type: string}
+                csrf: {type: string}
+                hours: {enum: [1, 24, 168]}
+                reason: {type: string, maxLength: 240}
+      responses:
+        '200': {description: Browser response}
+        '303': {description: Return to the working group People tab}
+        '403': {description: This browser session cannot manage the request}
+        '404': {description: The group or record is unavailable}
+        '409': {description: Review the latest request or grant}
 components:
   schemas:
+    PublishingScopeInput:
+      type: object
+      additionalProperties: false
+      required: [capability, target, purpose]
+      properties:
+        capability: {const: knowledge:read}
+        target: {type: string, format: uuid}
+        purpose: {type: string, minLength: 1, maxLength: 240}
+        maxUses: {const: 1}
+    PublishingScopeRequest:
+      type: object
+      additionalProperties: false
+      required: [requestId, status, continuation]
+      properties:
+        requestId: {type: string, format: uuid}
+        status: {enum: [awaiting_sponsor, approved, denied, expired, revoked, exhausted]}
+        continuation: {type: string}
+        grant: {$ref: '#/components/schemas/PublishingEffectiveGrant'}
+    PublishingEffectiveGrant:
+      type: object
+      additionalProperties: false
+      required: [grantId, capability, target, expiresAt, remainingUses]
+      properties:
+        grantId: {type: string}
+        capability: {const: knowledge:read}
+        target: {type: string, format: uuid}
+        expiresAt: {type: string, format: date-time}
+        remainingUses: {enum: [null, 0, 1]}
+    PublishingAgentGrants:
+      type: object
+      additionalProperties: false
+      required: [agent, group, grants]
+      properties:
+        agent: {type: string}
+        group: {type: string, format: uuid}
+        grants:
+          type: array
+          items: {$ref: '#/components/schemas/PublishingEffectiveGrant'}
+    PublishingAgentEdition:
+      type: object
+      additionalProperties: false
+      required: [id, book_id, number, title, markdown, related]
+      properties:
+        id: {type: string, format: uuid}
+        book_id: {type: string, format: uuid}
+        number: {type: integer}
+        title: {type: string}
+        markdown: {type: string}
+        related: {type: [string, "null"], format: uuid}
     PublishedRelease:
       type: object
       required: [id, title, manifest, markdown]

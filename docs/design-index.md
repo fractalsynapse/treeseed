@@ -11,6 +11,7 @@ This catalog specifies the standalone `publication` profile. It covers the Astro
 | [Provision, sign in, or recover](workflows.md#identity-and-first-access) | [Provider sign-in](#sign-in-and-provider-actions) → [Workspace](#workspace). A signed-out public reader can stay in the library. | The verified account owns a session. The protected destination is available only after its normal access checks. |
 | [Manage credentials](workflows.md#manage-an-existing-account) | [Account](#account) → protected sign-in verification → editor or email challenge → save receipt. | The account shows the verified value, or a provider recovery action explains how to retry. |
 | [Manage publishing access](workflows.md#workspace-and-working-groups) | [Workspace](#workspace) → [Working group](#working-group) → create group or grant, change, or remove a role. | The roster and workspace reflect access. Deep links continue to enforce the new scope. |
+| [Delegate and revoke agent access](#agent-access) | Working group → People → review a pending request, then allow or deny it. Revoke active access from the same tab. | MCP reads use the authorized exact edition and fail after revocation or loss of sponsor access. |
 | [Find, write, and compare](workflows.md#books-and-editions) | [Search books](#workspace-search) or [Working group](#working-group) → [Book](#book) → exact edition, comparison, or new revision. | A saved revision has a distinct exact ID. A prior citation still opens its original text. |
 | [Publish and withdraw](workflows.md#collections-and-publication) | [Working group](#working-group) → [Collection](#collection) → [Preview release](#release-review) → [Public reader](#public-reader) or withdraw from history. | The release keeps reviewed edition IDs and order. Active earlier releases retain their exact addresses. |
 | [Discover, read, and distribute](workflows.md#public-discovery-reading-citation-and-export) | [Public library](#public-library) → [Public reader](#public-reader) → exact citation, Markdown, XML, [HTTP or MCP](#machine-consumers). | The chosen exact manifest and file agree. Access to an unavailable release ends across its surfaces. |
@@ -81,7 +82,20 @@ The first panel lists visible working groups and their roles. The second lists v
 
 `GET /work/groups/{group}` · Group reader, editor, publisher, or installation administrator · `publishingGroup`
 
-Show latest book entries and the link to **Import and export**. Editors and publishers can save books and create collections. The installation administrator sees **Group access** with the roster, verified email selector, and role options. A grant requires an account that has signed in and provided a verified address. `setPublishingGroupMember` also removes access using the same control.
+Books remains the default working-group tab. Editors and publishers can save books and create collections. People shows the roster, invitations and sponsored agent access. The installation administrator can grant or remove a person's role using a verified email with `setPublishingGroupMember`.
+
+### Agent access
+
+The People tab at `/work/groups/{group}?tab=people` shows requests and grants for the signed-in sponsor. An agent's continuation opens `?tab=people&request={requestId}` on that group. Each request identifies the agent, exact book and edition, reason, and whether access can be used once. The sponsor selects an expiry, grants or denies the request, or revokes active access with a reason. An administrator or member with read access may sponsor read access. The application uses the agent's name and book details in the tab.
+
+| State | Starting data and action | Acceptance |
+| --- | --- | --- |
+| Pending | An enrolled agent requests `knowledge:read` for an exact edition and shares the continuation. | The sponsor can review the correct edition. Other users cannot open or decide the request. |
+| Approved | Sponsor selects the expiry and grants access. | Only the enrolled agent can read the pinned edition. An identical retry of a one-use read returns that edition while approval remains valid. |
+| Denied or stale | Sponsor denies the request or submits an old decision. | A denial gives the agent no grant. An old form returns a conflict and links back to People. |
+| Revoked | Sponsor revokes the grant. | The next protected call fails, including a retry. An expired grant or loss of sponsor membership also ends access. |
+
+The browser submits `changePublishingAgentAccess` to `POST /work/groups/{group}/agent-access`. The cookie session, origin, CSRF token, expected revision and request key bind the decision. The stock installation starts with no enrolled agents. Each enrolled service identity is bound to a named agent and one sponsor by the installation configuration.
 
 | State | Start and action | Check |
 | --- | --- | --- |
@@ -311,7 +325,8 @@ These endpoints transition a page or return browser data. The preceding page sta
 | --- | --- | --- |
 | Anonymous HTTP | `GET /api/v1/collections` → `listPublishedCollections` | Collection titles and stable slugs for currently discoverable releases. |
 | Anonymous HTTP | `GET /api/v1/collections/{slug}/releases/{release}` → `getPublishedRelease` | Exact release ID, title, ordered manifest and Markdown. Withdrawn or unknown exact release returns 404. |
-| MCP | `exact_release` at `treeseed://collections/{slug}/releases/{release}` → `getPublishedRelease` | Read the exact contracted JSON and hand humans to the exact reader. The standalone profile has no tool bindings. |
+| MCP | `exact_release` at `treeseed://collections/{slug}/releases/{release}` → `getPublishedRelease` | Read the exact public release without an account. |
+| MCP | `getMyGrant`, `requestAgentScope`, `getAgentScopeRequest`, `getAgentEdition` | An enrolled agent inspects its current grants, requests one exact edition, checks the sponsor's decision, and reads the edition while the grant is valid. The new agent operation contracts are MCP-only. |
 | Operator or extension developer | `trsd`, selected profile, profile lock, and the deployment stack | Resolve, build, launch, check readiness, and run a disposable publishing round trip before using an image or release package. |
 
 [HTTP catalog](openapi.yaml) · [MCP resource](mcp.yaml) · [Runtime architecture](architecture.md) · [Installation and extension workflows](workflows.md#installation-and-extension-workflows)

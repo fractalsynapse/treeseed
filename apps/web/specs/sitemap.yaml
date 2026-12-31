@@ -55,6 +55,10 @@ routes:
     label: Publishing group
     path: /work/groups/{group}
     operations: [publishingGroup]
+  publishing-agent-access:
+    label: Manage agent access
+    path: /work/groups/{group}/agent-access
+    operations: [changePublishingAgentAccess]
   publishing-book:
     label: Publishing book
     path: /work/books/{book}
