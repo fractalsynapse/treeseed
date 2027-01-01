@@ -813,7 +813,7 @@ tools:
       additionalProperties: false
       required: [job]
       properties:
-        job: {type: string, format: uuid}
+        job: {type: string, pattern: '^(xml_backup_)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'}
     outputSchema:
       type: object
       additionalProperties: false

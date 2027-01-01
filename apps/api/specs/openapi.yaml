@@ -1437,7 +1437,7 @@ paths:
       x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
       x-channel: mcp
       parameters:
-        - {name: job, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: job, in: path, required: true, schema: {type: string, pattern: '^(xml_backup_)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'}}
       responses:
         '200':
           description: Authorized preservation result
@@ -1650,7 +1650,7 @@ components:
       additionalProperties: false
       required: [job, state, requestedAt]
       properties:
-        job: {type: string, format: uuid}
+        job: {type: string, pattern: '^(xml_backup_)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'}
         state: {enum: [queued, creating, ready, failed]}
         requestedAt: {type: string, format: date-time}
         file: {$ref: '#/components/schemas/PublishingArchiveFile'}
