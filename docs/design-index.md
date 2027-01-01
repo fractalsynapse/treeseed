@@ -371,6 +371,20 @@ A backup queues work and appears in status. The stable link follows the most rec
 
 [Backup and recovery artwork](mockups/README.md#import-export-and-recover) · [Recovery fixture](../tests/publishing/transfers.test.mts)
 
+### Preserve and recover the publishing record
+
+| Entry | Authority and outcome |
+| --- | --- |
+| Portable XML | `/work/transfers` keeps exact-edition exports and private imports. The portable XML extension includes referenced source, passage, and file revisions and verified bytes. Import creates private copies and remaps their links. The ordinary exact public downloads retain their format and addresses. `exportExactRelease` retains the exact working-group editions from the chosen available release. |
+| Backup status | **Backup and restore** shows Queued, Creating, Ready, or Failed and the last completed file. `queueKnowledgeBackup`, `getKnowledgeBackup` and `verifyKnowledgeArchive` use the existing job and retained-file records. A failed run never changes the latest completed address. |
+| Archive coverage | Historical knowledge XML retains exact editions and releases, source and passage revisions, shared and private media revisions, citation backlinks, private drafts and saved references, editorial records, collection proposals, homepage order, applied corrections and group access. File bytes are verified against their digests. Personal records and group roles use the verified destination account for the archived email. Pending owner mappings retain data privately until the account exists. Credentials, sessions, agent grants, pending approvals and deployment configuration are outside the archive. |
+| Move an archive | `readKnowledgeArchive` and `uploadKnowledgeArchive` move bounded byte ranges. They are limited to a named agent with current installation preservation authority. Uploaded ranges are private, bound to the grant, checked for exact retries, and expire before an abandoned upload can be used. |
+| Stage restore | `getKnowledgeRestoreDestination` identifies this installation and checks whether it is empty. `stageKnowledgeRestore` checks the exact archive digest and size, selected mode, and destination, then validates the archive under a savepoint. The request expires after 30 minutes. The administrator can also upload and restore through the existing browser flow. |
+| Approve and apply | `GET\|POST /work/transfers/restore/{review}` gives a signed-in installation administrator `publishingRestoreApproval` and `decidePublishingRestore`. The decision binds the uploaded bytes, mode, destination identity and origin, and named agent grant. `getKnowledgeRestoreStatus` and `commitKnowledgeRestore` require that same grant. A changed proof, revoked scope, expired review, lost approver authority, or occupied destination blocks a new restore. An exact retry returns the same receipt. |
+| Verify the result | `verifyKnowledgeRestore` checks installed references and file bytes. Recovery reopens the preserved public addresses for available releases. Test copy restricts restored content to the destination administrator, including discovery, download, public HTTP and MCP. Existing sign-in configuration and addresses remain destination settings. |
+
+[Transfer and recovery artwork](mockups/README.md#import-export-and-recover) · [Browser catalog](../apps/web/specs/sitemap.yaml) · [HTTP catalog](../apps/api/specs/openapi.yaml) · [MCP catalog](../apps/mcp/specs/mcp.yaml)
+
 ## Browser action bindings
 
 These endpoints transition a page or return browser data. The preceding page states supply their visual references. JSON, redirects, and downloads use their wire or protocol checks.

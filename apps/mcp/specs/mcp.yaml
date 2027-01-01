@@ -3,7 +3,7 @@ transport:
     endpoint: /mcp
     protocol: "2026-07-28"
 bindings:
-  browserOnly: [changePublishingAgentAccess, publishingSavedReferences, changePublishingSavedReference, saveHomepageCollections, createPublishingDraft, publishingDraft, changePublishingDraft, publishingDraftPreview, publishingReleaseChange, stagePublishingReleaseChange, publishingReleaseChangeReview, confirmPublishingReleaseChange]
+  browserOnly: [changePublishingAgentAccess, publishingSavedReferences, changePublishingSavedReference, saveHomepageCollections, createPublishingDraft, publishingDraft, changePublishingDraft, publishingDraftPreview, publishingReleaseChange, stagePublishingReleaseChange, publishingReleaseChangeReview, confirmPublishingReleaseChange, publishingRestoreApproval, decidePublishingRestore]
 tools:
   getMyGrant:
     operationId: getMyGrant
@@ -756,6 +756,245 @@ tools:
       properties:
         ok: {const: true}
         result: {$ref: 'openapi.yaml#/components/schemas/CollectionDispositionReceipt'}
+  exportExactRelease:
+    operationId: exportExactRelease
+    uiRoute: publishing-transfers
+    description: Prepare a portable export from the release’s exact working-group editions and pinned evidence.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+    argumentBindings: {request: body:request, collection: body:collection, release: body:release}
+    annotations: {readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [request, collection, release]
+      properties:
+        request: {type: string, format: uuid}
+        collection: {type: string, format: uuid}
+        release: {type: string, format: uuid}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/PublishingArchiveFile'}
+  queueKnowledgeBackup:
+    operationId: queueKnowledgeBackup
+    uiRoute: publishing-transfers
+    description: Queue one installation backup.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+    argumentBindings: {request: body:request}
+    annotations: {readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [request]
+      properties:
+        request: {type: string, format: uuid}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/PublishingArchiveBackup'}
+  getKnowledgeBackup:
+    operationId: getKnowledgeBackup
+    uiRoute: publishing-transfers
+    description: Read the current state and exact artifact, when ready.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+    argumentBindings: {job: path:job}
+    annotations: {readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [job]
+      properties:
+        job: {type: string, format: uuid}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/PublishingArchiveBackup'}
+  verifyKnowledgeArchive:
+    operationId: verifyKnowledgeArchive
+    uiRoute: publishing-transfers
+    description: Verify the digest and readability of one exact retained XML file.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+    argumentBindings: {archive: path:archive}
+    annotations: {readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [archive]
+      properties:
+        archive: {type: string, format: uuid}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/PublishingArchiveFile'}
+  readKnowledgeArchive:
+    operationId: readKnowledgeArchive
+    uiRoute: publishing-transfers
+    description: Read a bounded part of the exact retained archive.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+    argumentBindings: {archive: path:archive, offset: query:offset}
+    annotations: {readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [archive, offset]
+      properties:
+        archive: {type: string, format: uuid}
+        offset: {type: integer, minimum: 0, maximum: 67108864}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/PublishingArchiveChunk'}
+  uploadKnowledgeArchive:
+    operationId: uploadKnowledgeArchive
+    uiRoute: publishing-transfers
+    description: Store a resumable bounded part of an incoming archive at this installation.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+    argumentBindings: {archive: path:archive, offset: body:offset, totalBytes: body:totalBytes, data: body:data}
+    annotations: {readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [archive, offset, totalBytes, data]
+      properties:
+        archive: {type: string, format: uuid}
+        offset: {type: integer, minimum: 0, maximum: 67108864}
+        totalBytes: {type: integer, minimum: 1, maximum: 67108864}
+        data: {type: string, minLength: 4, maxLength: 349528, pattern: '^[A-Za-z0-9+/]+={0,2}$'}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/PublishingArchiveUpload'}
+  getKnowledgeRestoreDestination:
+    operationId: getKnowledgeRestoreDestination
+    uiRoute: publishing-transfers
+    description: Inspect the identity and availability of this installation.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+    argumentBindings: {}
+    annotations: {readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/PublishingRestoreDestination'}
+  stageKnowledgeRestore:
+    operationId: stageKnowledgeRestore
+    uiRoute: publishing-restore-approval
+    description: Bind uploaded bytes, restore mode, and an empty destination to a human approval request.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+    argumentBindings: {archive: body:archive, sha256: body:sha256, mode: body:mode, destination: body:destination, request: body:request}
+    annotations: {readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [archive, sha256, mode, destination, request]
+      properties:
+        archive: {type: string, format: uuid}
+        sha256: {type: string, pattern: '^[0-9a-f]{64}$'}
+        mode: {enum: [recovery, test-copy]}
+        destination: {type: string, format: uuid}
+        request: {type: string, format: uuid}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/PublishingRestoreReview'}
+  getKnowledgeRestoreStatus:
+    operationId: getKnowledgeRestoreStatus
+    uiRoute: publishing-restore-approval
+    description: Read the decision on an exact restore request.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+    argumentBindings: {review: path:review}
+    annotations: {readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [review]
+      properties:
+        review: {type: string, format: uuid}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/PublishingRestoreReview'}
+  commitKnowledgeRestore:
+    operationId: commitKnowledgeRestore
+    uiRoute: publishing-restore-approval
+    description: Restore only the archive, mode, and destination approved by a human administrator.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+    argumentBindings: {review: path:review, digest: body:digest}
+    annotations: {readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [review, digest]
+      properties:
+        review: {type: string, format: uuid}
+        digest: {type: string, pattern: '^[0-9a-f]{64}$'}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/PublishingRestoreResult'}
+  verifyKnowledgeRestore:
+    operationId: verifyKnowledgeRestore
+    uiRoute: publishing-restore-approval
+    description: Read back the applied restore and verify archived references and file bytes.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+    argumentBindings: {review: path:review}
+    annotations: {readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [review]
+      properties:
+        review: {type: string, format: uuid}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/PublishingRestoreResult'}
 resources:
   exact_release:
     name: Exact publishing release

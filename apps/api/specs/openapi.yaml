@@ -1350,8 +1350,364 @@ paths:
         '403': {description: Current collection grant or exact human approval required}
         '404': {description: Exact release or review unavailable}
         '409': {description: Approval, exact change, or request binding changed}
+  /work/transfers/restore/{review}:
+    parameters:
+      - {name: review, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: publishingRestoreApproval
+      description: Show the reviewed archive, mode, exact destination, and current decision to the installation administrator.
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: read}
+      responses:
+        '200': {description: Private restore approval page}
+        '303': {description: Sign in and return to the same review}
+        '403': {description: Installation administrator required}
+        '404': {description: Review unavailable}
+    post:
+      operationId: decidePublishingRestore
+      description: Approve or decline the staged restore digest from the owning browser origin. Approval does not restore records.
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: write}
+      responses:
+        '200': {description: Browser response}
+        '303': {description: Reopen the reviewed decision}
+        '403': {description: Installation administrator required}
+        '409': {description: Stale approval, expired request, or nonempty destination}
+  /api/v1/agents/preservation/exports:
+    post:
+      operationId: exportExactRelease
+      summary: Prepare a portable export from the release’s exact working-group editions and pinned evidence.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+      x-channel: mcp
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [request, collection, release]
+              properties:
+                request: {type: string, format: uuid}
+                collection: {type: string, format: uuid}
+                release: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Authorized preservation result
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublishingArchiveFile'}
+        '401': {description: Enrolled agent required}
+        '403': {description: Active installation grant or exact human approval required}
+        '404': {description: File, backup job or exact restore request unavailable}
+        '409': {description: Changed archive, destination, approval, or request binding}
+  /api/v1/agents/preservation/backups:
+    post:
+      operationId: queueKnowledgeBackup
+      summary: Queue one installation backup.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+      x-channel: mcp
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [request]
+              properties:
+                request: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Authorized preservation result
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublishingArchiveBackup'}
+        '401': {description: Enrolled agent required}
+        '403': {description: Active installation grant or exact human approval required}
+        '404': {description: File, backup job or exact restore request unavailable}
+        '409': {description: Changed archive, destination, approval, or request binding}
+  /api/v1/agents/preservation/backups/{job}:
+    get:
+      operationId: getKnowledgeBackup
+      summary: Read the current state and exact artifact, when ready.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+      x-channel: mcp
+      parameters:
+        - {name: job, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Authorized preservation result
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublishingArchiveBackup'}
+        '401': {description: Enrolled agent required}
+        '403': {description: Active installation grant or exact human approval required}
+        '404': {description: File, backup job or exact restore request unavailable}
+        '409': {description: Changed archive, destination, approval, or request binding}
+  /api/v1/agents/preservation/archives/{archive}/verification:
+    get:
+      operationId: verifyKnowledgeArchive
+      summary: Verify the digest and readability of one exact retained XML file.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+      x-channel: mcp
+      parameters:
+        - {name: archive, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Authorized preservation result
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublishingArchiveFile'}
+        '401': {description: Enrolled agent required}
+        '403': {description: Active installation grant or exact human approval required}
+        '404': {description: File, backup job or exact restore request unavailable}
+        '409': {description: Changed archive, destination, approval, or request binding}
+  /api/v1/agents/preservation/archives/{archive}/bytes:
+    get:
+      operationId: readKnowledgeArchive
+      summary: Read a bounded part of the exact retained archive.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+      x-channel: mcp
+      parameters:
+        - {name: archive, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: offset, in: query, required: true, schema: {type: integer, minimum: 0, maximum: 67108864}}
+      responses:
+        '200':
+          description: Authorized preservation result
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublishingArchiveChunk'}
+        '401': {description: Enrolled agent required}
+        '403': {description: Active installation grant or exact human approval required}
+        '404': {description: File, backup job or exact restore request unavailable}
+        '409': {description: Changed archive, destination, approval, or request binding}
+  /api/v1/agents/preservation/uploads/{archive}:
+    put:
+      operationId: uploadKnowledgeArchive
+      summary: Store a resumable bounded part of an incoming archive at this installation.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+      x-channel: mcp
+      parameters:
+        - {name: archive, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [offset, totalBytes, data]
+              properties:
+                offset: {type: integer, minimum: 0, maximum: 67108864}
+                totalBytes: {type: integer, minimum: 1, maximum: 67108864}
+                data: {type: string, minLength: 4, maxLength: 349528, pattern: '^[A-Za-z0-9+/]+={0,2}$'}
+      responses:
+        '200':
+          description: Authorized preservation result
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublishingArchiveUpload'}
+        '401': {description: Enrolled agent required}
+        '403': {description: Active installation grant or exact human approval required}
+        '404': {description: File, backup job or exact restore request unavailable}
+        '409': {description: Changed archive, destination, approval, or request binding}
+  /api/v1/agents/preservation/destination:
+    get:
+      operationId: getKnowledgeRestoreDestination
+      summary: Inspect the identity and availability of this installation.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+      x-channel: mcp
+      responses:
+        '200':
+          description: Authorized preservation result
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublishingRestoreDestination'}
+        '401': {description: Enrolled agent required}
+        '403': {description: Active installation grant or exact human approval required}
+        '404': {description: File, backup job or exact restore request unavailable}
+        '409': {description: Changed archive, destination, approval, or request binding}
+  /api/v1/agents/preservation/restores:
+    post:
+      operationId: stageKnowledgeRestore
+      summary: Bind uploaded bytes, restore mode, and an empty destination to a human approval request.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+      x-channel: mcp
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [archive, sha256, mode, destination, request]
+              properties:
+                archive: {type: string, format: uuid}
+                sha256: {type: string, pattern: '^[0-9a-f]{64}$'}
+                mode: {enum: [recovery, test-copy]}
+                destination: {type: string, format: uuid}
+                request: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Authorized preservation result
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublishingRestoreReview'}
+        '401': {description: Enrolled agent required}
+        '403': {description: Active installation grant or exact human approval required}
+        '404': {description: File, backup job or exact restore request unavailable}
+        '409': {description: Changed archive, destination, approval, or request binding}
+  /api/v1/agents/preservation/restores/{review}:
+    get:
+      operationId: getKnowledgeRestoreStatus
+      summary: Read the decision on an exact restore request.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+      x-channel: mcp
+      parameters:
+        - {name: review, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Authorized preservation result
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublishingRestoreReview'}
+        '401': {description: Enrolled agent required}
+        '403': {description: Active installation grant or exact human approval required}
+        '404': {description: File, backup job or exact restore request unavailable}
+        '409': {description: Changed archive, destination, approval, or request binding}
+  /api/v1/agents/preservation/restores/{review}/commit:
+    post:
+      operationId: commitKnowledgeRestore
+      summary: Restore only the archive, mode, and destination approved by a human administrator.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+      x-channel: mcp
+      parameters:
+        - {name: review, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [digest]
+              properties:
+                digest: {type: string, pattern: '^[0-9a-f]{64}$'}
+      responses:
+        '200':
+          description: Authorized preservation result
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublishingRestoreResult'}
+        '401': {description: Enrolled agent required}
+        '403': {description: Active installation grant or exact human approval required}
+        '404': {description: File, backup job or exact restore request unavailable}
+        '409': {description: Changed archive, destination, approval, or request binding}
+  /api/v1/agents/preservation/restores/{review}/verification:
+    get:
+      operationId: verifyKnowledgeRestore
+      summary: Read back the applied restore and verify archived references and file bytes.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+      x-channel: mcp
+      parameters:
+        - {name: review, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Authorized preservation result
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublishingRestoreResult'}
+        '401': {description: Enrolled agent required}
+        '403': {description: Active installation grant or exact human approval required}
+        '404': {description: File, backup job or exact restore request unavailable}
+        '409': {description: Changed archive, destination, approval, or request binding}
 components:
   schemas:
+    PublishingArchiveFile:
+      type: object
+      additionalProperties: false
+      required: [archive, sha256, bytes, cutoff, profile]
+      properties:
+        archive: {type: string, format: uuid}
+        sha256: {type: string, pattern: '^[0-9a-f]{64}$'}
+        bytes: {type: integer, minimum: 1}
+        cutoff: {type: string, format: date-time}
+        profile: {enum: [current_edition, historical_knowledge]}
+    PublishingArchiveBackup:
+      type: object
+      additionalProperties: false
+      required: [job, state, requestedAt]
+      properties:
+        job: {type: string, format: uuid}
+        state: {enum: [queued, creating, ready, failed]}
+        requestedAt: {type: string, format: date-time}
+        file: {$ref: '#/components/schemas/PublishingArchiveFile'}
+        problem: {type: string}
+    PublishingArchiveChunk:
+      type: object
+      additionalProperties: false
+      required: [offset, data, nextOffset, file]
+      properties:
+        offset: {type: integer, minimum: 0}
+        data: {type: string}
+        nextOffset: {type: [integer, 'null'], minimum: 0}
+        file: {$ref: '#/components/schemas/PublishingArchiveFile'}
+    PublishingArchiveUpload:
+      type: object
+      additionalProperties: false
+      required: [archive, receivedBytes, totalBytes]
+      properties:
+        archive: {type: string, format: uuid}
+        receivedBytes: {type: integer, minimum: 0}
+        totalBytes: {type: integer, minimum: 1}
+    PublishingRestoreDestination:
+      type: object
+      additionalProperties: false
+      required: [id, name, origin, empty]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        origin: {type: string, format: uri}
+        empty: {type: boolean}
+    PublishingRestoreReview:
+      type: object
+      additionalProperties: false
+      required: [review, path, digest, archive, mode, destination, expiresAt, source, cutoff, status, counts]
+      properties:
+        review: {type: string, format: uuid}
+        path: {type: string}
+        digest: {type: string, pattern: '^[0-9a-f]{64}$'}
+        archive: {$ref: '#/components/schemas/PublishingArchiveFile'}
+        mode: {enum: [recovery, test-copy]}
+        destination: {$ref: '#/components/schemas/PublishingRestoreDestination'}
+        source: {type: string}
+        cutoff: {type: string, format: date-time}
+        expiresAt: {type: string, format: date-time}
+        status: {enum: [pending, approved, declined, expired, stale, restored]}
+        counts: {type: object, additionalProperties: {type: integer, minimum: 0}}
+        receipt: {$ref: '#/components/schemas/PublishingRestoreResult'}
+    PublishingRestoreResult:
+      type: object
+      additionalProperties: false
+      required: [snapshot, archive, mode, destination, counts]
+      properties:
+        snapshot: {type: string}
+        archive: {$ref: '#/components/schemas/PublishingArchiveFile'}
+        mode: {enum: [recovery, test-copy]}
+        destination: {$ref: '#/components/schemas/PublishingRestoreDestination'}
+        counts: {type: object, additionalProperties: {type: integer, minimum: 0}}
     CollectionDispositionInput:
       type: object
       additionalProperties: false

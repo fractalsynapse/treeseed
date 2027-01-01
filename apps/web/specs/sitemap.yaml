@@ -15,6 +15,10 @@ routes:
     label: Export snapshot
     path: /work/transfers/{exportId}/preview
     operations: []
+  publishing-restore-approval:
+    label: Exact restore approval
+    path: /work/transfers/restore/{review}
+    operations: [publishingRestoreApproval, decidePublishingRestore]
   publishing-transfers:
     label: Import and export
     path: /work/transfers
