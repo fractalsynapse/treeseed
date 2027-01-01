@@ -13,6 +13,8 @@ import { PublishingError, type PublishingCollections } from '../../../../package
 import type { WorkingGroups } from '../../../../packages/workspace/src/working-groups.ts';
 import type { PublishingBooks } from '../../../../packages/knowledge/src/publishing-editions.ts';
 
+import { restoreApprovalView } from './restore-approval.ts';
+import { restoreApprovalPath } from '../../../../packages/publication/src/publishing-restore-contract.ts';
 import { transferBrowser, xmlResponse } from './transfers.ts';
 import type { PublishingTransfers } from '../../../../packages/publication/src/publishing-transfers.ts';
 import { KnowledgeFileError } from '../../../../packages/knowledge/src/xml/read.ts';
@@ -34,6 +36,7 @@ import { publicReaderDestination } from '../../../../packages/publication/src/pu
 import { releaseChangeBrowser } from './release-changes.ts';
 import { accountBrowser } from './account.ts';
 import type {} from '../../../../packages/access/src/publishing-accounts.ts';
+import type {} from '../../../../packages/publication/src/publishing-preservation.ts';
 import { knowledgeBrowser, knowledgePath, type BrowserKnowledgeExchange } from './knowledge.ts';
 import { publishingAgentPeople } from './agent-access.ts';
 import { agentPeoplePath } from '../../../../packages/access/src/publishing-agent-access.ts';
@@ -43,6 +46,7 @@ type Identity = Awaited<ReturnType<typeof publishingIdentity>>;
 type Services = { groups: WorkingGroups; books: PublishingBooks; collections: PublishingCollections };
 export type BrowserAdapters = {
   transfers: PublishingTransfers;
+  preservation: Context['publishingPreservation'];
   accounts: Context['publishingAccounts'];
   branding: Context['publishingBranding'];
   search: Context['publishingSearch'];
@@ -75,7 +79,7 @@ const browserHeaders = {
 };
 
 export function publishingBrowser(origin: URL, identity: Identity, { groups: groupService, books: bookService, collections: collectionService }: Services,
-  presentation: PublishingPresentation, { transfers, accounts, branding, search, references, drafts, editorial, proposals, approvals, dispositions, evidence, homepage, notices, signIn, knowledge, knowledgePage, agentAccess, access }: Partial<BrowserAdapters>) {
+  presentation: PublishingPresentation, { transfers, preservation, accounts, branding, search, references, drafts, editorial, proposals, approvals, dispositions, evidence, homepage, notices, signIn, knowledge, knowledgePage, agentAccess, access }: Partial<BrowserAdapters>) {
   const { css, editor, page } = presentation;
   const releaseReader = evidenceReader(presentation.releaseReader, evidence);
   const sessionName = 'treeseed_session';
@@ -98,7 +102,7 @@ export function publishingBrowser(origin: URL, identity: Identity, { groups: gro
   const externalReader = externalOrigin ? new URL(externalOrigin) : undefined;
   if (externalReader && (!['https:', 'http:'].includes(externalReader.protocol) || externalReader.href !== externalReader.origin + '/')) throw new Error('Set TREESEED_PUBLIC_READER_ORIGIN to a reader origin.');
   const notice = notices && noticeBrowser(origin, notices, identity, request => cookie(request, sessionName));
-  const transferPage = transfers && transferBrowser(groupService, bookService, transfers, view);
+  const transferPage = transfers && transferBrowser(groupService, bookService, transfers, view, preservation);
   const groupKnowledge = knowledge && knowledgeBrowser(groupService, knowledge, view);
   const people = agentAccess && access && publishingAgentPeople(agentAccess, access);
   function requireAdapter<T>(adapter: T | undefined, name: keyof BrowserAdapters): T {
@@ -106,6 +110,14 @@ export function publishingBrowser(origin: URL, identity: Identity, { groups: gro
     return adapter;
   }
   const operations: Record<string, BrowserOperation> = {
+    ...(preservation && {
+      publishingRestoreApproval: ({ params, actor }) => restoreApprovalView(preservation, actor!, params.review!, view),
+      decidePublishingRestore: async ({ request, params, actor }) => {
+        const form = await readForm(request);
+        await preservation.decide(actor!, params.review!, field(form, 'digest'), field(form, 'decision'));
+        return redirect(restoreApprovalPath(params.review!), 303);
+      },
+    }),
     ...editorialBrowserOperations(view, editorial, evidence),
     ...collectionBrowserOperations(view, releaseReader, collectionService, groupService, bookService, { editorial, proposals, transfers, approvals, dispositions }),
     ...releaseChangeBrowser(view, releaseReader, dispositions),
@@ -445,6 +457,9 @@ export function publishingBrowser(origin: URL, identity: Identity, { groups: gro
       if ((path === '/work' || path.startsWith('/work/')) && !actor) {
         const resume = publishingIdentityDestination(path + url.search);
         return redirect(resume === '/work' ? '/auth/sign-in' : '/auth/sign-in?' + new URLSearchParams({ continue: resume }), 303);
+      }
+      if (actor && !actor.administrator && await collectionService.isTestCopy()) {
+        throw new PublishingError(403, 'Only the installation administrator can open this private test copy.');
       }
       return handle({ request, params: { ...params }, actor });
     })])),

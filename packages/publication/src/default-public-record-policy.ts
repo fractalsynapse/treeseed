@@ -5,6 +5,7 @@ import { standaloneWorkspaceId as workspaceId } from '../../workspace/src/workin
 import { indexPublicEditions } from './public-reader.ts';
 import type { PublicRecordPolicy } from './public-record-operations.ts';
 import type { PublicPackEntry } from './public-pack.ts';
+import { privateTestCopy } from '../../workspace/src/installation-test-copy.ts';
 import type { Release } from './collections.ts';
 import type { BookRelease } from './default-record-publication.ts';
 
@@ -26,6 +27,7 @@ export default definePlugin({
       largeFields: ['manifest', 'markdown'],
       pageErrors: { unavailable, invalidCursor: () => new PublishingError(400, 'This page link does not match the current filters.') },
       unavailable,
+      mayPublish: async db => !await privateTestCopy(db),
       async profile(db) {
         const workspace = await ctx.publishingDataAccess.workspaces.readWorkspace(db, workspaceId);
         return { name: workspace?.name ?? 'TreeSeed', publicRecordOrigin: publishingOrigin().origin };

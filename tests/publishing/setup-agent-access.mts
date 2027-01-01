@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { realmFixture } from './state-fixture.mts';
 
 const realm = 'treeseed';
-const [reader] = JSON.parse(realmFixture('get', 'users', '-r', realm, '-q', 'username=reader', '-q', 'exact=true'));
-assert.equal(typeof reader.id, 'string');
+const username = process.env.TREESEED_AUDIT_AGENT_SPONSOR === 'admin' ? 'admin' : 'reader';
+const [sponsor] = JSON.parse(realmFixture('get', 'users', '-r', realm, '-q', 'username=' + username, '-q', 'exact=true'));
+assert.equal(typeof sponsor.id, 'string');
 
 const registrations = [];
 for (const { client, name, audience } of [
@@ -21,6 +22,6 @@ for (const { client, name, audience } of [
     '-s', 'protocolMappers=' + JSON.stringify([mapper])).trim();
   const account = JSON.parse(realmFixture('get', `clients/${id}/service-account-user`, '-r', realm));
   assert.equal(typeof account.id, 'string');
-  registrations.push({ subject: account.id, client, name, sponsor: reader.id });
+  registrations.push({ subject: account.id, client, name, sponsor: sponsor.id });
 }
 console.log(JSON.stringify(registrations));

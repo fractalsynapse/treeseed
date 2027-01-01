@@ -71,21 +71,35 @@ test('publishing XML import, export, backup and transactional restore', { skip: 
       await admin.getByText(stage === 'test-copy' ? /Test copy restored/ : /Recovery restored/).waitFor();
       if (stage === 'recovery') await captureMockup(admin, 'restore-recovery-complete');
       assert.equal((await form(admin, locator, { action: 'confirm', mode: stage, review: new URL(review, origin).searchParams.get('review')!, sha256: data.backupDigest })), receipt);
-      assert.equal(await (await admin.request.get(data.exact + '/download.xml')).text(), await readFile(join(directory!, 'public.xml'), 'utf8'));
       assert.equal(await (await admin.request.get(data.saved)).text(), await readFile(join(directory!, 'group.xml'), 'utf8'));
       assert.equal((await admin.request.get(data.withdrawn)).status(), 404);
       assert.equal((await admin.request.get('/read/restorable')).status(), 404);
-      await admin.goto(data.exact);
-      await expect(admin.getByText(restoredNotice, { exact: true })).toBeVisible();
-      await expect(admin.getByText('The corrected release is unavailable.', { exact: true })).toBeVisible();
-      const published = await (await admin.request.get('/api/v1/collections/restorable/releases/' + data.exact.split('/').at(-1))).json();
-      assert.deepEqual(published.corrections.successor, { id: data.withdrawn.split('/').at(-1), available: false });
+      if (stage === 'recovery') {
+        assert.equal(await (await admin.request.get(data.exact + '/download.xml')).text(), await readFile(join(directory!, 'public.xml'), 'utf8'));
+        await admin.goto(data.exact);
+        await expect(admin.getByText(restoredNotice, { exact: true })).toBeVisible();
+        await expect(admin.getByText('The corrected release is unavailable.', { exact: true })).toBeVisible();
+        const published = await (await admin.request.get('/api/v1/collections/restorable/releases/' + data.exact.split('/').at(-1))).json();
+        assert.deepEqual(published.corrections.successor, { id: data.withdrawn.split('/').at(-1), available: false });
+      } else {
+        assert.equal((await admin.request.get(data.exact)).status(), 404);
+        assert.equal((await admin.request.get(data.exact + '/download.xml')).status(), 404);
+      }
       assert.equal(fixtureSql(`SELECT count(*) FROM publishing_release_dispositions d JOIN tree_collections c ON c.id=d.collection_id
         WHERE c.slug='restorable' AND d.applied_at IS NOT NULL AND d.creator_id IS NULL AND d.agent IS NULL`), '3');
       const participant = await browser.newPage({ baseURL: origin });
-      await signIn(participant, 'reader');
-      assert.equal((await participant.request.get(data.group)).status(), 200);
-      assert.equal((await participant.request.get(data.saved)).status(), 200);
+      if (stage === 'recovery') {
+        await signIn(participant, 'reader');
+        assert.equal((await participant.request.get(data.group)).status(), 200);
+        assert.equal((await participant.request.get(data.saved)).status(), 200);
+      } else {
+        await participant.goto('/auth/sign-in');
+        await participant.locator('#username').fill('reader');
+        await participant.locator('#password').fill('audit-only-password');
+        await participant.locator('#kc-login').click();
+        await expect(participant.getByRole('heading', { name: /Only the installation administrator/ })).toBeVisible();
+        assert.equal((await participant.request.get(data.group)).status(), 403);
+      }
       await upload(admin, backup, 'backup.xml', '', '', 409);
       if (reviewing && stage === 'recovery') {
         await admin.goto(locator);

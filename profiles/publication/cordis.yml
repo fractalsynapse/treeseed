@@ -52,6 +52,8 @@ patches:
         name: ../../packages/access/src/invitation-delivery.js
       - id: publishing-transfers
         name: ../../packages/publication/src/publishing-transfers.js
+      - id: publishing-preservation
+        name: ../../packages/publication/src/publishing-preservation.js
       - id: publishing-accounts
         name: ../../packages/access/src/publishing-accounts.js
       - id: publishing-branding

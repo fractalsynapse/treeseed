@@ -19,6 +19,7 @@ export type PublicRecordPolicy<Record extends Entry, View extends Book> = {
   largeFields?: readonly string[];
   pageErrors: PageErrors;
   unavailable(): Error;
+  mayPublish?(db: Pick<PoolClient,'query'>): Promise<boolean>;
   referenceTime?(): Date | undefined;
   profile(db: PoolClient): Promise<{ name: string; publicRecordOrigin: string }>;
   snapshot(entries: (Record & { slug: string })[]): Snapshot<Record, View>;
@@ -36,7 +37,8 @@ async function mountPublicRecords(ctx: import('cordis').Context) {
   const { publicRecordPolicy: policy, publishingDatabase: pool, publishingDataAccess: { reader, workspaces } } = ctx;
   const workspace = policy.workspaceId;
   const signCursor = await workspaces.workspaceCursorSigner(pool, workspace, policy.pageErrors);
-  const load = (db: Pick<PoolClient, 'query'>, slug?: string) => reader.loadPublicationSnapshot(db, workspace, policy.snapshot, slug, policy.largeFields);
+  const load = async (db: Pick<PoolClient, 'query'>, slug?: string) => policy.mayPublish && !await policy.mayPublish(db)
+    ? policy.snapshot([]) : reader.loadPublicationSnapshot(db, workspace, policy.snapshot, slug, policy.largeFields);
   const pack = workspacePublicPack({
     shelves: policy.shelves,
     kinds: policy.packKinds,

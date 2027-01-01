@@ -17,7 +17,7 @@ export const knowledgeFileLimits = { document: 8 * 1024 * 1024, archive: 64 * 10
 
 export async function readKnowledgeFile(stream: ReadableStream<Uint8Array>, format: XmlFormat,
   profiles: readonly XmlProfile[] = ['template', 'historical_knowledge', 'current_edition'],
-  messages = { invalid: 'Choose a valid knowledge XML file.', profile: 'This XML format cannot be imported here.' },
+  messages = { invalid: 'Choose a valid knowledge XML file.', profile: 'This XML format cannot be imported here.' }, documentLimit = knowledgeFileLimits.document,
 ): Promise<KnowledgeFile> {
   const invalid = () => new KnowledgeFileError(422, messages.invalid);
   const parser = new SaxesParser({ xmlns: true, fragment: false, defaultXMLVersion: '1.0', forceXMLVersion: true });
@@ -56,9 +56,12 @@ export async function readKnowledgeFile(stream: ReadableStream<Uint8Array>, form
       const chunk = await body.read();
       if (chunk.done) break;
       size += chunk.value.byteLength;
-      if (size > (root?.props.profile === 'historical_knowledge' ? knowledgeFileLimits.archive : knowledgeFileLimits.document)) throw new KnowledgeFileError(413, 'The XML file exceeds the import staging capacity.');
+      if (size > Math.max(documentLimit, knowledgeFileLimits.archive)) throw new KnowledgeFileError(413, 'The XML file exceeds the import staging capacity.');
       digest.update(chunk.value);
       parser.write(decoder.decode(chunk.value, { stream: true }));
+      if (size > (root?.props.profile === 'historical_knowledge' ? knowledgeFileLimits.archive : documentLimit)) {
+        throw new KnowledgeFileError(413, 'The XML file exceeds the import staging capacity.');
+      }
     }
     parser.write(decoder.decode()).close();
   } catch (error) {

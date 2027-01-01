@@ -61,7 +61,9 @@ export default definePlugin({
         async actor(context, id) {
           if (!protectedActor(id)) return null;
           context.header('Cache-Control', 'private, no-store');
-          return await access()?.workspaceActor(context.req.raw) ?? null;
+          const actor = await access()?.workspaceActor(context.req.raw) ?? null;
+          if (actor && await ctx.get('publishingCollections')?.isTestCopy() && !actor.capabilities.includes('workspace:admin')) return null;
+          return actor;
         },
         problem: error => error instanceof PublishingError || error instanceof RequestProblem || error instanceof KnowledgeFileError ? { status: error.status, body: { message: error.message } } : undefined,
       },

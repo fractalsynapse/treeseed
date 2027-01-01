@@ -1,5 +1,5 @@
 version: 1
-digest: 43995f592a6282fefd381682bdf4f7c5c0ede0907861580d0f6426bb05e4c43c
+digest: a12b652511c2e95bb7dcafb115f44d09382fb761735208b052dd2b1a0adfc02d
 name: publication
 plugins:
   - publishing-database
@@ -57,6 +57,7 @@ plugins:
   - workspace-account-assembly
   - default-workspace-sign-in
   - invitation-account-delivery
+  - publishing-preservation
   - publishing-evidence-web
   - publishing-collection-proposals
   - publishing-research-references
@@ -149,9 +150,44 @@ routes:
     pattern: /work/account/notices
   - id: transfer-preview
     pattern: /work/transfers/[exportId]/preview
+  - id: publishing-restore-approval
+    pattern: /work/transfers/restore/[review]
   - id: publishing-transfers
     pattern: /work/transfers
 operations:
+  - id: exportExactRelease
+    owner: publishing-preservation
+    replace: false
+  - id: queueKnowledgeBackup
+    owner: publishing-preservation
+    replace: false
+  - id: getKnowledgeBackup
+    owner: publishing-preservation
+    replace: false
+  - id: verifyKnowledgeArchive
+    owner: publishing-preservation
+    replace: false
+  - id: readKnowledgeArchive
+    owner: publishing-preservation
+    replace: false
+  - id: uploadKnowledgeArchive
+    owner: publishing-preservation
+    replace: false
+  - id: getKnowledgeRestoreDestination
+    owner: publishing-preservation
+    replace: false
+  - id: stageKnowledgeRestore
+    owner: publishing-preservation
+    replace: false
+  - id: getKnowledgeRestoreStatus
+    owner: publishing-preservation
+    replace: false
+  - id: commitKnowledgeRestore
+    owner: publishing-preservation
+    replace: false
+  - id: verifyKnowledgeRestore
+    owner: publishing-preservation
+    replace: false
   - id: getDraftEvidence
     owner: publishing-evidence-operations
     replace: false
@@ -341,6 +377,12 @@ operations:
   - id: submitPublishingTransfer
     owner: publishing-transfer-web
     replace: false
+  - id: publishingRestoreApproval
+    owner: publishing-transfer-web
+    replace: false
+  - id: decidePublishingRestore
+    owner: publishing-transfer-web
+    replace: false
   - id: listPublishedCollections
     owner: published-collection-operations
     replace: false
@@ -408,3 +450,5 @@ migrations:
     checksum: bf41710a932226c3fd202576c9d5124f0a0648451dee052dd7a5ae56151524fb
   - id: publishing-release-dispositions/028_publishing_release_dispositions.sql
     checksum: e6d2f29c8a95b051b8798081484b1fb3af682419fb7a9a4ffd584dc24aae8110
+  - id: publishing-transfers/029_publishing_preservation.sql
+    checksum: 9d74633d748dc0fcf011f01f118ce08e52a364fc18175d91246e6d8b98ce6334

@@ -14,6 +14,7 @@ import type { Actor } from '../../access/src/publishing-identity.ts';
 import { PublishingError, recordId, titleText } from '../../runtime/src/record-input.ts';
 import { publicReleasePath } from '../../knowledge/src/publishing-references.ts';
 import type {} from '../../knowledge/src/publishing-evidence.ts';
+import { privateTestCopy } from '../../workspace/src/installation-test-copy.ts';
 import { collectionPublicProjection, collectionReleaseXml } from './collection-public-projection.ts';
 import type { PublicReleaseSnapshot, ReleaseReceipt } from './collection-release-contract.ts';
 import { standaloneWorkspaceId as workspaceId, type WorkingGroups, type GroupRole } from '../../workspace/src/working-groups.ts';
@@ -138,6 +139,7 @@ export function publishingCollections(
   async function publishIn(db: PoolClient, actor: Actor, id: string, reviewId: string, owner: string, digest?: string,
     auditActor?: string): Promise<ReleaseReceipt> {
     const entry = await collection(actor, id, 'publisher', db);
+    if (await privateTestCopy(db)) throw new PublishingError(403, 'Publishing is unavailable in a private test copy.');
     await releases.lockReleases(db, workspaceId);
     const review = await readReview(db, entry, owner, reviewId);
     if (digest !== undefined && digest !== review.preview.digest) throw new PublishingError(409, 'The preview binding changed. Preview the release again.');
@@ -234,6 +236,7 @@ export function publishingCollections(
   }
 
   async function currentCollectionEditions() {
+    if (await privateTestCopy(pool)) return [];
     const { rows } = await pool.query<{ slug: string; title: string; id: string; manifest: Edition[] }>(`
       SELECT slug, id, payload->>'title' AS title, payload->'manifest' AS manifest FROM (
         SELECT DISTINCT ON (p.slug) p.slug,p.id,p.payload,p.withdrawn_at
@@ -257,7 +260,7 @@ export function publishingCollections(
 
   return { collections, createCollection,
     collection, stageRelease, stageAgent, readReview, checkReview, publish, publishIn, releaseHistory, withdraw, withdrawIn, withdrawWith, publicRelease, exportPublicRelease,
-    exportCollectionForPublisher, exportCollectionForExchange, publicLibrary, currentCollectionEditions, publicVersions, storedRelease };
+    exportCollectionForPublisher, exportCollectionForExchange, isTestCopy: () => privateTestCopy(pool), publicLibrary, currentCollectionEditions, publicVersions, storedRelease };
 }
 
 export type PublishingCollections = ReturnType<typeof publishingCollections>;
