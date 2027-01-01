@@ -80,8 +80,8 @@ test('publishing XML import, export, backup and transactional restore', { skip: 
       await expect(admin.getByText('The corrected release is unavailable.', { exact: true })).toBeVisible();
       const published = await (await admin.request.get('/api/v1/collections/restorable/releases/' + data.exact.split('/').at(-1))).json();
       assert.deepEqual(published.corrections.successor, { id: data.withdrawn.split('/').at(-1), available: false });
-      assert.equal(fixtureSql(`SELECT count(*) FROM publishing_release_dispositions WHERE applied_at IS NOT NULL
-        AND creator_id IS NULL AND agent IS NULL`), '3');
+      assert.equal(fixtureSql(`SELECT count(*) FROM publishing_release_dispositions d JOIN tree_collections c ON c.id=d.collection_id
+        WHERE c.slug='restorable' AND d.applied_at IS NOT NULL AND d.creator_id IS NULL AND d.agent IS NULL`), '3');
       const participant = await browser.newPage({ baseURL: origin });
       await signIn(participant, 'reader');
       assert.equal((await participant.request.get(data.group)).status(), 200);
