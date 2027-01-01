@@ -121,7 +121,7 @@ export function transferBrowser(groups: WorkingGroups, books: PublishingBooks, t
   async function backupDetail(actor: Actor, id: string) {
     const job = await transfers.backupStatus(actor, id);
     const label = { queued: 'Queued', creating: 'Creating', ready: 'Ready', failed: 'Failed' }[job.state];
-    return view('Backup status', html`<section class="panel"><h2>${label}</h2><p>Requested ${preservationDate(job.requestedAt)}</p>
+    return view('Backup status', html`<section class="panel"><h2>${label}</h2>${job.snapshot ? '' : html`<p>Requested ${preservationDate(job.requestedAt)}</p>`}
       ${job.snapshot ? html`<p>Backup cutoff ${preservationDate(job.snapshot.asOf)}</p>
         <p><a class="secondary-action" href="${attachment(job.snapshot.snapshotId)}">Download this backup</a></p>` : ''}
       ${job.state === 'queued' || job.state === 'creating' ? html`<a class="secondary-action" href="${pagePath}?backup=${id}">Refresh backup status</a>` : ''}

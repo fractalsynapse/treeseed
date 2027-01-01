@@ -8,7 +8,7 @@ import type { ExportStorage } from '../../knowledge/src/export-storage.ts';
 import type { PublishingBooks } from '../../knowledge/src/publishing-editions.ts';
 import { knowledgeFileLimits, readKnowledgeFile, KnowledgeFileError } from '../../knowledge/src/xml/read.ts';
 import { archiveRestore, isArchiveDataError } from '../../knowledge/src/xml/review.ts';
-import { invalidTransfer, publishingXmlFormat, transferText, transferXml } from '../../knowledge/src/xml/transfer-format.ts';
+import { invalidTransfer, publishingXmlFormat, transferData, transferText, transferXml } from '../../knowledge/src/xml/transfer-format.ts';
 import type { WorkingGroups } from '../../workspace/src/working-groups.ts';
 import { definePlugin } from '../../sdk/src/sdk.ts';
 import { commitIntent } from '../../runtime/src/idempotency.ts';
@@ -83,7 +83,8 @@ export function publishingTransfers(pool: Pool, storage: ExportStorage, groups: 
     if (archive.sha256 !== entry.sha256) throw new PublishingError(409, 'The retained file no longer matches its saved checksum.');
     const counts = new Map<string, number>();
     for (const record of archive.records) {
-      const kind = record.props.kind!;
+      const type = record.props.kind!;
+      const kind = type === 'pinned_evidence' ? 'pinned_' + transferText(transferData(record).kind) : type;
       counts.set(kind, (counts.get(kind) ?? 0) + 1);
     }
     return { entry, counts: [...counts].map(([kind, count]) => ({ kind, count })) };

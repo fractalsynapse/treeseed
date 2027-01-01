@@ -350,7 +350,7 @@ Show the exact editions and collection manifest. Confirm the staged checksum bef
 
 `GET /work/transfers/{exportId}/preview` and `GET /work/transfers?download={exportId}` · Current read access to export scope
 
-Preview the record counts, exact saved ID and digest. The download returns an attachment and ETag for the exact file. Review snapshots stay within their working group. Installation backups and their downloads are restricted to its administrator. An unavailable export does not expose a preview or its bytes.
+Preview the scope, cutoff, and readable record counts. The download returns an attachment and ETag for the exact file. The MCP archive metadata includes the saved digest. Review snapshots stay within their working group. Installation backups and their downloads are restricted to its administrator. An unavailable export does not expose a preview or its bytes.
 
 [Snapshot artwork](mockups/README.md#import-export-and-recover) · [Snapshot preview](../apps/web/src/pages/publishing-transfer-preview.astro)
 

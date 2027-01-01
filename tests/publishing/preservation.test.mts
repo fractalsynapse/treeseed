@@ -157,6 +157,8 @@ test('preservation · ' + stage, { skip: !origin || !provider || !directory }, a
       assert.match(xml.toString(),/crew-schedule/);
       assert.equal((await tool<ArchiveFile>('verifyKnowledgeArchive',{ archive: exp.archive })).sha256,exp.sha256);
       await admin.goto(transfers + '/' + exp.archive + '/preview');
+      await expect(admin.getByText('Files',{ exact: true })).toBeVisible();
+      await expect(admin.getByText(exp.archive,{ exact: true })).toHaveCount(0);
       await captureMockup(admin,'preservation-portable-export');
       const imported = await admin.request.post(transfers, { headers: { Origin: origin! }, maxRedirects: 0,
         multipart: { action: 'review',group: groupId,file: { name: 'orchard.xml',mimeType: 'application/xml',buffer: xml } } });
@@ -184,6 +186,21 @@ test('preservation · ' + stage, { skip: !origin || !provider || !directory }, a
       await admin.goto(transfers + '?backup=' + started.job);
       await expect(admin.getByRole('heading',{ name: 'Ready',exact: true })).toBeVisible();
       await captureMockup(admin,'preservation-backup-ready');
+      await holdBackupWorker(async () => {
+        const failed = await tool<Backup>('queueKnowledgeBackup',{ request: randomUUID() });
+        assert.match(failed.job,/^xml_backup_[a-f0-9-]{36}$/);
+        fixtureSql(`UPDATE knowledge_xml_backup_jobs SET state='creating',started_at=clock_timestamp() WHERE id='${failed.job}'`);
+        await admin.goto(transfers + '?backup=' + failed.job);
+        await expect(admin.getByRole('heading',{ name: 'Creating',exact: true })).toBeVisible();
+        await captureMockup(admin,'preservation-backup-creating');
+        fixtureSql(`UPDATE knowledge_xml_backup_jobs SET state='failed',
+          problem='{"code":"backup_failed","message":"A saved file could not be read."}' WHERE id='${failed.job}'`);
+        await admin.reload();
+        await expect(admin.getByRole('heading',{ name: 'Failed',exact: true })).toBeVisible();
+        await captureMockup(admin,'preservation-backup-failed');
+        assert.equal((await admin.request.get(transfers + '?latest=backup',{ maxRedirects: 0 })).headers().location,
+          transfers + '?download=' + saved.archive);
+      });
       const uploaded = await upload(archive);
       await tool('stageKnowledgeRestore',{ archive: uploaded,sha256: saved.sha256,mode: 'recovery',
         destination: destination.id,request: randomUUID() },'conflict');

@@ -2,8 +2,8 @@
 set -eu
 publishing_suite=${1:-full}
 case "$publishing_suite" in
-  full|light|accounts|agent-access|drafts|evidence|editorial|proposals|approvals|dispositions|preservation|discovery|workspace-access|backup-source|backup-restore|knowledge) ;;
-  *) echo 'Use audit:publishing with full, light, accounts, agent-access, drafts, evidence, editorial, proposals, approvals, dispositions, preservation, discovery, workspace-access, backup-source, backup-restore, or knowledge.' >&2; exit 2 ;;
+  full|light|accounts|agent-access|drafts|evidence|editorial|proposals|approvals|dispositions|preservation|preservation-source|discovery|workspace-access|backup-source|backup-restore|knowledge) ;;
+  *) echo 'Use audit:publishing with full, light, accounts, agent-access, drafts, evidence, editorial, proposals, approvals, dispositions, preservation, preservation-source, discovery, workspace-access, backup-source, backup-restore, or knowledge.' >&2; exit 2 ;;
 esac
 audit_begin treeseed
 TREESEED_PORT=${TREESEED_AUDIT_PORT:-24324}
@@ -59,7 +59,7 @@ seed_users() {
   fi
 '
 }
-if [ "$publishing_suite" = preservation ]; then
+if [ "$publishing_suite" = preservation ] || [ "$publishing_suite" = preservation-source ]; then
   export TREESEED_AUDIT_AGENT_SPONSOR=admin
   run_preservation() {
     audit_up postgres identity mail
@@ -70,6 +70,7 @@ if [ "$publishing_suite" = preservation ]; then
     TREESEED_PRESERVATION_STAGE=$1 node --test tests/publishing/preservation.test.mts || { stack logs --no-color --tail 50 app; exit 1; }
   }
   run_preservation source
+  if [ "$publishing_suite" = preservation-source ]; then exit 0; fi
   for stage in recovery test-copy; do
     stack down --volumes --remove-orphans
     run_preservation "$stage"
