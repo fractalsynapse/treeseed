@@ -46,9 +46,9 @@ function readerIcon(name: keyof typeof readerIcons) {
 
 function publicCorrections(corrections: PublicCollectionCorrections | undefined) {
   if (!corrections) return html``;
-  return html`<section class="panel" aria-label="Release corrections"><h2>Release corrections</h2>
+  return html`<section class="panel release-corrections" aria-label="Release corrections"><h2>Release corrections</h2>
     ${corrections.successor ? html`<p>${corrections.successor.path ?
-      html`A corrected release is available. <a href="${corrections.successor.path}">Read the corrected release</a>` :
+      html`<a href="${corrections.successor.path}">Read the corrected release</a>` :
       'The corrected release is unavailable.'}</p>` : ''}
     ${corrections.errata.map(item => html`<article><h3>Correction notice</h3><p class="release-correction-notice">${item.notice}</p></article>`)}
   </section>`;

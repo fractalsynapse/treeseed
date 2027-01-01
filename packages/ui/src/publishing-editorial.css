@@ -32,5 +32,6 @@
 .release-impact div + div { border-top: 1px solid var(--divider); }
 .release-impact dd { margin: 0; }
 .release-change-options p, .release-list .secondary { margin: 4px 0 0; }
-.release-change-options li { flex-wrap: wrap; }
+.release-change-options li:first-child { border-top: 0; }
+.release-corrections { margin-top: 16px; }
 .release-correction-notice { white-space: pre-wrap; overflow-wrap: anywhere; }

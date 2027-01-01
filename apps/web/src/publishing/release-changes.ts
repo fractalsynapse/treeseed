@@ -9,11 +9,11 @@ import { field, readForm, redirect, type BrowserOperation, type BrowserView } fr
 import type { evidenceReader } from './evidence-reading.ts';
 
 const choices = {
-  erratum: { summary: 'Correction notice', name: 'Add a correction notice', review: 'Review the correction notice', confirm: 'Publish correction notice',
+  erratum: { summary: 'Correction notice', approval: 'Approve the correction notice', name: 'Add a correction notice', review: 'Review the correction notice', confirm: 'Publish correction notice',
     description: 'Keep the original wording and attach a public correction.' },
-  successor: { summary: 'Corrected release', name: 'Publish a corrected release', review: 'Review the corrected release', confirm: 'Publish corrected release',
+  successor: { summary: 'Corrected release', approval: 'Approve the corrected release', name: 'Publish a corrected release', review: 'Review the corrected release', confirm: 'Publish corrected release',
     description: 'Make the prepared release current and link to it from this one.' },
-  withdraw: { summary: 'Withdrawal', name: 'Withdraw release', review: 'Review withdrawal impact', confirm: 'Confirm withdrawal',
+  withdraw: { summary: 'Withdrawal', approval: 'Approve withdrawal', name: 'Withdraw release', review: 'Review withdrawal impact', confirm: 'Confirm withdrawal',
     description: 'Remove this release and its downloads from the public site.' },
 };
 
@@ -47,12 +47,12 @@ function changeOptions({ entry, impact, revision }: Setup, action?: DispositionA
   const path = releaseChangePath(entry.id, impact.id);
   if (!impact.available) return html`<p>Release ${impact.number} has been withdrawn.</p><a href="${base}?tab=history">Back to release history</a>`;
   if (!action) return html`<p>${impact.title} · Release ${impact.number}</p>
-    <ul class="panel release-list release-change-options">${(['erratum', 'successor', 'withdraw'] as const).map(option => html`
+    <div class="panel"><ul class="release-list release-change-options">${(['erratum', 'successor', 'withdraw'] as const).map(option => html`
       <li><div><strong>${choices[option].summary}</strong>
       <p class="secondary">${choices[option].description}</p></div>
       ${option === 'successor' && !impact.canSupersede ? html`<span class="secondary">Already has a corrected release</span>` :
-        html`<a href="${path}?action=${option}" class="${option === 'withdraw' ? 'withdraw-action' : 'secondary-action'}">${choices[option].name}</a>`}</li>`)}</ul>
-    <a href="${base}?tab=history">Back to release history</a>`;
+        html`<a href="${path}?action=${option}" class="secondary-action${option === 'withdraw' ? ' withdraw-action' : ''}">${choices[option].name}</a>`}</li>`)}</ul></div>
+    <p><a href="${base}?tab=history">Back to release history</a></p>`;
   return html`
     ${impactDetails(impact, action)}
     ${error ? html`<p role="alert">${error}</p>` : ''}
@@ -137,7 +137,7 @@ export function releaseChangeBrowser(view: BrowserView, reader: ReturnType<typeo
               html`<button name="decision" value="confirm" type="submit" class="${action === 'withdraw' ? 'withdraw-action' : ''}">${choices[action].confirm}</button>`}
           </form>` : ''}
           <p><a href="${original}?action=${action}">${item.status === 'stale' || item.status === 'expired' ? 'Start a new review' : 'Back to release change'}</a></p>`}`;
-      return view(item.requester ? 'Release change approval' : choices[action].review, content, actor, 200, { collectionPath: base });
+      return view(item.requester ? choices[action].approval : choices[action].review, content, actor, 200, { collectionPath: base });
     },
     confirmPublishingReleaseChange: async ({ request, params, actor }) => {
       const form = await readForm(request);
