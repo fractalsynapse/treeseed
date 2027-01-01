@@ -248,6 +248,8 @@ The collection’s Published releases tab is the entry point. A working-group pu
 | Request and verify over MCP | `inspectReleaseImpact`, `requestReleaseDisposition`, `getReleaseDispositionStatus`, `applyReleaseDisposition`. Named agent with an active collection proposal grant. | Inspect, request the exact change, and verify that an authorized publisher has approved it before applying. Reviews expire after 30 minutes. Changed impact, a changed successor proposal or artifact, withdrawn target, revoked grant, or loss of the approver’s publishing access requires a fresh authorized review. Exact retries return the same receipt. |
 | Read after a change | Exact browser reader and `getPublishedRelease` over public HTTP and MCP. | Available original content and its immutable downloads stay at the original address. Optional public correction metadata describes notices and successor availability. If the latest release is withdrawn, its current route and discovery entry close. An earlier available release keeps its exact link. A withdrawn release returns 404 on every public content surface. |
 
+The Historical knowledge archive carries applied release dispositions with the exact release and successor addresses, private reason, public notice, and recorded impact. Restore checks the two releases belong to the same collection and recreates read-only history. Pending changes, requests, and credentials are excluded.
+
 [Review artwork](mockups/README.md#discover-read-and-publish) · [Browser catalog](../apps/web/specs/sitemap.yaml) · [HTTP catalog](../apps/api/specs/openapi.yaml) · [MCP catalog](../apps/mcp/specs/mcp.yaml)
 
 ### Account
