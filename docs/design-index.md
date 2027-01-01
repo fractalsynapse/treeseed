@@ -335,7 +335,7 @@ Start with the list of visible groups. Within a group, readers can select exact 
 
 `GET /work/transfers?review={id}` with `POST /work/transfers` · Review owner with current permission
 
-Show the exact editions and collection manifest. Confirm the staged checksum before creating private records. Markdown creates a book. XML can preserve linked editions and privately stage an imported collection. Group uploads are limited to 8 MiB and Historical knowledge archives to 64 MiB. An unconfirmed review expires after 24 hours. The confirmed receipt can be reopened and links to the resulting records.
+Show the exact editions and collection manifest. Confirm the staged checksum before creating private records. Markdown creates a book. XML can preserve linked editions and privately stage an imported collection. Markdown uploads are limited to 8 MiB. Portable publishing XML and Historical knowledge archives are limited to 64 MiB. An unconfirmed review expires after 24 hours. The confirmed receipt can be reopened and links to the resulting records.
 
 | State | Start and action | Check |
 | --- | --- | --- |
