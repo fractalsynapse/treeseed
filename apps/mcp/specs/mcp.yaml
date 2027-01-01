@@ -3,7 +3,7 @@ transport:
     endpoint: /mcp
     protocol: "2026-07-28"
 bindings:
-  browserOnly: [changePublishingAgentAccess, publishingSavedReferences, changePublishingSavedReference, saveHomepageCollections, createPublishingDraft, publishingDraft, changePublishingDraft, publishingDraftPreview]
+  browserOnly: [changePublishingAgentAccess, publishingSavedReferences, changePublishingSavedReference, saveHomepageCollections, createPublishingDraft, publishingDraft, changePublishingDraft, publishingDraftPreview, publishingReleaseChange, stagePublishingReleaseChange, publishingReleaseChangeReview, confirmPublishingReleaseChange]
 tools:
   getMyGrant:
     operationId: getMyGrant
@@ -665,6 +665,97 @@ tools:
       properties:
         ok: {const: true}
         result: {$ref: 'openapi.yaml#/components/schemas/CollectionReleaseArtifactVerification'}
+  inspectReleaseImpact:
+    operationId: inspectReleaseImpact
+    uiRoute: publishing-release-change
+    description: Inspect the public availability, exact release, and affected material.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+    argumentBindings: {id: path:id, release: path:release}
+    annotations: {readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [id, release]
+      properties:
+        id: {type: string, format: uuid}
+        release: {type: string, format: uuid}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/CollectionReleaseImpact'}
+  requestReleaseDisposition:
+    operationId: requestReleaseDisposition
+    uiRoute: publishing-release-change-review
+    description: Stage an exact correction, successor, or withdrawal and request human approval.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+    argumentBindings: {id: path:id, release: path:release, change: body:change, request: body:request}
+    annotations: {readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [id, release, change, request]
+      properties:
+        id: {type: string, format: uuid}
+        release: {type: string, format: uuid}
+        change: {$ref: 'openapi.yaml#/components/schemas/CollectionDispositionInput'}
+        request: {type: string, format: uuid}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/CollectionDispositionReview'}
+  getReleaseDispositionStatus:
+    operationId: getReleaseDispositionStatus
+    uiRoute: publishing-release-change-review
+    description: Read the decision for the named agent’s exact requested change.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+    argumentBindings: {id: path:id, review: path:review}
+    annotations: {readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [id, review]
+      properties:
+        id: {type: string, format: uuid}
+        review: {type: string, format: uuid}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/CollectionDispositionReview'}
+  applyReleaseDisposition:
+    operationId: applyReleaseDisposition
+    uiRoute: publishing-release-change-review
+    description: Apply the exact approved change and return a stable receipt.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+    argumentBindings: {id: path:id, review: path:review, digest: body:digest}
+    annotations: {readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [id, review, digest]
+      properties:
+        id: {type: string, format: uuid}
+        review: {type: string, format: uuid}
+        digest: {type: string, pattern: '^[0-9a-f]{64}$'}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/CollectionDispositionReceipt'}
 resources:
   exact_release:
     name: Exact publishing release

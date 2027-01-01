@@ -99,6 +99,14 @@ routes:
     label: Exact release review
     path: /work/collections/{id}/reviews/{review}
     operations: [publishingReleaseReview, changePublishingReleaseApproval]
+  publishing-release-change:
+    label: Choose and review a release change
+    path: /work/collections/{id}/releases/{release}/change
+    operations: [publishingReleaseChange, stagePublishingReleaseChange]
+  publishing-release-change-review:
+    label: Confirm or approve an exact release change
+    path: /work/collections/{id}/changes/{review}
+    operations: [publishingReleaseChangeReview, confirmPublishingReleaseChange]
   publishing-collection:
     label: Publishing collection
     path: /work/collections/{id}

@@ -236,6 +236,20 @@ New releases store the public evidence snapshot and pin media by revision and di
 
 [Review artwork](mockups/README.md#discover-read-and-publish) · [Release service](../packages/publication/src/releases.ts)
 
+### Correct, supersede, or withdraw
+
+The collection’s Published releases tab is the entry point. A working-group publisher chooses an action for an exact release. The review shows the affected release, books and shared files, the scope of public unavailability, what happens to the current collection link, and how other releases are affected. Reasons are private. A correction notice has its own public text.
+
+| Entry | Authority and contract | Acceptance |
+| --- | --- | --- |
+| Choose and stage an exact change | `GET\|POST /work/collections/{id}/releases/{release}/change` · `publishingReleaseChange`, `stagePublishingReleaseChange`. Human publisher. | A correction notice leaves the original exact content and downloads intact. A successor uses a saved proposal and the same public projection as publication preview. Withdrawal uses the existing unavailability rules for the exact release, files, and data. The previous withdrawal endpoint opens this review. |
+| Confirm or decide | `GET\|POST /work/collections/{id}/changes/{review}` · `publishingReleaseChangeReview`, `confirmPublishingReleaseChange`. Human publisher. | The preview displays the exact change and requires explicit confirmation, or approval or decline for a named agent. A decision binds the collection, affected exact release, action, reason, impact, public correction text or successor preview, and expiry. An agent decision does not apply the change. |
+| Private successor artifacts | `publishing-change-file` at `/work/collections/{id}/changes/{review}/{asset}` and `publishing-change-media` at `/work/collections/{id}/changes/{review}/media/{revision}`. | The same authorization as the review protects the proposed release’s Markdown, XML, and shared media. After publication the successor has a new exact public address and becomes current. The original release shows a link to its successor while the successor is available. |
+| Request and verify over MCP | `inspectReleaseImpact`, `requestReleaseDisposition`, `getReleaseDispositionStatus`, `applyReleaseDisposition`. Named agent with an active collection proposal grant. | Inspect, request the exact change, and verify that an authorized publisher has approved it before applying. Reviews expire after 30 minutes. Changed impact, a changed successor proposal or artifact, withdrawn target, revoked grant, or loss of the approver’s publishing access requires a fresh authorized review. Exact retries return the same receipt. |
+| Read after a change | Exact browser reader and `getPublishedRelease` over public HTTP and MCP. | Available original content and its immutable downloads stay at the original address. Optional public correction metadata describes notices and successor availability. If the latest release is withdrawn, its current route and discovery entry close. An earlier available release keeps its exact link. A withdrawn release returns 404 on every public content surface. |
+
+[Review artwork](mockups/README.md#discover-read-and-publish) · [Browser catalog](../apps/web/specs/sitemap.yaml) · [HTTP catalog](../apps/api/specs/openapi.yaml) · [MCP catalog](../apps/mcp/specs/mcp.yaml)
+
 ### Account
 
 `GET /work/account` · Signed-in participant
@@ -371,7 +385,7 @@ These endpoints transition a page or return browser data. The preceding page sta
 | `POST /work/collections` | `createPublishingCollection` | Redirect to collection history or reject an invalid or existing slug. |
 | `POST /work/collections/{id}/preview` | `previewPublishingCollection` | Render reviewed pins and order. |
 | `POST /work/collections/{id}/publish` | `publishPublishingCollection` | Redirect to the exact reader or show review recovery. |
-| `POST /work/collections/{id}/withdraw` | `withdrawPublishingCollection` | Redirect to history and revoke the selected public address and files. |
+| `POST /work/collections/{id}/withdraw` | `withdrawPublishingCollection` | Open the selected release’s withdrawal impact review. |
 | `GET /read/{slug}/{release}/download` and `GET /read/{slug}/{release}/download.xml` | `downloadRelease`, `downloadReleaseXml` | Stream Markdown or XML for an available exact release. |
 | `GET\|PATCH /work/account/settings` | `publishing-account-read`, `publishing-account-write` | Read sign-in details or save the display name, username, or password. |
 | `GET\|POST /work/account/verify` | `publishing-account-verify-provider`, `publishing-account-reauthenticate` | Start or continue a protected account edit through the provider. |

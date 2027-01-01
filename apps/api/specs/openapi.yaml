@@ -345,6 +345,7 @@ paths:
   /work/collections/{id}/withdraw:
     post:
       operationId: withdrawPublishingCollection
+      description: Opens the selected release’s withdrawal impact review. This continuation does not withdraw public content.
       x-phase: publishing
       x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: write}
       parameters:
@@ -352,6 +353,58 @@ paths:
       responses:
         '200':
           description: Browser response
+  /work/collections/{id}/releases/{release}/change:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: release, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: publishingReleaseChange
+      description: Show the available changes and public impact for the exact release.
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: read}
+      responses:
+        '200': {description: Browser response}
+        '303': {description: Sign in and return, or continue to the exact review or receipt}
+        '403': {description: Human publisher authority required}
+        '404': {description: Release or review unavailable}
+        '409': {description: Change expired, changed, or cannot be applied}
+    post:
+      operationId: stagePublishingReleaseChange
+      description: Stage a private exact change with action, reason, and any public correction notice. A successor pins the current saved proposal revision and its public preview.
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: write}
+      responses:
+        '200': {description: Browser response}
+        '303': {description: Sign in and return, or continue to the exact review or receipt}
+        '403': {description: Human publisher authority required}
+        '404': {description: Release or review unavailable}
+        '409': {description: Change expired, changed, or cannot be applied}
+  /work/collections/{id}/changes/{review}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: review, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: publishingReleaseChangeReview
+      description: Show the staged change, impact, and any successor preview.
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: read}
+      responses:
+        '200': {description: Browser response}
+        '303': {description: Sign in and return, or continue to the exact review or receipt}
+        '403': {description: Human publisher authority required}
+        '404': {description: Release or review unavailable}
+        '409': {description: Change expired, changed, or cannot be applied}
+    post:
+      operationId: confirmPublishingReleaseChange
+      description: Same-origin publisher submits the exact digest and confirm, approve, or decline. Approving an agent request does not apply it.
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: write}
+      responses:
+        '200': {description: Browser response}
+        '303': {description: Sign in and return, or continue to the exact review or receipt}
+        '403': {description: Human publisher authority required}
+        '404': {description: Release or review unavailable}
+        '409': {description: Change expired, changed, or cannot be applied}
   /api/v1/agents/groups/{group}/grants:
     get:
       operationId: getMyGrant
@@ -1196,8 +1249,209 @@ paths:
         '403': {description: Active collection grant and applicable approval required}
         '404': {description: Exact review or release unavailable}
         '409': {description: Preview, approval, or request binding changed}
+  /api/v1/agents/collections/{id}/releases/{release}/impact:
+    get:
+      operationId: inspectReleaseImpact
+      summary: Inspect the public availability, exact release, and affected material.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+      x-channel: mcp
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: release, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Authorized release change result
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CollectionReleaseImpact'}
+        '401': {description: Enrolled agent required}
+        '403': {description: Current collection grant or exact human approval required}
+        '404': {description: Exact release or review unavailable}
+        '409': {description: Approval, exact change, or request binding changed}
+  /api/v1/agents/collections/{id}/releases/{release}/changes:
+    post:
+      operationId: requestReleaseDisposition
+      summary: Stage an exact correction, successor, or withdrawal and request human approval.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+      x-channel: mcp
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: release, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [change, request]
+              properties:
+                change: {$ref: '#/components/schemas/CollectionDispositionInput'}
+                request: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Authorized release change result
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CollectionDispositionReview'}
+        '401': {description: Enrolled agent required}
+        '403': {description: Current collection grant or exact human approval required}
+        '404': {description: Exact release or review unavailable}
+        '409': {description: Approval, exact change, or request binding changed}
+  /api/v1/agents/collections/{id}/changes/{review}:
+    get:
+      operationId: getReleaseDispositionStatus
+      summary: Read the decision for the named agent’s exact requested change.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+      x-channel: mcp
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: review, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Authorized release change result
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CollectionDispositionReview'}
+        '401': {description: Enrolled agent required}
+        '403': {description: Current collection grant or exact human approval required}
+        '404': {description: Exact release or review unavailable}
+        '409': {description: Approval, exact change, or request binding changed}
+  /api/v1/agents/collections/{id}/changes/{review}/commit:
+    post:
+      operationId: applyReleaseDisposition
+      summary: Apply the exact approved change and return a stable receipt.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+      x-channel: mcp
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: review, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [digest]
+              properties:
+                digest: {type: string, pattern: '^[0-9a-f]{64}$'}
+      responses:
+        '200':
+          description: Authorized release change result
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CollectionDispositionReceipt'}
+        '401': {description: Enrolled agent required}
+        '403': {description: Current collection grant or exact human approval required}
+        '404': {description: Exact release or review unavailable}
+        '409': {description: Approval, exact change, or request binding changed}
 components:
   schemas:
+    CollectionDispositionInput:
+      type: object
+      additionalProperties: false
+      required: [action, reason]
+      properties:
+        action: {enum: [erratum, successor, withdraw]}
+        reason: {type: string, minLength: 1, maxLength: 2000}
+        notice: {type: string, minLength: 1, maxLength: 3000}
+        proposalRevision: {type: integer, minimum: 1}
+      oneOf:
+        - properties: {action: {const: erratum}}
+          required: [notice]
+          not: {required: [proposalRevision]}
+        - properties: {action: {const: successor}}
+          required: [proposalRevision]
+          not: {required: [notice]}
+        - properties: {action: {const: withdraw}}
+          not: {anyOf: [{required: [notice]}, {required: [proposalRevision]}]}
+    CollectionReleaseImpact:
+      type: object
+      additionalProperties: false
+      required: [id, title, number, path, available, current, currentAvailable, otherAvailable, canSupersede, books, sharedFiles]
+      properties:
+        id: {type: string, format: uuid}
+        title: {type: string}
+        number: {type: integer, minimum: 1}
+        path: {type: string}
+        available: {type: boolean}
+        current: {type: boolean}
+        currentAvailable: {type: boolean}
+        otherAvailable: {type: integer, minimum: 0}
+        canSupersede: {type: boolean}
+        books:
+          type: array
+          items: {$ref: '#/components/schemas/CollectionDispositionEdition'}
+        sharedFiles: {type: integer, minimum: 0}
+    CollectionDispositionEdition:
+      type: object
+      additionalProperties: false
+      required: [id, title, number]
+      properties:
+        id: {type: string, format: uuid}
+        title: {type: string}
+        number: {type: integer, minimum: 1}
+    CollectionDispositionReview:
+      type: object
+      additionalProperties: false
+      required: [review, digest, path, expiresAt, status, change, impact]
+      properties:
+        review: {type: string, format: uuid}
+        digest: {type: string, pattern: '^[0-9a-f]{64}$'}
+        path: {type: string}
+        expiresAt: {type: string, format: date-time}
+        status: {enum: [pending, approved, declined, stale, expired, applied]}
+        change: {$ref: '#/components/schemas/CollectionDispositionInput'}
+        impact: {$ref: '#/components/schemas/CollectionReleaseImpact'}
+        successor:
+          type: object
+          additionalProperties: false
+          required: [editions, artifacts, warnings]
+          properties:
+            editions:
+              type: array
+              items: {$ref: '#/components/schemas/CollectionDispositionEdition'}
+            artifacts:
+              type: array
+              items: {$ref: '#/components/schemas/CollectionReleaseArtifact'}
+            warnings: {type: array, items: {type: string}}
+        receipt: {$ref: '#/components/schemas/CollectionDispositionReceipt'}
+    CollectionDispositionReceipt:
+      type: object
+      additionalProperties: false
+      required: [action, release, available]
+      properties:
+        action: {enum: [erratum, successor, withdraw]}
+        release: {type: string, format: uuid}
+        available: {type: boolean}
+        successor: {$ref: '#/components/schemas/CollectionReleaseReceipt'}
+    PublicCollectionCorrections:
+      type: object
+      additionalProperties: false
+      required: [errata]
+      properties:
+        errata:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [notice, publishedAt]
+            properties:
+              notice: {type: string}
+              publishedAt: {type: string, format: date-time}
+        successor:
+          type: object
+          additionalProperties: false
+          required: [id, available]
+          properties:
+            id: {type: string, format: uuid}
+            available: {type: boolean}
+            path: {type: string}
     CollectionReleaseReceipt:
       type: object
       additionalProperties: false
@@ -1811,6 +2065,7 @@ components:
         id: {type: string, format: uuid}
         title: {type: string}
         markdown: {type: string}
+        corrections: {$ref: '#/components/schemas/PublicCollectionCorrections'}
         manifest:
           type: array
           items:
