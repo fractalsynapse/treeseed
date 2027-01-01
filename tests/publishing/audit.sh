@@ -2,8 +2,8 @@
 set -eu
 publishing_suite=${1:-full}
 case "$publishing_suite" in
-  full|light|accounts|agent-access|drafts|evidence|editorial|proposals|approvals|discovery|workspace-access|backup-source|backup-restore|knowledge) ;;
-  *) echo 'Use audit:publishing with full, light, accounts, agent-access, drafts, evidence, editorial, proposals, approvals, discovery, workspace-access, backup-source, backup-restore, or knowledge.' >&2; exit 2 ;;
+  full|light|accounts|agent-access|drafts|evidence|editorial|proposals|approvals|dispositions|discovery|workspace-access|backup-source|backup-restore|knowledge) ;;
+  *) echo 'Use audit:publishing with full, light, accounts, agent-access, drafts, evidence, editorial, proposals, approvals, dispositions, discovery, workspace-access, backup-source, backup-restore, or knowledge.' >&2; exit 2 ;;
 esac
 audit_begin treeseed
 TREESEED_PORT=${TREESEED_AUDIT_PORT:-24324}
@@ -59,7 +59,7 @@ seed_users() {
   fi
 '
 }
-if [ "$publishing_suite" = agent-access ] || [ "$publishing_suite" = drafts ] || [ "$publishing_suite" = evidence ] || [ "$publishing_suite" = editorial ] || [ "$publishing_suite" = proposals ] || [ "$publishing_suite" = approvals ]; then
+if [ "$publishing_suite" = agent-access ] || [ "$publishing_suite" = drafts ] || [ "$publishing_suite" = evidence ] || [ "$publishing_suite" = editorial ] || [ "$publishing_suite" = proposals ] || [ "$publishing_suite" = approvals ] || [ "$publishing_suite" = dispositions ]; then
   audit_up postgres identity mail
   seed_users
   TREESEED_MCP_AGENTS=$(node tests/publishing/setup-agent-access.mts)

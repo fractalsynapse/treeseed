@@ -9,7 +9,7 @@ import type { BookDraft } from '../../packages/knowledge/src/publishing-drafts.t
 import type { LibraryItem } from '../../packages/knowledge/src/publishing-evidence.ts';
 import { evidencePlacements } from '../../packages/knowledge/src/evidence-links.ts';
 import { captureMockup } from './mockup-capture.mts';
-import { origin, submitAction } from './state-fixture.mts';
+import { origin, submitAction, withdrawFixtureRelease } from './state-fixture.mts';
 
 const provider = process.env.TREESEED_ACCEPTANCE_IDENTITY_ORIGIN;
 async function surveyMap(page: Page) {
@@ -313,7 +313,7 @@ test('source revisions and approved media survive editor changes and exact publi
     await owner.getByRole('button', { name: 'Revoke access for Robin' }).click();
     await expect(owner.getByText('Draft access revoked.')).toBeVisible();
     await call('getDraftEvidence', { draft: draftId, kind: 'passage' }, 'grant_revoked');
-    await submitAction(admin, collection + '/withdraw', { release: release.split('/').at(-1)! });
+    await withdrawFixtureRelease(admin, collection!, release.split('/').at(-1)!);
     assert.equal((await visitor.request.get(release + '/media/' + download.revision)).status(), 404);
     const directory = process.env.TREESEED_MOCKUP_DIRECTORY;
     if (directory) await writeFile(join(directory, 'evidence-mcp.json'), JSON.stringify(trace, null, 2));

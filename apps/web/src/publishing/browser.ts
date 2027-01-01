@@ -31,6 +31,7 @@ import { collectionBrowserOperations } from './collection-browser.ts';
 import { evidenceReader } from './evidence-reading.ts';
 import { discoveryResults, knowledgeSearchForm } from './discovery.ts';
 import { publicReaderDestination } from '../../../../packages/publication/src/public-reader.ts';
+import { releaseChangeBrowser } from './release-changes.ts';
 import { accountBrowser } from './account.ts';
 import type {} from '../../../../packages/access/src/publishing-accounts.ts';
 import { knowledgeBrowser, knowledgePath, type BrowserKnowledgeExchange } from './knowledge.ts';
@@ -50,6 +51,7 @@ export type BrowserAdapters = {
   editorial: Context['publishingEditorial'];
   proposals: boolean;
   approvals: Context['publishingCollectionApprovals'];
+  dispositions: Context['publishingReleaseDispositions'];
   evidence: Context['publishingEvidence'];
   homepage: Context['publishingHomepageCollections'];
   notices: Context['publishingNotices'];
@@ -73,7 +75,7 @@ const browserHeaders = {
 };
 
 export function publishingBrowser(origin: URL, identity: Identity, { groups: groupService, books: bookService, collections: collectionService }: Services,
-  presentation: PublishingPresentation, { transfers, accounts, branding, search, references, drafts, editorial, proposals, approvals, evidence, homepage, notices, signIn, knowledge, knowledgePage, agentAccess, access }: Partial<BrowserAdapters>) {
+  presentation: PublishingPresentation, { transfers, accounts, branding, search, references, drafts, editorial, proposals, approvals, dispositions, evidence, homepage, notices, signIn, knowledge, knowledgePage, agentAccess, access }: Partial<BrowserAdapters>) {
   const { css, editor, page } = presentation;
   const releaseReader = evidenceReader(presentation.releaseReader, evidence);
   const sessionName = 'treeseed_session';
@@ -105,7 +107,8 @@ export function publishingBrowser(origin: URL, identity: Identity, { groups: gro
   }
   const operations: Record<string, BrowserOperation> = {
     ...editorialBrowserOperations(view, editorial, evidence),
-    ...collectionBrowserOperations(view, releaseReader, collectionService, groupService, bookService, { editorial, proposals, transfers, approvals }),
+    ...collectionBrowserOperations(view, releaseReader, collectionService, groupService, bookService, { editorial, proposals, transfers, approvals, dispositions }),
+    ...releaseChangeBrowser(view, releaseReader, dispositions),
     createPublishingDraft: async ({ request, actor }) => {
       const form = await readForm(request);
       const draft = await requireAdapter(drafts, 'drafts').create(actor!, field(form, 'group'),
@@ -248,7 +251,9 @@ export function publishingBrowser(origin: URL, identity: Identity, { groups: gro
       const exact = publicReleasePath(slug, release.id);
       const versions = await collectionService.publicVersions(slug);
       const reader = references ? await identity.actor(cookie(request, sessionName)) : undefined;
+      const corrections = await dispositions?.publicCorrections(slug, release.id);
       return view(release.title, await releaseReader(release, {
+        corrections,
         title: release.title, exact, canonical: new URL(exact, origin).href, publishedAt: release.created_at.toISOString(),
         download: `${exact}/download`, xml: `${exact}/download.xml`, versions: versions.map(version => ({
           ...version, path: publicReleasePath(slug, version.id),

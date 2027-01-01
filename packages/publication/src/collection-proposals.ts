@@ -206,6 +206,10 @@ function collectionProposals(ctx: Context) {
         execute: async db => save(db, (await grant(db, id, agent)).entry, input),
       }, conflict);
     },
+    async savedRevision(db: Query, entry: Collection) {
+      const { row, head } = await inputs(db, entry);
+      return row && sameProposalBase(storedBase(row), latestBase(head)) ? row.revision : undefined;
+    },
     async ready(db: Query, entry: Collection, revision: number) {
       const data = await inputs(db, entry);
       if (!data.row || data.row.revision !== revision) throw conflict('Save the current proposal before previewing.');

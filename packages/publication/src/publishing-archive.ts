@@ -21,6 +21,7 @@ const resources = {
   series: { table: 'publication_series', keys: 'source_id', order: 'slug' },
   release: { table: 'publications', keys: 'id', order: 'publication_sequence' },
   audit: { table: 'publication_audit', keys: 'id', order: 'id' },
+  disposition: { table: 'publishing_release_dispositions', keys: 'id', order: 'applied_at, id' },
 } as const;
 
 type Kind = keyof typeof resources;
@@ -34,7 +35,11 @@ export async function capturePublishingArchive(db: PoolClient, files: Historical
   const archive = [];
   for (const kind of kinds) {
     const { table, keys, order } = resources[kind];
-    const { rows } = kind === 'group'
+    const { rows } = kind === 'disposition'
+      ? await db.query<{ id: string; item: Json }>(`SELECT id,
+        to_jsonb(item) - ARRAY['creator_id','agent','requested_at','decision','decided_by','decided_at'] AS item
+        FROM publishing_release_dispositions item WHERE applied_at IS NOT NULL ORDER BY applied_at,id`)
+      : kind === 'group'
       ? await db.query<{ id: string; item: Json }>(`SELECT id, jsonb_build_object('id',id,'name',name) AS item
         FROM tree_groups WHERE workspace_id=$1 ORDER BY id`, [workspace])
       : await db.query<{ id: string; item: Json }>(`SELECT ${keys} AS id, to_jsonb(item) AS item FROM ${table} item ORDER BY ${order}`);
@@ -109,9 +114,16 @@ export async function restorePublishingArchive(db: PoolClient, archive: Publishi
   if (existing!.occupied) throw new PublishingError(409, 'Restore requires an empty TreeSeed installation.');
 
   for (const kind of kinds) {
-    const input = archive.rows[kind];
+    const input = archive.rows[kind] ?? [];
     if (!input.length) continue;
     if (kind === 'release') await stageRestoredPublicationPreviews(db, workspace, input.map(row => transferText(row.preview_id)));
+    if (kind === 'disposition') {
+      await db.query(`INSERT INTO publishing_release_dispositions
+        (id,collection_id,release_id,change,impact,digest,successor_digest,expires_at,applied_at,successor_id,receipt)
+        SELECT id,collection_id,release_id,change,impact,digest,successor_digest,expires_at,applied_at,successor_id,receipt
+        FROM jsonb_populate_recordset(NULL::publishing_release_dispositions, $1)`, [JSON.stringify(input)]);
+      continue;
+    }
     if (kind === 'group') {
       await db.query(`INSERT INTO tree_groups (id, name) SELECT id, name FROM jsonb_populate_recordset(NULL::tree_groups, $1)`, [JSON.stringify(input)]);
       continue;
@@ -145,6 +157,18 @@ export async function restorePublishingArchive(db: PoolClient, archive: Publishi
           OR NOT EXISTS (SELECT 1 FROM jsonb_array_elements(p.payload->'manifest') related WHERE related->>'id'=pin->>'related')))
     UNION ALL SELECT 1 FROM publications p WHERE jsonb_typeof(p.payload->'manifest') IS DISTINCT FROM 'array'
       OR p.payload->>'title' IS NULL OR p.payload->>'markdown' IS NULL OR jsonb_array_length(p.payload->'manifest') NOT BETWEEN 1 AND 100
+    UNION ALL SELECT 1 FROM publishing_release_dispositions d JOIN tree_collections c ON c.id=d.collection_id
+      JOIN publications p ON p.id=d.release_id LEFT JOIN publications s ON s.id=d.successor_id
+      WHERE p.workspace_id<>$1 OR p.slug<>c.slug OR d.receipt->>'release' IS DISTINCT FROM p.id
+        OR d.impact->>'id' IS DISTINCT FROM p.id OR d.impact->>'path' IS DISTINCT FROM '/read/'||c.slug||'/'||p.id
+        OR d.change->>'action' IS DISTINCT FROM d.receipt->>'action'
+        OR COALESCE(d.change->>'action','') NOT IN ('erratum','successor','withdraw')
+        OR (d.change->>'action'='withdraw' AND p.withdrawn_at IS NULL)
+        OR (d.change->>'action'='erratum' AND COALESCE(d.change->>'notice','')='')
+        OR (d.change->>'action'='successor') IS DISTINCT FROM (s.id IS NOT NULL)
+        OR (s.id IS NOT NULL AND (s.slug<>p.slug OR s.workspace_id<>p.workspace_id
+          OR s.publication_sequence<=p.publication_sequence OR d.receipt#>>'{successor,id}' IS DISTINCT FROM s.id
+          OR d.receipt#>>'{successor,path}' IS DISTINCT FROM '/read/'||c.slug||'/'||s.id))
     UNION ALL SELECT 1 FROM document_editions e JOIN documents d ON d.id=e.document_id
       LEFT JOIN document_editions linked ON linked.id=e.content->>'related' LEFT JOIN documents target ON target.id=linked.document_id
       WHERE e.content->>'related' IS NOT NULL AND (linked.id IS NULL OR d.team_id<>target.team_id)

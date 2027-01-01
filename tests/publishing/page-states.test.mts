@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { chromium, type Page } from 'playwright';
 import { captureMockup } from './mockup-capture.mts';
-import { fixtureSql, origin, reviewing, show, showFormResult, submitAction } from './state-fixture.mts';
+import { fixtureSql, origin, reviewing, show, showFormResult, submitAction, withdrawFixtureRelease } from './state-fixture.mts';
 
 const longBook = `# Field manual
 
@@ -90,7 +90,7 @@ test('the publication catalog renders role, pagination, revision, release and no
     await show(visitor, exact1, 'Field dispatch', 'release-earlier-after-update');
     await show(visitor, exact2, 'Field dispatch', 'release-current-new-edition');
     await show(admin, collection + '?tab=history', 'Field dispatch', 'collection-history-multiple');
-    await post(admin, collection + '/withdraw', { release: exact2.split('/').at(-1)! });
+    await withdrawFixtureRelease(admin, collection!, exact2.split('/').at(-1)!);
     await show(admin, collection + '?tab=history', 'Field dispatch', 'collection-history-mixed');
     await show(visitor, '/read/field-dispatch', /Release unavailable/, undefined, 404);
     await show(visitor, exact1, 'Field dispatch');

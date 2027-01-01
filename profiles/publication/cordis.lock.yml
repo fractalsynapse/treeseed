@@ -1,5 +1,5 @@
 version: 1
-digest: 75e1e2e3367a3eddad0adc95da84ab408549741291183eacf86036e4c3bc77fd
+digest: 01d4362c79f0f009c2a8f1d95b7106e7ec45a5f4752b5bea9baffc2ac3b34f86
 name: publication
 plugins:
   - publishing-database
@@ -66,6 +66,7 @@ plugins:
   - published-collection-operations
   - workspace-sign-in
   - publishing-release-approvals
+  - publishing-release-dispositions
   - publishing-proposal-operations
   - publishing-proposal-web
   - publishing-drafts-web
@@ -120,6 +121,10 @@ routes:
     pattern: /work/collections
   - id: publishing-release-review
     pattern: /work/collections/[id]/reviews/[review]
+  - id: publishing-release-change
+    pattern: /work/collections/[id]/releases/[release]/change
+  - id: publishing-release-change-review
+    pattern: /work/collections/[id]/changes/[review]
   - id: preview-publishing-collection
     pattern: /work/collections/[id]/preview
   - id: publish-publishing-collection
@@ -170,6 +175,18 @@ operations:
     replace: false
   - id: verifyPublishedArtifacts
     owner: publishing-release-approval-operations
+    replace: false
+  - id: inspectReleaseImpact
+    owner: publishing-release-dispositions
+    replace: false
+  - id: requestReleaseDisposition
+    owner: publishing-release-dispositions
+    replace: false
+  - id: getReleaseDispositionStatus
+    owner: publishing-release-dispositions
+    replace: false
+  - id: applyReleaseDisposition
+    owner: publishing-release-dispositions
     replace: false
   - id: findCollectionEditions
     owner: publishing-proposal-operations
@@ -282,6 +299,18 @@ operations:
   - id: changePublishingReleaseApproval
     owner: publishing-workspace-web
     replace: false
+  - id: publishingReleaseChange
+    owner: publishing-workspace-web
+    replace: false
+  - id: stagePublishingReleaseChange
+    owner: publishing-workspace-web
+    replace: false
+  - id: publishingReleaseChangeReview
+    owner: publishing-workspace-web
+    replace: false
+  - id: confirmPublishingReleaseChange
+    owner: publishing-workspace-web
+    replace: false
   - id: publishPublishingCollection
     owner: publishing-workspace-web
     replace: false
@@ -377,3 +406,5 @@ migrations:
     checksum: 36475756259ea33d1546627f6065b0a69d7d647464c8626a65255ff92c48b29c
   - id: publishing-release-approvals/027_publishing_release_approvals.sql
     checksum: bf41710a932226c3fd202576c9d5124f0a0648451dee052dd7a5ae56151524fb
+  - id: publishing-release-dispositions/028_publishing_release_dispositions.sql
+    checksum: e6d2f29c8a95b051b8798081484b1fb3af682419fb7a9a4ffd584dc24aae8110

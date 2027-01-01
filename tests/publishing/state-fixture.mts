@@ -82,3 +82,13 @@ export async function showFormResult(page: Page, path: string, fields: Record<st
   await page.getByRole('heading', { name: heading, level: 1 }).waitFor();
   await captureMockup(page, state);
 }
+
+export async function withdrawFixtureRelease(page: Page, collection: string, release: string) {
+  const setup = await submitAction(page, collection + '/withdraw', { release });
+  const form = new URL(setup.headers().location!, origin);
+  assert.equal(form.searchParams.get('action'), 'withdraw');
+  const staged = await submitAction(page, form.pathname, { action: 'withdraw', reason: 'The field notes need a correction.' });
+  await page.goto(staged.headers().location!);
+  await page.getByRole('button', { name: 'Confirm withdrawal' }).click();
+  await page.getByText('Release withdrawn.', { exact: true }).waitFor();
+}

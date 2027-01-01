@@ -2,6 +2,7 @@ import { html, raw } from 'hono/html';
 import type { ReaderEvidence } from '../../knowledge/src/evidence-links.ts';
 import { renderBookMarkdown } from '../../knowledge/src/reader.ts';
 import { bookAnchor, editionCitation, releaseCitation, sectionAnchor, sectionPrefix } from '../../knowledge/src/publishing-references.ts';
+import type { PublicCollectionCorrections } from '../../publication/src/collection-disposition-contract.ts';
 import type { Edition, Release } from '../../publication/src/collections.ts';
 
 export function page(_title: string, body: ReturnType<typeof html>) {
@@ -24,6 +25,7 @@ export function editor(group: string, options: Edition[], edition?: Edition) {
 type ReleaseReference = {
   title: string; exact: string; canonical?: string; publishedAt?: string; download: string; xml?: string; selected?: string;
   save?: { slug: string; release: string };
+  corrections?: PublicCollectionCorrections;
   versions?: readonly { id: string; title: string; publishedAt: Date; current: boolean; number: number; path: string }[];
 };
 type WorkspaceReference = { canonical: string; save?: boolean } | { preview: true };
@@ -40,6 +42,16 @@ const readerIcons = {
 function readerIcon(name: keyof typeof readerIcons) {
   return html`<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
     stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${readerIcons[name]}"/></svg>`;
+}
+
+function publicCorrections(corrections: PublicCollectionCorrections | undefined) {
+  if (!corrections) return html``;
+  return html`<section class="panel" aria-label="Release corrections"><h2>Release corrections</h2>
+    ${corrections.successor ? html`<p>${corrections.successor.path ?
+      html`A corrected release is available. <a href="${corrections.successor.path}">Read the corrected release</a>` :
+      'The corrected release is unavailable.'}</p>` : ''}
+    ${corrections.errata.map(item => html`<article><h3>Correction notice</h3><p class="release-correction-notice">${item.notice}</p></article>`)}
+  </section>`;
 }
 
 export function releaseReader(release: Pick<Release, 'manifest'>, reference?: ReleaseReference, workspace?: WorkspaceReference, evidence?: ReadonlyMap<string, Record<string, ReaderEvidence>>) {
@@ -103,6 +115,7 @@ export function releaseReader(release: Pick<Release, 'manifest'>, reference?: Re
       <div class="release-content" data-reader-content>
         ${reference ? html`<header class="release-heading"><p>Collection release${reference.publishedAt ? html` · <time datetime="${reference.publishedAt}">${reference.publishedAt.slice(0, 10)}</time>` : ''}</p>
           <h1>${reference.title}</h1></header>` : ''}
+        ${publicCorrections(reference?.corrections)}
         ${rendered.map(({ book, content }) => html`<article class="release-book prose" id="${bookAnchor(book.id)}">
           <header><h2>${book.title}</h2><p class="secondary">${readingDraft ? 'Draft' : 'Edition ' + book.number}</p></header>
           ${book.related && release.manifest.some(item => item.id === book.related) ? html`<p><a href="#${bookAnchor(book.related)}">Related book</a></p>` : ''}

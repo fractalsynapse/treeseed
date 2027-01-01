@@ -173,13 +173,19 @@ export function publishingCollections(
     return (await releases.listReleases(pool, workspaceId, { slug: entry.slug })).map(({ id, withdrawn_at }) => ({ id, withdrawn_at }));
   }
 
+  async function withdrawIn(db: PoolClient, actor: Actor, id: string, releaseId: string, reason: string, auditActor = actor.id) {
+    await releases.lockReleases(db, workspaceId);
+    const entry = await collection(actor, id, 'publisher', db);
+    const row = await releases.findRelease(db, workspaceId, recordId(releaseId));
+    if (row?.slug !== entry.slug) throw new PublishingError(404, 'Release unavailable.');
+    if (!row.withdrawn_at) {
+      await releases.withdrawRelease(db, { workspaceId, actorId: auditActor }, releaseId, await releases.publicationTime(db), reason);
+    }
+  }
+
   async function withdrawWith(actor: Actor, id: string, releaseId: string, enqueue?: (db: PoolClient) => Promise<void>) {
     return inTransaction(pool, async db => {
-      const entry = await collection(actor, id, 'publisher', db);
-      await releases.lockReleases(db, workspaceId);
-      const row = await releases.findRelease(db, workspaceId, recordId(releaseId));
-      if (row?.slug !== entry.slug) throw new PublishingError(404, 'Release unavailable.');
-      if (!row.withdrawn_at) await releases.withdrawRelease(db, scope(actor), releaseId, await releases.publicationTime(db), 'Collection withdrawn');
+      await withdrawIn(db, actor, id, releaseId, 'Collection withdrawn');
       await enqueue?.(db);
     });
   }
@@ -250,7 +256,7 @@ export function publishingCollections(
   }
 
   return { collections, createCollection,
-    collection, stageRelease, stageAgent, readReview, checkReview, publish, publishIn, releaseHistory, withdraw, withdrawWith, publicRelease, exportPublicRelease,
+    collection, stageRelease, stageAgent, readReview, checkReview, publish, publishIn, releaseHistory, withdraw, withdrawIn, withdrawWith, publicRelease, exportPublicRelease,
     exportCollectionForPublisher, exportCollectionForExchange, publicLibrary, currentCollectionEditions, publicVersions, storedRelease };
 }
 

@@ -12,28 +12,33 @@ import { fileResponse } from './evidence-feature.ts';
 
 const native: NativeRoute[] = [
   { id: 'publishing-review-file', method: 'GET', path: '/work/collections/{id}/reviews/{review}/{asset}', forOperation: 'publishingReleaseReview' },
+  { id: 'publishing-change-file', method: 'GET', path: '/work/collections/{id}/changes/{review}/{asset}', forOperation: 'publishingReleaseChangeReview' },
+  { id: 'publishing-change-media', method: 'GET', path: '/work/collections/{id}/changes/{review}/media/{revision}', forOperation: 'publishingReleaseChangeReview' },
   { id: 'publishing-review-media', method: 'GET', path: '/work/collections/{id}/reviews/{review}/media/{revision}', forOperation: 'publishingReleaseReview' },
 ];
 
 function reviewAssets(ctx: Context) {
   const origin = publishingOrigin();
   let identity: ReturnType<Context['publishingIdentity']> | undefined;
-  async function authorize(request: Request, id: string, review: string) {
+  async function authorize(request: Request, id: string, review: string, change: boolean) {
     identity ??= ctx.publishingIdentity(origin);
     const actor = await (await identity).actor(parse(request.headers.get('cookie') ?? '', 'treeseed_session').treeseed_session);
     if (!actor) throw new PublishingError(403, 'Sign in to open this release preview.');
-    return ctx.publishingCollectionApprovals.browserArtifact(actor, id, review);
+    if (!change) return ctx.publishingCollectionApprovals.browserArtifact(actor, id, review);
+    const service = ctx.get('publishingReleaseDispositions');
+    if (!service) throw new PublishingError(404, 'Preview file unavailable.');
+    return service.browserArtifact(actor, id, review);
   }
 
-  const asset: NativeHandler = async (request, params) => {
-    const { entry, snapshot, reviewId } = await authorize(request, params.id!, params.review!);
+  const asset = (change: boolean): NativeHandler => async (request, params) => {
+    const { entry, snapshot, reviewId } = await authorize(request, params.id!, params.review!, change);
     if (params.asset === 'download') return new Response(snapshot.markdown, { headers: markdownHeaders({ filename: entry.slug + '-' + reviewId + '.md' }) });
     if (params.asset !== 'download.xml') throw new PublishingError(404, 'Preview file unavailable.');
     const xml = collectionReleaseXml({ ...snapshot, id: reviewId, created_at: new Date(snapshot.artifactAt), withdrawn_at: null });
     return xmlResponse(xml.xml, reviewId, xml.sha256, xml.bytes);
   };
-  const media: NativeHandler = async (request, params) => {
-    const { snapshot } = await authorize(request, params.id!, params.review!);
+  const media = (change: boolean): NativeHandler => async (request, params) => {
+    const { snapshot } = await authorize(request, params.id!, params.review!, change);
     const allowed = snapshot.media.find(file => file.revision === params.revision);
     const evidence = ctx.get('publishingEvidence');
     if (!allowed || !evidence) throw new PublishingError(404, 'Preview file unavailable.');
@@ -51,7 +56,10 @@ function reviewAssets(ctx: Context) {
       throw error;
     }
   };
-  return { 'publishing-review-file': protect(asset), 'publishing-review-media': protect(media) };
+  return {
+    'publishing-review-file': protect(asset(false)), 'publishing-review-media': protect(media(false)),
+    'publishing-change-file': protect(asset(true)), 'publishing-change-media': protect(media(true)),
+  };
 }
 
 export default definePlugin({

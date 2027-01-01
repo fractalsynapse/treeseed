@@ -1,5 +1,6 @@
 import { html } from 'hono/html';
 import { releaseReviewBody } from './release-review.ts';
+import { releaseChangePath } from '../../../../packages/publication/src/collection-disposition-contract.ts';
 import { releaseReviewPath } from '../../../../packages/publication/src/collection-release-contract.ts';
 import { collectionPath } from '../../../../packages/publication/src/collection-proposal-contract.ts';
 import { PublishingError, type PublishingCollections } from '../../../../packages/publication/src/collections.ts';
@@ -25,7 +26,7 @@ function pins(form: Fields): string[] {
 
 export function collectionBrowserOperations(view: BrowserView, releaseReader: ReturnType<typeof evidenceReader>,
   collectionService: PublishingCollections, groupService: WorkingGroups, bookService: PublishingBooks,
-  { editorial, proposals, transfers, approvals }: Partial<Pick<BrowserAdapters, 'editorial' | 'proposals' | 'transfers' | 'approvals'>>): Record<string, BrowserOperation> {
+  { editorial, proposals, transfers, approvals, dispositions }: Partial<Pick<BrowserAdapters, 'editorial' | 'proposals' | 'transfers' | 'approvals' | 'dispositions'>>): Record<string, BrowserOperation> {
   return {
     createPublishingCollection: async ({ request, params, actor }) => {
       const form = await readForm(request);
@@ -43,7 +44,16 @@ export function collectionBrowserOperations(view: BrowserView, releaseReader: Re
       const imported = canPublish && !proposals ? await transfers?.collectionOrder(actor!, collection.group_id, collection.id) ?? [] : [];
       const path = collectionPath(collection.id);
       const waiting = builder && canPublish ? await approvals?.pending(actor!, collection.id) : undefined;
+      const activity = builder ? undefined : await dispositions?.activity(actor!, collection.id, canPublish);
+      const requested = activity?.filter(item => !item.applied) ?? [];
       return view(collection.title, html`
+        ${requested.length ? html`<section class="panel" aria-label="Release change requests"><h2>Release change requests</h2>
+          <ul class="record-list">${requested.map(item => {
+            const index = history.findIndex(release => release.id === item.release_id);
+            return html`<li><a href="${item.path}">Review ${item.name}’s ${{
+              erratum: 'correction notice', successor: 'corrected release', withdraw: 'withdrawal',
+            }[item.action]} request</a>${index < 0 ? '' : html`<span class="secondary">Release ${history.length - index}</span>`}</li>`;
+          })}</ul></section>` : ''}
         ${waiting?.length ? html`<section class="panel" aria-label="Release approval requests"><h2>Release approval requests</h2>
           <ul class="record-list">${waiting.map(item => html`<li><a href="${item.path}">Review ${item.name}’s publish request</a></li>`)}</ul></section>` : ''}
         ${!proposals && canPublish ? html`<form method="post" action="${path}/preview" class="panel form">
@@ -54,12 +64,23 @@ export function collectionBrowserOperations(view: BrowserView, releaseReader: Re
           </div><button type="submit">Preview release</button>
         </form>` : ''}
         ${builder ? '' : html`<section class="panel"><h2>Release history</h2>
-          ${history.length ? html`<ul class="release-list">${history.map((release, index) => html`<li>
-            ${release.withdrawn_at ? html`Release ${history.length - index} · Withdrawn` : html`<a href="/read/${collection.slug}/${release.id}">Release ${history.length - index}</a>`}
-            ${canPublish && !release.withdrawn_at ? html`<form method="post" action="${path}/withdraw">
-              <input type="hidden" name="release" value="${release.id}"><button class="withdraw-action">Withdraw</button>
-            </form>` : ''}
-          </li>`)}</ul>` : html`<p class="secondary">This collection has no published releases yet.</p>`}
+          ${history.length ? html`<ul class="release-list">${history.map((release, index) => {
+            const changes = activity?.filter(item => item.release_id === release.id && item.applied) ?? [];
+            const flags = [changes.some(item => item.action === 'erratum') && 'Correction notice',
+              changes.some(item => item.action === 'successor') && 'Has a corrected release'].filter(Boolean);
+            return html`<li>
+              <div>${release.withdrawn_at ? html`Release ${history.length - index} · Withdrawn` :
+                html`<a href="/read/${collection.slug}/${release.id}">Release ${history.length - index}</a>`}
+              ${flags.length ? html`<p class="secondary">${flags.join(' · ')}</p>` : ''}</div>
+              <div class="editorial-actions">
+              ${canPublish && changes.length ? html`<a href="${changes[0].path}">Review recorded change</a>` : ''}
+              ${canPublish && !release.withdrawn_at ? dispositions ?
+                html`<a class="secondary-action" href="${releaseChangePath(collection.id, release.id)}">Manage release</a>` :
+                html`<form method="post" action="${path}/withdraw"><input type="hidden" name="release" value="${release.id}">
+                  <button class="withdraw-action">Withdraw</button></form>` : ''}
+              </div>
+            </li>`;
+          })}</ul>` : html`<p class="secondary">This collection has no published releases yet.</p>`}
         </section>`}`, actor, 200, {
           ...(builder && { builder: { collection: collection.id, canPublish } }),
           ...(proposals && canAssemble && { collectionPath: path, history: historyTab }),
@@ -93,7 +114,12 @@ export function collectionBrowserOperations(view: BrowserView, releaseReader: Re
     },
     withdrawPublishingCollection: async ({ request, params, actor }) => {
       const id = params.id!;
-      await collectionService.withdraw(actor!, id, field(await readForm(request), 'release'));
+      const release = field(await readForm(request), 'release');
+      if (dispositions) {
+        await dispositions.choose(actor!, id, release);
+        return redirect(releaseChangePath(id, release) + '?action=withdraw', 303);
+      }
+      await collectionService.withdraw(actor!, id, release);
       return redirect(`/work/collections/${id}`, 303);
     },
   };

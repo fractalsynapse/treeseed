@@ -66,6 +66,8 @@ patches:
         name: ../../packages/publication/src/collection-approvals.js
       - id: publishing-release-approval-operations
         name: ../../packages/publication/src/collection-approval-operations.js
+      - id: publishing-release-dispositions
+        name: ../../packages/publication/src/collection-dispositions.js
       - id: publishing-release-review-artifacts
         name: ../../apps/web/src/publishing/release-review-artifacts.js
       - id: publishing-collection-proposals

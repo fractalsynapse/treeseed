@@ -21,3 +21,16 @@
   .editorial-layout { grid-template-columns: minmax(0, 1fr); }
   .editorial-contents ul { display: flex; flex-wrap: wrap; gap: 4px; }
 }
+
+.release-impact { margin: 0; }
+.release-impact div {
+  display: grid;
+  grid-template-columns: minmax(110px, 1fr) 2fr;
+  gap: 0 16px;
+  padding: 9px 0;
+}
+.release-impact div + div { border-top: 1px solid var(--divider); }
+.release-impact dd { margin: 0; }
+.release-change-options p, .release-list .secondary { margin: 4px 0 0; }
+.release-change-options li { flex-wrap: wrap; }
+.release-correction-notice { white-space: pre-wrap; overflow-wrap: anywhere; }

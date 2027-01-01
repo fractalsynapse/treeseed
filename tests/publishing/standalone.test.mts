@@ -5,7 +5,7 @@ import { chromium, type Page } from 'playwright';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { publishingClient } from '../../apps/api/src/client.ts';
 import { captureMockup } from './mockup-capture.mts';
-import { realmFixture } from './state-fixture.mts';
+import { realmFixture, withdrawFixtureRelease } from './state-fixture.mts';
 
 const origin = process.env.TREESEED_ACCEPTANCE_ORIGIN;
 const mailOrigin = process.env.TREESEED_ACCEPTANCE_MAIL_ORIGIN;
@@ -303,7 +303,7 @@ test('a group publishes exact linked editions and withdraws their public release
       await admin.getByRole('heading', { name: 'Release history' }).waitFor();
       await captureMockup(admin, 'collection-history');
     }
-    await submit(admin, collection + '/withdraw', { release: exact.split('/').at(-1)! });
+    await withdrawFixtureRelease(admin, collection!, exact.split('/').at(-1)!);
     assert.equal((await visitor.request.get(exact)).status(), 404);
     assert.equal((await visitor.request.get('/read/operations')).status(), 404);
     assert.equal((await visitor.request.get(exact + '/download')).status(), 404);

@@ -18,6 +18,7 @@ export function publishingIdentityDestination(value?: string) {
   return value && (/^\/work\/invitations\/[0-9a-f-]{36}$/.test(value) ||
     /^\/work\/drafts\/[0-9a-f-]{36}(?:\/preview\?revision=[1-9][0-9]{0,9})?$/.test(value) ||
     /^\/work\/collections\/[0-9a-f-]{36}(?:\?tab=history|\/reviews\/[0-9a-f-]{36})?$/.test(value) ||
+    /^\/work\/collections\/[0-9a-f-]{36}\/(?:changes\/[0-9a-f-]{36}|releases\/[0-9a-f-]{36}\/change(?:\?action=(?:erratum|successor|withdraw))?)$/.test(value) ||
     /^\/work\/books\/[0-9a-f-]{36}\/review\?edition=[0-9a-f-]{36}(?:&section=[a-z0-9-]{1,120})?$/.test(value) ||
     /^\/work\/groups\/[0-9a-f-]{36}\?tab=people(?:&request=[0-9a-f-]{36})?$/.test(value)) ? value : '/work';
 }

@@ -7,7 +7,7 @@ import { chromium, type Page } from 'playwright';
 import { parse } from 'yaml';
 import { compileSchema, loadContracts } from '../../packages/sdk/src/contracts.ts';
 import { captureMockup } from './mockup-capture.mts';
-import { origin, submitAction } from './state-fixture.mts';
+import { origin, submitAction, withdrawFixtureRelease } from './state-fixture.mts';
 
 const contracts = loadContracts(name => parse(readFileSync(new URL('../../docs/' + name, import.meta.url), 'utf8')));
 const fieldChapters = `
@@ -239,7 +239,7 @@ test('both homes lead to exact passages, saved references, and the selected feat
     assert.match(quoted.text, /updated mulch moisture check/);
     assert.equal(quoted.citation, citationText);
     if (process.env.TREESEED_MOCKUP_DIRECTORY) await writeTrace(process.env.TREESEED_MOCKUP_DIRECTORY, { search, resolved, locator, quoted });
-    await submitAction(admin, collection + '/withdraw', { release: exactId });
+    await withdrawFixtureRelease(admin, collection!, exactId);
     assert.equal((await visitor.request.get(release2)).status(), 404);
     assert.equal((await visitor.request.get(release1)).status(), 200);
     assert.equal((await mcp.callTool({ name: 'getReleasePassage', arguments: locator })).isError, true);
