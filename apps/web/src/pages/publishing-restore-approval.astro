@@ -1,0 +1,14 @@
+---
+import PublishingView from './PublishingView.astro';
+import PageTabs from '../../../../packages/ui/src/workspace/PageTabs.astro';
+import { loadPublishingView } from './publishing-view.ts';
+const operation = Astro.request.method === 'POST' ? 'decidePublishingRestore' : 'publishingRestoreApproval';
+const view = await loadPublishingView(Astro.locals, operation, Astro.request, Astro.params, Astro.response);
+if (view instanceof Response) return view;
+Astro.response.status = view.status;
+const tabs = [{ label: 'Import and export', href: '/work/transfers?tab=files' },
+  { label: 'Backup and restore', href: '/work/transfers?tab=backup', current: true }];
+---
+<PublishingView title={view.title} body={view.body} signedIn={view.signedIn}>
+  <PageTabs slot="tabs" label="Transfers" {tabs} />
+</PublishingView>

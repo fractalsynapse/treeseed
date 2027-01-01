@@ -3,8 +3,998 @@ transport:
     endpoint: /mcp
     protocol: "2026-07-28"
 bindings:
-  browserOnly: []
-tools: {}
+  browserOnly: [changePublishingAgentAccess, publishingSavedReferences, changePublishingSavedReference, saveHomepageCollections, createPublishingDraft, publishingDraft, changePublishingDraft, publishingDraftPreview, publishingReleaseChange, stagePublishingReleaseChange, publishingReleaseChangeReview, confirmPublishingReleaseChange, publishingRestoreApproval, decidePublishingRestore]
+tools:
+  getMyGrant:
+    operationId: getMyGrant
+    uiRoute: publishing-group
+    description: Inspect current grants in a working group.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+    argumentBindings: {group: path:group}
+    annotations: {readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [group]
+      properties:
+        group: {type: string, format: uuid}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/PublishingAgentGrants'}
+  requestAgentScope:
+    operationId: requestAgentScope
+    uiRoute: publishing-group
+    description: Ask your sponsor for permission to read one exact book edition.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+    argumentBindings: {group: path:group, key: header:Idempotency-Key, capability: body:capability, target: body:target, purpose: body:purpose, maxUses: body:maxUses}
+    annotations: {readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [group, key, capability, target, purpose]
+      properties:
+        group: {type: string, format: uuid}
+        key: {type: string, pattern: '^[a-zA-Z0-9_-]{8,100}$'}
+        capability: {const: knowledge:read}
+        target: {type: string, format: uuid}
+        purpose: {type: string, minLength: 1, maxLength: 240}
+        maxUses: {const: 1}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/PublishingScopeRequest'}
+  getAgentScopeRequest:
+    operationId: getAgentScopeRequest
+    uiRoute: publishing-group
+    description: Read the decision on your scope request.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+    argumentBindings: {requestId: path:requestId}
+    annotations: {readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [requestId]
+      properties:
+        requestId: {type: string, format: uuid}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/PublishingScopeRequest'}
+  getAgentEdition:
+    operationId: getAgentEdition
+    uiRoute: publishing-group
+    description: Read the exact edition covered by the selected grant. Reuse the request key when retrying.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+    argumentBindings: {group: path:group, edition: path:edition, grant: query:grant, key: header:Idempotency-Key}
+    annotations: {readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [group, edition, grant, key]
+      properties:
+        group: {type: string, format: uuid}
+        edition: {type: string, format: uuid}
+        grant: {type: string, pattern: '^grant_[a-f0-9-]{36}$'}
+        key: {type: string, pattern: '^[a-zA-Z0-9_-]{8,100}$'}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/PublishingAgentEdition'}
+  searchKnowledge:
+    operationId: searchKnowledge
+    uiRoute: search
+    description: Find exact editions and matching sections. Workspace search uses
+      active reusable grants.
+    phase: publishing
+    policy: &a1
+      actor: public
+      scope: publishing
+      capability: public:read
+      effect: read
+    argumentBindings:
+      q: query:q
+      scope: query:scope
+      versions: query:versions
+      group: query:group
+      cursor: query:cursor
+    annotations:
+      readOnlyHint: true
+      destructiveHint: false
+      idempotentHint: true
+      openWorldHint: false
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required:
+        - q
+      properties:
+        q:
+          type: string
+          minLength: 1
+          maxLength: 160
+        scope:
+          enum:
+            - public
+            - workspace
+        versions:
+          enum:
+            - all
+            - latest
+            - earlier
+        group: &a2
+          type: string
+          format: uuid
+        cursor:
+          type: string
+          maxLength: 2048
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required:
+        - ok
+        - result
+      properties:
+        ok:
+          const: true
+        result:
+          $ref: openapi.yaml#/components/schemas/PublishingDiscoveryPage
+  resolvePublicRelease:
+    operationId: resolvePublicRelease
+    uiRoute: current-release
+    description: Resolve a public collection to its exact release, edition links and
+      available earlier releases.
+    phase: publishing
+    policy: *a1
+    argumentBindings:
+      slug: path:slug
+      release: query:release
+    annotations:
+      readOnlyHint: true
+      destructiveHint: false
+      idempotentHint: true
+      openWorldHint: false
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required:
+        - slug
+      properties:
+        slug: &a3
+          type: string
+          maxLength: 100
+          pattern: ^[a-z0-9]+(?:-[a-z0-9]+)*$
+        release: *a2
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required:
+        - ok
+        - result
+      properties:
+        ok:
+          const: true
+        result:
+          $ref: openapi.yaml#/components/schemas/PublishingReleaseResolution
+  getReleasePassage:
+    operationId: getReleasePassage
+    uiRoute: exact-release
+    description: Read a section and its citation in an available exact release.
+    phase: publishing
+    policy: *a1
+    argumentBindings:
+      slug: path:slug
+      release: path:release
+      edition: path:edition
+      section: path:section
+    annotations:
+      readOnlyHint: true
+      destructiveHint: false
+      idempotentHint: true
+      openWorldHint: false
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required:
+        - slug
+        - release
+        - edition
+        - section
+      properties:
+        slug: *a3
+        release: *a2
+        edition: *a2
+        section:
+          type: string
+          pattern: ^[a-z0-9-]+$
+          maxLength: 120
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required:
+        - ok
+        - result
+      properties:
+        ok:
+          const: true
+        result:
+          $ref: openapi.yaml#/components/schemas/PublishingReleasePassage
+  saveResearchReference:
+    operationId: saveResearchReference
+    uiRoute: saved-references
+    description: Save a book edition or passage to your sponsor's private list. Use slug and exact release for public material, or group and active reusable grant for workspace material.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+    argumentBindings: {edition: body:edition, section: body:section, slug: body:slug, release: body:release, group: body:group, grant: body:grant}
+    annotations: {readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [edition]
+      properties:
+        edition: {type: string, format: uuid}
+        section: {type: string, minLength: 1, maxLength: 2000000}
+        slug: {type: string, pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$', maxLength: 100}
+        release: {type: string, format: uuid}
+        group: {type: string, format: uuid}
+        grant: {type: string, pattern: '^grant_[a-f0-9-]{36}$'}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/PublishingSavedReference'}
+  listBookDrafts:
+    operationId: listBookDrafts
+    uiRoute: book-draft
+    description: List private drafts explicitly shared with this agent.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+    argumentBindings: {}
+    annotations: {readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: []
+      properties: {}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/PublishingDraftList'}
+  getBookDraft:
+    operationId: getBookDraft
+    uiRoute: book-draft
+    description: Read the exact shared draft, including private planning notes.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+    argumentBindings: {draft: path:draft}
+    annotations: {readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [draft]
+      properties: {draft: {type: string, format: uuid}}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/PublishingBookDraft'}
+  saveBookDraft:
+    operationId: saveBookDraft
+    uiRoute: book-draft
+    description: Replace the ordered outline and content at the given draft revision. Keep identifiers for unchanged chapters and sections.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+    argumentBindings: {draft: path:draft, revision: body:revision, outline: body:outline}
+    annotations: {readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [draft, revision, outline]
+      properties: {draft: {type: string, format: uuid}, revision: {type: integer, minimum: 1}, outline: {$ref: 'openapi.yaml#/components/schemas/PublishingDraftOutline'}}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/PublishingBookDraft'}
+  previewBookDraft:
+    operationId: previewBookDraft
+    uiRoute: book-draft
+    description: Render a specific draft revision as reader Markdown without planning notes.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+    argumentBindings: {draft: path:draft, revision: query:revision}
+    annotations: {readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [draft, revision]
+      properties: {draft: {type: string, format: uuid}, revision: {type: integer, minimum: 1}}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/PublishingDraftPreview'}
+  saveBookDraftEdition:
+    operationId: saveBookDraftEdition
+    uiRoute: book-draft
+    description: Save a specific draft revision as a private exact edition. A successful retry returns the same edition.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+    argumentBindings: {draft: path:draft, revision: body:revision}
+    annotations: {readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [draft, revision]
+      properties: {draft: {type: string, format: uuid}, revision: {type: integer, minimum: 1}}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/PublishingDraftEdition'}
+  getDraftEvidence:
+    operationId: getDraftEvidence
+    uiRoute: book-draft
+    description: Browse authorized group media or source passages from one granted draft.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+    argumentBindings: {draft: path:draft, kind: query:kind, q: query:q, folder: query:folder, page: query:page, type: query:type, sort: query:sort}
+    annotations: {readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [draft, kind]
+      properties:
+        draft: {type: string, format: uuid}
+        kind: {enum: [file, passage]}
+        q: {type: string, maxLength: 160}
+        folder: {type: string, maxLength: 50}
+        page: {type: integer, minimum: 1}
+        type: {enum: [image, video, download]}
+        sort: {enum: [name, recent]}
+    outputSchema:
+      type: object
+      required: [ok, result]
+      additionalProperties: false
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/PublishingEvidenceLibrary'}
+  saveDraftEvidence:
+    operationId: saveDraftEvidence
+    uiRoute: book-draft
+    description: Capture a source, a passage, or an uploaded file for the granted draft’s working group.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+    argumentBindings: {draft: path:draft, entry: body:entry}
+    annotations: {readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [draft, entry]
+      properties:
+        draft: {type: string, format: uuid}
+        entry: {$ref: 'openapi.yaml#/components/schemas/PublishingEvidenceCapture'}
+    outputSchema:
+      type: object
+      required: [ok, result]
+      additionalProperties: false
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/PublishingEvidenceRecord'}
+  changeDraftSectionEvidence:
+    operationId: changeDraftSectionEvidence
+    uiRoute: book-draft
+    description: Insert, edit, replace, or remove a managed item within one draft section.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+    argumentBindings: {draft: path:draft, revision: body:revision, section: body:section, action: body:action, placement: body:placement, item: body:item, after: body:after}
+    annotations: {readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [draft, revision, section, action]
+      properties:
+        draft: {type: string, format: uuid}
+        revision: {type: integer, minimum: 1}
+        section: {type: string, format: uuid}
+        action: {enum: [insert, edit, replace, remove]}
+        placement: {type: string, format: uuid}
+        item: {$ref: 'openapi.yaml#/components/schemas/PublishingEvidencePlacement'}
+        after: {type: string, maxLength: 4000}
+    outputSchema:
+      type: object
+      required: [ok, result]
+      additionalProperties: false
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/PublishingBookDraft'}
+  getEditorialReview:
+    operationId: getEditorialReview
+    uiRoute: publishing-editorial-review
+    description: Read the exact review candidate, baseline, findings, and pinned evidence with a named review grant.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+    argumentBindings: {book: path:book, edition: path:edition}
+    annotations: {readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [book, edition]
+      properties:
+        book: {type: string, format: uuid}
+        edition: {type: string, format: uuid}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/PublishingEditorialReview'}
+  recordEditorialFindings:
+    operationId: recordEditorialFindings
+    uiRoute: publishing-editorial-review
+    description: Record findings for exact candidate sections. Reuse the request identifier for retries. Only the human reviewer can decide the review.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+    argumentBindings: {book: path:book, edition: path:edition, request: body:request, findings: body:findings}
+    annotations: {readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [book, edition, request, findings]
+      properties:
+        book: {type: string, format: uuid}
+        edition: {type: string, format: uuid}
+        request: {type: string, format: uuid}
+        findings: {$ref: 'openapi.yaml#/components/schemas/PublishingEditorialFindingsInput'}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/PublishingEditorialFindingsReceipt'}
+  findCollectionEditions:
+    operationId: findCollectionEditions
+    uiRoute: publishing-collection
+    description: Find exact editions available in the working group of the granted collection.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+    argumentBindings: {id: path:id, q: query:q, page: query:page, book: query:book}
+    annotations: {readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [id]
+      properties:
+        id: {type: string, format: uuid}
+        q: {type: string, maxLength: 160}
+        page: {type: integer, minimum: 1, maximum: 10000}
+        book: {type: string, format: uuid}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/CollectionProposalDiscovery'}
+  validateCollectionManifest:
+    operationId: validateCollectionManifest
+    uiRoute: publishing-collection
+    description: Validate the proposed exact ordering and release base before saving.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+    argumentBindings: {id: path:id, proposal: body:proposal}
+    annotations: {readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [id, proposal]
+      properties:
+        id: {type: string, format: uuid}
+        proposal: {$ref: 'openapi.yaml#/components/schemas/CollectionProposalInput'}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/CollectionProposalValidation'}
+  saveCollectionProposal:
+    operationId: saveCollectionProposal
+    uiRoute: publishing-collection
+    description: Save a private proposal under a named collection grant. Reuse the request identifier for retries.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+    argumentBindings: {id: path:id, request: body:request, proposal: body:proposal}
+    annotations: {readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [id, request, proposal]
+      properties:
+        id: {type: string, format: uuid}
+        request: {type: string, format: uuid}
+        proposal: {$ref: 'openapi.yaml#/components/schemas/CollectionProposalInput'}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/CollectionProposalSaveResult'}
+  stageReleasePreview:
+    operationId: stageReleasePreview
+    uiRoute: publishing-release-review
+    description: Stage an exact preview of the saved proposal without publishing it.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+    argumentBindings: {id: path:id, revision: body:revision, request: body:request}
+    annotations: {readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [id, revision, request]
+      properties:
+        id: {type: string, format: uuid}
+        revision: {type: integer, minimum: 1}
+        request: {type: string, format: uuid}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/CollectionReleaseApprovalView'}
+  requestReleaseApproval:
+    operationId: requestReleaseApproval
+    uiRoute: publishing-release-review
+    description: Send the exact preview digest to the collection’s human publishers for approval.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+    argumentBindings: {id: path:id, review: path:review, digest: body:digest}
+    annotations: {readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [id, review, digest]
+      properties:
+        id: {type: string, format: uuid}
+        review: {type: string, format: uuid}
+        digest: {type: string, pattern: '^[0-9a-f]{64}$'}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/CollectionReleaseApprovalView'}
+  getApprovalStatus:
+    operationId: getApprovalStatus
+    uiRoute: publishing-release-review
+    description: Read the status of an exact private release approval request.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+    argumentBindings: {id: path:id, review: path:review}
+    annotations: {readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [id, review]
+      properties:
+        id: {type: string, format: uuid}
+        review: {type: string, format: uuid}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/CollectionReleaseApprovalView'}
+  publishApprovedRelease:
+    operationId: publishApprovedRelease
+    uiRoute: publishing-release-review
+    description: Publish only a current preview with a matching human approval. Retrying returns the original exact release.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+    argumentBindings: {id: path:id, review: path:review, digest: body:digest}
+    annotations: {readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [id, review, digest]
+      properties:
+        id: {type: string, format: uuid}
+        review: {type: string, format: uuid}
+        digest: {type: string, pattern: '^[0-9a-f]{64}$'}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/CollectionReleaseReceipt'}
+  verifyPublishedArtifacts:
+    operationId: verifyPublishedArtifacts
+    uiRoute: publishing-release-review
+    description: Verify the approved release’s exact downloads and pinned public files after publishing.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+    argumentBindings: {id: path:id, review: path:review}
+    annotations: {readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [id, review]
+      properties:
+        id: {type: string, format: uuid}
+        review: {type: string, format: uuid}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/CollectionReleaseArtifactVerification'}
+  inspectReleaseImpact:
+    operationId: inspectReleaseImpact
+    uiRoute: publishing-release-change
+    description: Inspect the public availability, exact release, and affected material.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+    argumentBindings: {id: path:id, release: path:release}
+    annotations: {readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [id, release]
+      properties:
+        id: {type: string, format: uuid}
+        release: {type: string, format: uuid}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/CollectionReleaseImpact'}
+  requestReleaseDisposition:
+    operationId: requestReleaseDisposition
+    uiRoute: publishing-release-change-review
+    description: Stage an exact correction, successor, or withdrawal and request human approval.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+    argumentBindings: {id: path:id, release: path:release, change: body:change, request: body:request}
+    annotations: {readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [id, release, change, request]
+      properties:
+        id: {type: string, format: uuid}
+        release: {type: string, format: uuid}
+        change: {$ref: 'openapi.yaml#/components/schemas/CollectionDispositionInput'}
+        request: {type: string, format: uuid}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/CollectionDispositionReview'}
+  getReleaseDispositionStatus:
+    operationId: getReleaseDispositionStatus
+    uiRoute: publishing-release-change-review
+    description: Read the decision for the named agent’s exact requested change.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+    argumentBindings: {id: path:id, review: path:review}
+    annotations: {readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [id, review]
+      properties:
+        id: {type: string, format: uuid}
+        review: {type: string, format: uuid}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/CollectionDispositionReview'}
+  applyReleaseDisposition:
+    operationId: applyReleaseDisposition
+    uiRoute: publishing-release-change-review
+    description: Apply the exact approved change and return a stable receipt.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+    argumentBindings: {id: path:id, review: path:review, digest: body:digest}
+    annotations: {readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [id, review, digest]
+      properties:
+        id: {type: string, format: uuid}
+        review: {type: string, format: uuid}
+        digest: {type: string, pattern: '^[0-9a-f]{64}$'}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/CollectionDispositionReceipt'}
+  exportExactRelease:
+    operationId: exportExactRelease
+    uiRoute: publishing-transfers
+    description: Prepare a portable export from the release’s exact working-group editions and pinned evidence.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+    argumentBindings: {request: body:request, collection: body:collection, release: body:release}
+    annotations: {readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [request, collection, release]
+      properties:
+        request: {type: string, format: uuid}
+        collection: {type: string, format: uuid}
+        release: {type: string, format: uuid}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/PublishingArchiveFile'}
+  queueKnowledgeBackup:
+    operationId: queueKnowledgeBackup
+    uiRoute: publishing-transfers
+    description: Queue one installation backup.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+    argumentBindings: {request: body:request}
+    annotations: {readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [request]
+      properties:
+        request: {type: string, format: uuid}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/PublishingArchiveBackup'}
+  getKnowledgeBackup:
+    operationId: getKnowledgeBackup
+    uiRoute: publishing-transfers
+    description: Read the current state and exact artifact, when ready.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+    argumentBindings: {job: path:job}
+    annotations: {readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [job]
+      properties:
+        job: {type: string, pattern: '^(xml_backup_)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/PublishingArchiveBackup'}
+  verifyKnowledgeArchive:
+    operationId: verifyKnowledgeArchive
+    uiRoute: publishing-transfers
+    description: Verify the digest and readability of one exact retained XML file.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+    argumentBindings: {archive: path:archive}
+    annotations: {readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [archive]
+      properties:
+        archive: {type: string, format: uuid}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/PublishingArchiveFile'}
+  readKnowledgeArchive:
+    operationId: readKnowledgeArchive
+    uiRoute: publishing-transfers
+    description: Read a bounded part of the exact retained archive.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+    argumentBindings: {archive: path:archive, offset: query:offset}
+    annotations: {readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [archive, offset]
+      properties:
+        archive: {type: string, format: uuid}
+        offset: {type: integer, minimum: 0, maximum: 67108864}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/PublishingArchiveChunk'}
+  uploadKnowledgeArchive:
+    operationId: uploadKnowledgeArchive
+    uiRoute: publishing-transfers
+    description: Store a resumable bounded part of an incoming archive at this installation.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+    argumentBindings: {archive: path:archive, offset: body:offset, totalBytes: body:totalBytes, data: body:data}
+    annotations: {readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [archive, offset, totalBytes, data]
+      properties:
+        archive: {type: string, format: uuid}
+        offset: {type: integer, minimum: 0, maximum: 67108864}
+        totalBytes: {type: integer, minimum: 1, maximum: 67108864}
+        data: {type: string, minLength: 4, maxLength: 349528, pattern: '^[A-Za-z0-9+/]+={0,2}$'}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/PublishingArchiveUpload'}
+  getKnowledgeRestoreDestination:
+    operationId: getKnowledgeRestoreDestination
+    uiRoute: publishing-transfers
+    description: Inspect the identity and availability of this installation.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+    argumentBindings: {}
+    annotations: {readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/PublishingRestoreDestination'}
+  stageKnowledgeRestore:
+    operationId: stageKnowledgeRestore
+    uiRoute: publishing-restore-approval
+    description: Bind uploaded bytes, restore mode, and an empty destination to a human approval request.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+    argumentBindings: {archive: body:archive, sha256: body:sha256, mode: body:mode, destination: body:destination, request: body:request}
+    annotations: {readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [archive, sha256, mode, destination, request]
+      properties:
+        archive: {type: string, format: uuid}
+        sha256: {type: string, pattern: '^[0-9a-f]{64}$'}
+        mode: {enum: [recovery, test-copy]}
+        destination: {type: string, format: uuid}
+        request: {type: string, format: uuid}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/PublishingRestoreReview'}
+  getKnowledgeRestoreStatus:
+    operationId: getKnowledgeRestoreStatus
+    uiRoute: publishing-restore-approval
+    description: Read the decision on an exact restore request.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+    argumentBindings: {review: path:review}
+    annotations: {readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [review]
+      properties:
+        review: {type: string, format: uuid}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/PublishingRestoreReview'}
+  commitKnowledgeRestore:
+    operationId: commitKnowledgeRestore
+    uiRoute: publishing-restore-approval
+    description: Restore only the archive, mode, and destination approved by a human administrator.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+    argumentBindings: {review: path:review, digest: body:digest}
+    annotations: {readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [review, digest]
+      properties:
+        review: {type: string, format: uuid}
+        digest: {type: string, pattern: '^[0-9a-f]{64}$'}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/PublishingRestoreResult'}
+  verifyKnowledgeRestore:
+    operationId: verifyKnowledgeRestore
+    uiRoute: publishing-restore-approval
+    description: Read back the applied restore and verify archived references and file bytes.
+    phase: publishing
+    policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+    argumentBindings: {review: path:review}
+    annotations: {readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false}
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [review]
+      properties:
+        review: {type: string, format: uuid}
+    outputSchema:
+      type: object
+      additionalProperties: false
+      required: [ok, result]
+      properties:
+        ok: {const: true}
+        result: {$ref: 'openapi.yaml#/components/schemas/PublishingRestoreResult'}
 resources:
   exact_release:
     name: Exact publishing release

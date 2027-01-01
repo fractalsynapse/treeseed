@@ -1,8 +1,18 @@
 ---
 import PublishingView from "./PublishingView.astro";
+import PageTabs from '../../../../packages/ui/src/workspace/PageTabs.astro';
+import { CollectionProposal } from '../../../../packages/ui/src/collections/CollectionProposal.js';
 import { loadPublishingView } from "./publishing-view.ts";
-const view = await loadPublishingView(Astro.locals, 'publishingCollection', Astro.request, Astro.params, Astro.response);
+const view = await loadPublishingView<{ builder?: { collection: string; canPublish: boolean }; collectionPath?: string; history?: boolean }>(Astro.locals, 'publishingCollection', Astro.request, Astro.params, Astro.response);
 if (view instanceof Response) return view;
 Astro.response.status = view.status;
+const tabs = view.collectionPath ? [
+  { label: 'Build a release', href: view.collectionPath, current: !view.history },
+  { label: 'Published releases', href: view.collectionPath + '?tab=history', current: Boolean(view.history) },
+] : undefined;
+if (view.builder) Astro.response.headers.set('Content-Security-Policy', "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; font-src 'self'; img-src 'self' https:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
 ---
-<PublishingView title={view.title} body={view.body} signedIn={view.signedIn} />
+<PublishingView title={view.title} body={view.body} signedIn={view.signedIn}>
+  {tabs && <PageTabs slot="tabs" label="Collection" {tabs} />}
+  {view.builder && <CollectionProposal client:only="react" {...view.builder} />}
+</PublishingView>

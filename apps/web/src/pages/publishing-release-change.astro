@@ -1,0 +1,20 @@
+---
+import PublishingView from './PublishingView.astro';
+import PageTabs from '../../../../packages/ui/src/workspace/PageTabs.astro';
+import { loadPublishingView } from './publishing-view.ts';
+
+const reviewing = Boolean(Astro.params.review);
+const operation = Astro.request.method === 'POST'
+  ? reviewing ? 'confirmPublishingReleaseChange' : 'stagePublishingReleaseChange'
+  : reviewing ? 'publishingReleaseChangeReview' : 'publishingReleaseChange';
+const view = await loadPublishingView<{ collectionPath?: string }>(Astro.locals, operation, Astro.request, Astro.params, Astro.response);
+if (view instanceof Response) return view;
+Astro.response.status = view.status;
+const tabs = view.collectionPath ? [
+  { label: 'Build a release', href: view.collectionPath },
+  { label: 'Published releases', href: view.collectionPath + '?tab=history', current: true },
+] : undefined;
+---
+<PublishingView title={view.title} body={view.body} signedIn={view.signedIn}>
+  {tabs && <PageTabs slot="tabs" label="Collection" {tabs} />}
+</PublishingView>

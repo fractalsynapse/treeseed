@@ -1,13 +1,49 @@
 ---
 import PublishingView from './PublishingView.astro';
+import { loadPublishingView } from './publishing-view.ts';
 import { WorkspaceBranding } from '../../../../packages/ui/src/workspace/WorkspaceBranding.js';
 import type { brandBrowser } from '../publishing/branding.ts';
-const { publishingBrandPage } = Astro.locals as { publishingBrandPage: ReturnType<typeof brandBrowser>['page'] };
+import type { publishingBrowser } from '../publishing/browser.ts';
+
+const { publishingBrandPage, publishingHomepageSettings } = Astro.locals as {
+  publishingBrandPage: ReturnType<typeof brandBrowser>['page'];
+  publishingHomepageSettings?: ReturnType<typeof publishingBrowser>['homepageSettings'];
+};
 const branding = await publishingBrandPage(Astro.request);
-if (!branding) return new Response('Branding unavailable.', { status: 404 });
+if (!branding) return new Response('Branding unavailable.', { status: Astro.request.method === 'POST' ? 403 : 404 });
+let problem = '';
+if (Astro.request.method === 'POST') {
+  const result = await loadPublishingView(Astro.locals, 'saveHomepageCollections', Astro.request, Astro.params, Astro.response);
+  if (result instanceof Response) return result;
+  Astro.response.status = result.status;
+  problem = result.title;
+}
+const homepage = await publishingHomepageSettings?.(Astro.request);
 Astro.response.headers.set('Cache-Control', 'private, no-store');
 Astro.response.headers.set('Content-Security-Policy', "default-src 'none'; script-src 'self' 'unsafe-inline'; connect-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
 ---
-<PublishingView title="Workspace branding" body="" signedIn>
+<PublishingView title="Workspace settings" body="" signedIn>
   <WorkspaceBranding client:load {...branding} />
+  {homepage && <form id="homepage-collections" class="homepage-settings panel form" method="post" action="/work/branding">
+    <h2>Homepage collections</h2>
+    {problem && <p role="alert">{problem}</p>}
+    {Astro.url.searchParams.get('homepage') === 'saved' && <p role="status">Homepage collections saved.</p>}
+    {homepage.options.length ? <>
+      <p>Check the collections to feature on the public homepage. Drag to reorder or use the arrow keys on a handle.</p>
+      <input type="hidden" name="revision" value={homepage.revision} />
+      <ol aria-label="Homepage collection order" data-homepage-order>
+        {homepage.options.map(collection => <li>
+          <button type="button" class="shell-icon homepage-handle" draggable="true" hidden data-homepage-handle
+            aria-label={'Reorder ' + collection.title} title={'Reorder ' + collection.title}>
+            <svg viewBox="0 0 24 24" width="21" height="21" fill="currentColor" aria-hidden="true">
+              <circle cx="9" cy="6" r="1.3"/><circle cx="15" cy="6" r="1.3"/><circle cx="9" cy="12" r="1.3"/>
+              <circle cx="15" cy="12" r="1.3"/><circle cx="9" cy="18" r="1.3"/><circle cx="15" cy="18" r="1.3"/>
+            </svg>
+          </button>
+          <label><input type="checkbox" name="collection" value={collection.slug} checked={collection.checked} />{collection.title}</label>
+        </li>)}
+      </ol>
+      <button type="submit">Save homepage collections</button>
+    </> : <p>Published collections will appear here when they are ready to feature.</p>}
+  </form>}
 </PublishingView>

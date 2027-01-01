@@ -2,21 +2,43 @@
 import PublishingView from './PublishingView.astro';
 import { AccountSignInDetails } from '../../../../packages/ui/src/account/AccountSignInDetails.js';
 import { NoticePreferences } from '../../../../packages/ui/src/account/NoticePreferences.js';
+import { BookNoticeRules } from '../../../../packages/ui/src/account/BookNoticeRules.js';
+import PageTabs from '../../../../packages/ui/src/workspace/PageTabs.astro';
 import type { publishingBrowser } from '../publishing/browser.ts';
 const { publishingAccountPage } = Astro.locals as { publishingAccountPage: ReturnType<typeof publishingBrowser>['accountPage'] };
 const account = await publishingAccountPage(Astro.request);
 if (!account) return Astro.redirect('/auth/sign-in', 303);
-const adminBranding = await (Astro.locals as { publishingBrandPage: (request: Request) => Promise<object | null> }).publishingBrandPage(Astro.request);
 const editor = Astro.url.searchParams.get('edit');
 const initialEditor = editor === 'username' || editor === 'email' || editor === 'password' ? editor : undefined;
+const requestedTab = Astro.url.searchParams.get('tab');
+const tab = initialEditor === 'email' ? 'emails' : initialEditor === 'password' ? 'password' : initialEditor === 'username' ? 'profile'
+  : requestedTab === 'emails' || requestedTab === 'password' || requestedTab === 'notifications' ? requestedTab : 'profile';
+const labels = { profile: 'Profile', emails: 'Emails', password: 'Password', notifications: 'Notifications' };
+const tabs = Object.entries(labels).map(([id, label]) => ({
+  label, href: id === 'profile' ? '/work/account' : `/work/account?tab=${id}`, current: id === tab,
+}));
+const credential = tab === 'emails' ? 'email' : tab === 'password' ? 'password' : 'username';
 Astro.response.headers.set('Cache-Control', 'private, no-store');
 Astro.response.headers.set('Content-Security-Policy', "default-src 'none'; script-src 'self' 'unsafe-inline'; connect-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
 ---
-<PublishingView title="Account" body="" signedIn>
-  {adminBranding && <a href="/work/branding">Workspace branding</a>}
-  <p><a href="/work/account/access">Sign-in access and recovery</a> · <a href="/work/account/notices">Notices</a></p>
-  <AccountSignInDetails client:load {...account} {initialEditor} verificationFailed={Astro.url.searchParams.get('verification') === 'failed'} />
-  <section class="panel" id="notice-preferences"><h2>Notice preferences</h2>
-    <NoticePreferences client:load endpoint="/work/account/notice-preferences" csrf="" initial={account.noticePreferences} options={account.noticeOptions} />
-  </section>
+<PublishingView title={tab === 'profile' ? 'Your account' : labels[tab]} body="" signedIn>
+  <PageTabs slot="tabs" label="Account settings" {tabs} />
+  {tab === 'notifications' ? <>
+    <p><a href="/work/account/notices">Open notice inbox</a></p>
+    <BookNoticeRules client:load endpoint="/work/account/notification-rules" primaryEmail={account.initial?.email} />
+    <section class="panel notice-preferences-panel" id="notice-preferences"><h2>Notice preferences</h2>
+      <NoticePreferences client:load endpoint="/work/account/notice-preferences" csrf="" initial={account.noticePreferences} options={account.noticeOptions} />
+    </section>
+  </> : <AccountSignInDetails client:load {...account} {credential} {initialEditor} verificationFailed={Astro.url.searchParams.get('verification') === 'failed'} />}
+  {tab === 'profile' && <div class="profile-actions">
+    <a href="/work/account/access">Sign-in access and recovery</a>
+    <form method="post" action="/auth/sign-out"><button type="submit" class="quiet-action">Sign out</button></form>
+  </div>}
 </PublishingView>
+<script>
+  const url = new URL(location.href);
+  if (url.hash === '#notice-preferences' && !url.searchParams.has('tab') && !url.searchParams.has('edit')) {
+    url.searchParams.set('tab', 'notifications');
+    location.replace(url.href);
+  }
+</script>

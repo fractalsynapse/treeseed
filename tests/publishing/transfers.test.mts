@@ -5,12 +5,13 @@ import test from 'node:test';
 import { chromium, type Page } from 'playwright';
 import { expect } from '@playwright/test';
 import { captureMockup } from './mockup-capture.mts';
-import { fixtureSql, holdBackupWorker, reviewing, show, showFormResult } from './state-fixture.mts';
+import { fixtureSql, holdBackupWorker, reviewing, show, showFormResult, withdrawFixtureRelease } from './state-fixture.mts';
 
 const origin = process.env.TREESEED_ACCEPTANCE_ORIGIN;
 const directory = process.env.TREESEED_TRANSFER_FIXTURES;
 const stage = process.env.TREESEED_TRANSFER_STAGE ?? 'source';
 const locator = '/work/transfers';
+const restoredNotice = 'The first group export was checked against the second edition.';
 
 async function signIn(page: Page, username: string) {
   await page.goto('/auth/sign-in');
@@ -70,14 +71,35 @@ test('publishing XML import, export, backup and transactional restore', { skip: 
       await admin.getByText(stage === 'test-copy' ? /Test copy restored/ : /Recovery restored/).waitFor();
       if (stage === 'recovery') await captureMockup(admin, 'restore-recovery-complete');
       assert.equal((await form(admin, locator, { action: 'confirm', mode: stage, review: new URL(review, origin).searchParams.get('review')!, sha256: data.backupDigest })), receipt);
-      assert.equal(await (await admin.request.get(data.exact + '/download.xml')).text(), await readFile(join(directory!, 'public.xml'), 'utf8'));
       assert.equal(await (await admin.request.get(data.saved)).text(), await readFile(join(directory!, 'group.xml'), 'utf8'));
       assert.equal((await admin.request.get(data.withdrawn)).status(), 404);
       assert.equal((await admin.request.get('/read/restorable')).status(), 404);
+      if (stage === 'recovery') {
+        assert.equal(await (await admin.request.get(data.exact + '/download.xml')).text(), await readFile(join(directory!, 'public.xml'), 'utf8'));
+        await admin.goto(data.exact);
+        await expect(admin.getByText(restoredNotice, { exact: true })).toBeVisible();
+        await expect(admin.getByText('The corrected release is unavailable.', { exact: true })).toBeVisible();
+        const published = await (await admin.request.get('/api/v1/collections/restorable/releases/' + data.exact.split('/').at(-1))).json();
+        assert.deepEqual(published.corrections.successor, { id: data.withdrawn.split('/').at(-1), available: false });
+      } else {
+        assert.equal((await admin.request.get(data.exact)).status(), 404);
+        assert.equal((await admin.request.get(data.exact + '/download.xml')).status(), 404);
+      }
+      assert.equal(fixtureSql(`SELECT count(*) FROM publishing_release_dispositions d JOIN tree_collections c ON c.id=d.collection_id
+        WHERE c.slug='restorable' AND d.applied_at IS NOT NULL AND d.creator_id IS NULL AND d.agent IS NULL`), '3');
       const participant = await browser.newPage({ baseURL: origin });
-      await signIn(participant, 'reader');
-      assert.equal((await participant.request.get(data.group)).status(), 200);
-      assert.equal((await participant.request.get(data.saved)).status(), 200);
+      if (stage === 'recovery') {
+        await signIn(participant, 'reader');
+        assert.equal((await participant.request.get(data.group)).status(), 200);
+        assert.equal((await participant.request.get(data.saved)).status(), 200);
+      } else {
+        await participant.goto('/auth/sign-in');
+        await participant.locator('#username').fill('reader');
+        await participant.locator('#password').fill('audit-only-password');
+        await participant.locator('#kc-login').click();
+        await expect(participant.getByRole('heading', { name: /Only the installation administrator/ })).toBeVisible();
+        assert.equal((await participant.request.get(data.group)).status(), 403);
+      }
       await upload(admin, backup, 'backup.xml', '', '', 409);
       if (reviewing && stage === 'recovery') {
         await admin.goto(locator);
@@ -154,8 +176,25 @@ test('publishing XML import, export, backup and transactional restore', { skip: 
       return form(admin, collection + '/publish', { review });
     }
     const exact = await publish([second, first].join(','));
-    const withdrawn = await publish(second);
-    await form(admin, collection + '/withdraw', { release: withdrawn.split('/').at(-1)! });
+    const affected = exact.split('/').at(-1)!;
+    const changePath = collection + '/releases/' + affected + '/change';
+    async function confirmChange(input: Record<string, string>) {
+      const review = await form(admin, changePath, input);
+      await admin.goto(review);
+      await form(admin, review, { decision: 'confirm', digest: await admin.locator('input[name=digest]').inputValue() });
+      await admin.goto(review);
+    }
+    await confirmChange({ action: 'erratum', notice: restoredNotice, reason: 'Add publication context.' });
+    const savedProposal = await admin.request.post(collection + '/proposal-data', {
+      headers: { Origin: origin! }, data: { action: 'save', proposal: {
+        revision: 0, base: { id: affected, withdrawn: false }, editions: [second],
+      } },
+    });
+    assert.equal(savedProposal.status(), 200, await savedProposal.text());
+    assert.equal((await savedProposal.json()).saved.revision, 1);
+    await confirmChange({ action: 'successor', proposalRevision: '1', reason: 'Publish the corrected selection.' });
+    const withdrawn = (await admin.getByRole('link', { name: 'Open the corrected release' }).getAttribute('href'))!;
+    await withdrawFixtureRelease(admin, collection, withdrawn.split('/').at(-1)!);
     const publicXml = await (await admin.request.get(exact + '/download.xml')).body();
     assert.match(String(publicXml), /relation="related"/);
     const publicImport = await upload(admin, publicXml, 'release.xml', groupId);
@@ -167,8 +206,8 @@ test('publishing XML import, export, backup and transactional restore', { skip: 
     await captureMockup(admin, 'import-collection-complete');
     const imported = admin.getByRole('link', { name: 'Backup collection' });
     await imported.click();
-    const positions = await admin.getByRole('spinbutton').evaluateAll(inputs => inputs.map(input => (input as HTMLInputElement).value));
-    assert.deepEqual(positions.filter(Boolean).sort(), ['1', '2']);
+    const orderedBooks = admin.getByRole('list', { name: 'Release order' }).getByRole('link');
+    await expect(orderedBooks).toHaveText(['Linked book', 'Original book']);
     assert.equal((await admin.request.get(withdrawn + '/download.xml')).status(), 404);
     await form(admin, locator, { action: 'backup' });
     await expect.poll(async () => (await admin.request.get(locator + '?latest=backup', { maxRedirects: 0 })).status(), { timeout: 15_000 }).toBe(303);

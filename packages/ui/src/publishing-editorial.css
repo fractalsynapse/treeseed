@@ -1,0 +1,37 @@
+.editorial-summary, .editorial-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.editorial-summary { margin-block: 0 18px; }
+.editorial-layout { display: grid; grid-template-columns: minmax(9rem, 15rem) minmax(0, 1fr); gap: 16px; align-items: start; }
+.editorial-layout h2, .editorial-outcome h2 { margin-block: 0 10px; }
+.editorial-contents ul, .editorial-findings { list-style: none; margin: 0; padding: 0; }
+.editorial-contents li { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
+.editorial-contents a { display: block; flex: 1; padding: 7px 8px; border-radius: 6px; overflow-wrap: anywhere; }
+.editorial-contents a[aria-current="page"] { background: var(--subtle); font-weight: 700; }
+.editorial-count { color: var(--secondary); font-size: .875rem; }
+.editorial-reader-link { margin-top: 0; text-align: end; }
+.editorial-section { min-width: 0; }
+.editorial-section .prose > :first-child { margin-top: 0; }
+.editorial-discussion { border-top: 1px solid var(--divider); margin-top: 20px; padding-top: 16px; }
+.editorial-discussion > .form { margin: 14px 0 0; }
+.editorial-findings li { background: var(--subtle); border-radius: 6px; padding: 10px 12px; margin-block: 8px; }
+.editorial-findings p, .editorial-outcome p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.editorial-findings p { margin-bottom: 0; }
+.editorial-form textarea { min-height: 5rem; }
+.editorial-outcome, .editorial-tasks, .editorial-agents, #change-reviewer { margin-block: 16px; }
+@media (max-width: 720px) {
+  .editorial-layout { grid-template-columns: minmax(0, 1fr); }
+  .editorial-contents ul { display: flex; flex-wrap: wrap; gap: 4px; }
+}
+
+.release-impact { margin: 0; }
+.release-impact div {
+  display: grid;
+  grid-template-columns: minmax(110px, 1fr) 2fr;
+  gap: 0 16px;
+  padding: 9px 0;
+}
+.release-impact div + div { border-top: 1px solid var(--divider); }
+.release-impact dd { margin: 0; }
+.release-change-options p, .release-list .secondary { margin: 4px 0 0; }
+.release-change-options li:first-child { border-top: 0; }
+.release-corrections { margin-top: 16px; }
+.release-correction-notice { white-space: pre-wrap; overflow-wrap: anywhere; }

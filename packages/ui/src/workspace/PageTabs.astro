@@ -1,0 +1,6 @@
+---
+const { label, tabs } = Astro.props as { label: string; tabs: readonly { label: string; href: string; current: boolean }[] };
+---
+<nav class="workspace-tabs" aria-label={label}>
+  {tabs.map(tab => <a href={tab.href} aria-current={tab.current ? 'page' : undefined}>{tab.label}</a>)}
+</nav>

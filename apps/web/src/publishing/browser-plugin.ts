@@ -32,8 +32,9 @@ export default definePlugin({
       return () => browser ??= open(adapters);
     });
   },
-  requestContext() {
-    return async () => ({ publishingRequest: invokeMountedBrowserOperation });
+  requestContext(ctx) {
+    return async () => ({ publishingRequest: invokeMountedBrowserOperation,
+      publishingResearchPage: ctx.treeseedProfile.routes.some(route => route.id === 'saved-references') });
   },
 });
 

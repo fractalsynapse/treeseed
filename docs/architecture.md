@@ -74,6 +74,38 @@ The invitation plugin stores group invitations and uses the shared Cordis delive
 
 The document version service builds scoped snapshots, combines them with authorized extension evidence, and selects exact editions and export pins. Markdown export can enrich selected editions through a renderer contribution. XML template pages can reuse the shared preview, publication, and withdrawal controls and supply their own record counts and labels. Domain data services accept the current transaction and return scoped records, batched names, edition facts, and publication audit pages. [Document versions](../packages/knowledge/src/documents.ts) · [Markdown export](../packages/publication/src/workspace-markdown.ts) · [Template controls](../packages/ui/src/exports/KnowledgeTemplatePublication.tsx) · [Publication audit](../packages/publication/src/release-audit.ts)
 
+## Standalone agent access
+
+Enrollment uses `TREESEED_MCP_AGENTS`, a JSON list of `{ "subject", "client", "name", "sponsor" }` objects. Each entry identifies the dedicated OIDC service account subject, its client ID, the name displayed to people, and the sponsor's TreeSeed participant ID. The sponsor signs in first to establish that participant record. Configure the identity provider to issue service access tokens for the `treeseed-mcp` audience. The agent sends its access token as an authorization bearer token to `/mcp`. Keep client credentials in the agent's secret storage. Enrollment config contains identifiers only. An empty list leaves the anonymous exact-release resource available.
+
+The publishing agent provider resolves the enrolled identity and sends scoped requests to the sponsor's People tab. Approval binds the existing grant record to the exact edition, working group, agent, and expiry. An optional one-use limit is consumed under the same database lock that guards revoke. A retry with the same key can read the same edition while the grant and sponsor's access remain valid. Agent permission operations share the registry and schemas with the other applications. The standalone HTTP gateway accepts browser credentials for human operations. Agent credentials enter through MCP.
+
+The Knowledge provider stores private reference locators by owner. The browser uses the signed-in reader, and MCP uses the enrolled agent’s sponsor. A private agent save uses the same exact-edition and grant locks that protect a read. Saved pointers are resolved under current visibility when the list is opened. Publication owns the revisioned homepage collection order and intersects it with the current public library on each anonymous visit.
+
+Run `npm run audit:publishing -- agent-access` to exercise the People tab and MCP with disposable Keycloak service accounts. The initial `knowledge:read` capability delivers exact saved editions. Provisioning and sponsor enrollment are installation tasks. Additional capabilities need their own resource checks and contract entries.
+
+## Publishing discovery and citations
+
+The standalone browser and MCP share the publishing search provider. The public home searches the current, non-withdrawn collection releases. Workspace pages add saved editions from the user's visible groups and keep edition and group filters in the cursor scope. For MCP workspace search, the provider fetches only exact editions in the agent's currently valid reusable grants. Single-use grants remain available through the exact-edition read operation.
+
+Public MCP release resolution and passage retrieval check the same published record as the reader. Search results and citations use the edition and section keys from the Markdown reader. Section links retain the exact edition and, for public books, the exact release. Recent publications and withdrawals can change the current address. The exact address remains governed by the saved release's availability.
+
+[Discovery and reading contracts](design-index.md#search-and-exact-reading)
+
+## Private book drafts
+
+The Knowledge draft provider owns revisioned outlines and planning notes. It locks a draft and its owner’s editor authority before committing the selected revision using the existing book version service, then records the exact result in the same transaction. The edition’s Markdown carries stable outline anchors for existing readers and transfers. The separate draft retains the notes. Draft-only agent grants are bound to the draft, enrolled service identity, and owner. Revocation and edition saves serialize on the same draft record.
+
+[Draft contracts](design-index.md#private-book-draft)
+
+## Sources and section media
+
+The Knowledge evidence provider owns working-group sources, passages, folders, and uploaded bytes. Stable library records point at immutable revisions. Removing a source or passage updates discovery while previous editions keep the revision pair in each citation. The edition commit indexes citation uses against the exact book and section in the same transaction.
+
+The section editor writes managed links into ordinary Markdown. The reader resolves only revisions in the book’s working group. Public file delivery verifies the exact live release, the referenced revision, and the upload’s sharing choice. Workspace originals and unpublished excerpts remain scoped by group. The MCP evidence tools use the draft lock and an explicit option on the owner’s grant. Contracted agents can capture new group evidence but shared library management uses the browser.
+
+[Source and media contracts](design-index.md#sources-and-section-media) · [Browser and MCP replay](../tests/publishing/evidence.test.mts)
+
 ## Shared Web pages
 
 A plugin can bind an approved address to an installed Astro page. The route contribution identifies the sitemap entry by ID and specifies the exported page as its `entrypoint`. It can set a fixed pattern or use the selected sitemap’s pattern. TreeSeed’s `catalogScoped` feature contributions are available when the product catalog selects their route or operation IDs. Exported pages live under `@fractalsynapse/treeseed/web/pages/`. A native handler can follow the page owner with `forPage` or stay with a selected operation through `forOperation`. The stock sign-in, download, and asset handlers stay available when a derivative swaps the library or workspace page.
@@ -86,7 +118,7 @@ A derivative using TreeSeed’s `public-edition` route can set its approved addr
 
 1. `trsd plugin build` layers installed bundles and the selected profile’s Cordis patches, checks their dependencies and catalogs, and saves the profile lock. `trsd build` uses the same lock for the Astro build.
 2. `trsd serve` validates the web build stamp, applies the [shared SQL baseline](../config/postgres/migrations/) and selected plugin migrations, and runs their preparation hooks in the same transaction. The PostgreSQL advisory lock serializes concurrent startups. `trsd migrate` is also available for running that transaction independently of the web build.
-3. Migration files run in the order declared in the locked profile. Keep applied files in place and append new ones. Cordis service dependencies govern activation order. After migrations commit, the launcher mounts the application and opens the listener. The runtime dispatches HTTP and MCP requests to their gateway apps and sends browser routes to the selected Astro build. The dispatcher serves the standalone and derived profiles.
+3. Migration files run in the order recorded in the profile lock. Preserve applied entries and declare new migrations in `appendedMigrations` with increasing filename numbers. The runtime resolves them after the original migrations from all selected plugins, including plugins in derived profiles. Cordis service dependencies govern activation order. After migrations commit, the launcher mounts the application and opens the listener. The runtime dispatches HTTP and MCP requests to their gateway apps and sends browser routes to the selected Astro build. The dispatcher serves the standalone and derived profiles.
 
 The [SDK package](../packages/sdk/) owns the [extension interfaces](../packages/sdk/src/sdk.ts) and npm metadata. The runtime validates [YAML profiles and ordered patches](../packages/runtime/src/profile-source.ts). The package build emits the gateway apps and domain packages into the installed artifact with the same directory boundaries. Its named exports and both CLI aliases remain the integration interface for external consumers.
 

@@ -20,6 +20,10 @@ export const defaultPublishingPresentation: PublishingPresentation = {
   css: [
     readFileSync(new URL('./theme.css', import.meta.url), 'utf8'),
     readFileSync(new URL('./publishing.css', import.meta.url), 'utf8'),
+    readFileSync(new URL('./publishing-drafts.css', import.meta.url), 'utf8'),
+    readFileSync(new URL('./publishing-evidence.css', import.meta.url), 'utf8'),
+    readFileSync(new URL('./publishing-editorial.css', import.meta.url), 'utf8'),
+    readFileSync(new URL('./publishing-proposals.css', import.meta.url), 'utf8'),
   ].join('\n'),
 };
 

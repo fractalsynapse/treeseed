@@ -1,0 +1,80 @@
+.evidence-page > :is(.panel,.evidence-heading) { margin-block: 14px; }
+.evidence-page h2, .evidence-heading h3, .evidence-heading h4 { margin: 0; }
+.evidence-heading, .evidence-actions, .evidence-footer, .evidence-paging {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+}
+.evidence-heading { justify-content: space-between; }
+.evidence-heading > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.evidence-heading .evidence-actions { margin-inline-start: auto; }
+.evidence-actions .evidence-icon { min-width: 40px; border-color: transparent; }
+.evidence-open-original { background: var(--selection, #e0eee4); min-width: 48px; min-height: 48px; }
+.evidence-footer { justify-content: space-between; margin-block-start: 12px; }
+.evidence-footer:empty { display: none; }
+.evidence-paging { margin-block: 12px 0; }
+.evidence-editor { display: grid; gap: 10px; margin-block: 12px; padding: 16px; border: 1px solid var(--divider); border-radius: 8px; }
+.evidence-editor > :is(h3,h4,p), .evidence-page .panel h2 { margin-block: 0 4px; }
+.evidence-editor form { display: grid; gap: 10px; }
+.evidence-editor label, .evidence-dialog label, .evidence-filters label, .source-library-search label { display: grid; gap: 4px; min-width: 0; }
+.evidence-editor .evidence-checkbox, .draft-agent-panel .evidence-checkbox {
+  display: flex; align-items: start; gap: 8px;
+}
+.evidence-checkbox input { width: auto; margin-block-start: 4px; }
+.evidence-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.evidence-editor .mdxeditor { border: 1px solid var(--divider); border-radius: 6px; min-width: 0; }
+.evidence-editor .mdxeditor-toolbar { flex-wrap: wrap; }
+.evidence-editor :is(input,select,textarea), .evidence-filters :is(input,select) { width: 100%; min-width: 0; }
+.evidence-editor .evidence-checkbox input { width: auto; }
+.source-library-search { margin-block-end: 22px !important; }
+.source-library-search label { flex: 1; }
+.source-library-search .evidence-icon { margin-top: 20px; }
+.evidence-source-list .secondary, .evidence-source-meta { display: block; }
+.evidence-passage-list, .evidence-results, .evidence-placements { list-style: none; padding: 0; margin: 0; }
+.evidence-passage-list > li { border-block-start: 1px solid var(--divider); padding-block: 12px; overflow-wrap: anywhere; }
+.evidence-passage-list > li:first-child { margin-top: 8px; }
+.evidence-passage-list .evidence-excerpt p { margin-block: 4px; }
+.evidence-excerpt img { max-width: 100%; }
+.evidence-passage-list .evidence-actions { margin-top: 6px; }
+.evidence-filters { display: grid; grid-template-columns: minmax(0, 1fr) minmax(110px, .34fr) minmax(110px, .34fr); gap: 8px; }
+.file-browser-grid { display: grid; grid-template-columns: minmax(115px, .7fr) minmax(0, 2fr) minmax(120px, 1fr);
+  border: 1px solid var(--divider); border-radius: 8px; margin-block: 10px; min-height: 220px; }
+.file-browser-grid > * { padding: 10px; min-width: 0; }
+.file-folders, .file-preview { background: var(--canvas); }
+.file-folders { border-inline-end: 1px solid var(--divider); }
+.file-preview { border-inline-start: 1px solid var(--divider); overflow-wrap: anywhere; }
+.file-preview :is(img,video) { max-width: 100%; max-height: 210px; display: block; object-fit: contain; }
+.file-results .evidence-heading { padding-block-end: 8px; border-block-end: 1px solid var(--divider); }
+.evidence-results > li { border-block-end: 1px solid var(--divider); }
+.evidence-row { appearance: none; display: flex; gap: 8px; align-items: center; text-align: start; inline-size: 100%;
+  padding: 8px; border: 0; border-radius: 4px; background: transparent; color: inherit; overflow-wrap: anywhere; }
+.evidence-row svg { flex: none; }
+.evidence-row small { display: block; color: var(--muted, #415a51); }
+.evidence-row:is(:hover,[aria-current],[aria-pressed="true"]) { background: var(--selection, #e0eee4); }
+.evidence-citation-choice { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 2px 12px; }
+.evidence-citation-excerpt { grid-column: 1 / -1; margin: 0; }
+.section-evidence-editor .evidence-heading h4 { margin: 10px 0; }
+.evidence-placements { display: flex; flex-wrap: wrap; gap: 4px; margin-block: 6px; }
+.evidence-placements .evidence-row { background: var(--canvas); }
+.mdxeditor a[href^="/work/evidence/placement/"] { background: var(--selection, #e0eee4); border-radius: 3px; padding-inline: 3px; }
+.evidence-dialog { position: fixed; inset: 0; margin: auto; padding: clamp(14px, 3vw, 24px); border: 1px solid var(--divider);
+  border-radius: 10px; background: var(--surface); color: var(--text); width: min(950px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto; }
+.evidence-dialog::backdrop { background: rgb(16 34 27 / .55); }
+.evidence-dialog h3 { margin-block: 4px 12px; }
+.section-multimedia:is(.image,.video), .section-caption { display: block; }
+.section-multimedia :is(img,video) { width: auto; max-width: 100%; max-height: min(65vh, 460px); }
+.section-caption { color: var(--muted, #415a51); font-size: .9rem; }
+.section-citation { margin-inline: 2px; }
+.section-bibliography { margin-block: 14px; padding: 10px 14px; border-inline-start: 2px solid var(--divider); }
+.section-bibliography h3 { margin: 0; font-size: 1rem; }
+.section-bibliography ol { margin-block: 4px; }
+.section-bibliography li { scroll-margin-top: 88px; }
+.section-bibliography li:target { background: var(--selection, #e0eee4); }
+@media (max-width: 640px) {
+  .file-browser-grid { grid-template-columns: minmax(0, 1fr); }
+  .file-browser-grid > * { border-inline: 0; border-block-end: 1px solid var(--divider); }
+  .file-folders { display: flex; gap: 4px; flex-wrap: wrap; }
+  .file-folders .evidence-row { inline-size: auto; flex: 0 1 auto; }
+  .evidence-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .evidence-filters > label:first-child { grid-column: 1 / -1; }
+  .evidence-fields { grid-template-columns: minmax(0, 1fr); }
+  .evidence-citation-choice { grid-template-columns: minmax(0, 1fr); }
+}

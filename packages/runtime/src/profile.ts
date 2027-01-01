@@ -58,6 +58,7 @@ async function resolvePlugin(selection: Parameters<typeof pluginFile>[0]): Promi
     configSchema: plugin?.configSchema, routes: plugin?.routes, webComponents: plugin?.webComponents,
     operations: plugin?.operations?.ids,
     commands: plugin?.commands?.ids, commandRequires: plugin?.commandRequires, migrations: plugin?.migrations,
+    appendedMigrations: plugin?.appendedMigrations,
     prepare: Boolean(plugin?.prepare), prepareRequires: plugin?.prepareRequires, inputs: plugin?.inputs,
     catalogs: plugin?.catalogs, catalogFragments: plugin?.catalogFragments, catalogScoped: plugin?.catalogScoped, transport: plugin?.transport ? true : undefined,
     requestContext: plugin?.requestContext ? true : undefined, readiness: plugin?.readiness ? true : undefined,
@@ -246,7 +247,8 @@ export async function resolveProfile(filename: string, profile = readProfile(fil
   for (const service of required) activate(services.get(service));
   for (const { manifest } of providers) {
     if (!manifest.catalogScoped || running.has(manifest.id) || manifest.commands?.length ||
-        manifest.catalogFragments || manifest.webComponents || (manifest.migrations?.length && !manifest.provides?.length)) activate(manifest.id);
+        manifest.catalogFragments || manifest.webComponents ||
+        ((manifest.migrations?.length || manifest.appendedMigrations?.length) && !manifest.provides?.length)) activate(manifest.id);
   }
   const ordered = orderPlugins(providers.filter(({ manifest }) => active.has(manifest.id)), services, required);
   const componentOwners = select(ordered, 'component', manifest => Object.keys(manifest.webComponents ?? {}), replacements, used);
@@ -281,14 +283,18 @@ export async function resolveProfile(filename: string, profile = readProfile(fil
     return { id, owner: manifest.id, requires };
   }));
   if (new Set(commands.map(command => command.id)).size !== commands.length) throw new Error('Duplicate plugin command.');
-  // Schema history follows profile declaration order. Runtime service dependencies may reorder activation.
-  const migrations = plugins.filter(({ manifest }) => !manifest.catalogScoped || active.has(manifest.id))
-    .flatMap(({ manifest, boundary, location }) => (manifest.migrations ?? []).map(path => {
+  // Preserve the original declaration order, including migrations from derived profiles.
+  const migrationProviders = plugins.filter(({ manifest }) => !manifest.catalogScoped || active.has(manifest.id));
+  const resolveMigrations = (field: 'migrations' | 'appendedMigrations') =>
+    migrationProviders.flatMap(({ manifest, boundary, location }) => (manifest[field] ?? []).map(path => {
       const name = path.split('/').at(-1)!;
       if (!/^\d{3}_[a-z_]+\.sql$/.test(name)) throw new Error(`Invalid migration name: ${name}.`);
       const filename = inside(boundary, location, path);
-      return { id: `${manifest.id}/${name}`, filename, checksum: fileHash(filename) };
+      return { name, id: `${manifest.id}/${name}`, filename, checksum: fileHash(filename) };
     }));
+  const migrations = [...resolveMigrations('migrations'), ...resolveMigrations('appendedMigrations').sort(
+    (left, right) => left.name.localeCompare(right.name, 'en') || left.id.localeCompare(right.id, 'en'),
+  )].map(({ id, filename, checksum }) => ({ id, filename, checksum }));
   if (new Set(migrations.map(item => item.id)).size !== migrations.length) throw new Error('Duplicate migration ID.');
   if (contracts) {
     const nativeRoutes = natives.map(({ route }) => route);

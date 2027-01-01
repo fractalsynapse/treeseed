@@ -11,6 +11,7 @@ This catalog specifies the standalone `publication` profile. It covers the Astro
 | [Provision, sign in, or recover](workflows.md#identity-and-first-access) | [Provider sign-in](#sign-in-and-provider-actions) → [Workspace](#workspace). A signed-out public reader can stay in the library. | The verified account owns a session. The protected destination is available only after its normal access checks. |
 | [Manage credentials](workflows.md#manage-an-existing-account) | [Account](#account) → protected sign-in verification → editor or email challenge → save receipt. | The account shows the verified value, or a provider recovery action explains how to retry. |
 | [Manage publishing access](workflows.md#workspace-and-working-groups) | [Workspace](#workspace) → [Working group](#working-group) → create group or grant, change, or remove a role. | The roster and workspace reflect access. Deep links continue to enforce the new scope. |
+| [Delegate and revoke agent access](#agent-access) | Working group → People → review a pending request, then allow or deny it. Revoke active access from the same tab. | MCP reads use the authorized exact edition and fail after revocation or loss of sponsor access. |
 | [Find, write, and compare](workflows.md#books-and-editions) | [Search books](#workspace-search) or [Working group](#working-group) → [Book](#book) → exact edition, comparison, or new revision. | A saved revision has a distinct exact ID. A prior citation still opens its original text. |
 | [Publish and withdraw](workflows.md#collections-and-publication) | [Working group](#working-group) → [Collection](#collection) → [Preview release](#release-review) → [Public reader](#public-reader) or withdraw from history. | The release keeps reviewed edition IDs and order. Active earlier releases retain their exact addresses. |
 | [Discover, read, and distribute](workflows.md#public-discovery-reading-citation-and-export) | [Public library](#public-library) → [Public reader](#public-reader) → exact citation, Markdown, XML, [HTTP or MCP](#machine-consumers). | The chosen exact manifest and file agree. Access to an unavailable release ends across its surfaces. |
@@ -19,11 +20,36 @@ This catalog specifies the standalone `publication` profile. It covers the Astro
 
 ## Page catalog
 
+### Search and exact reading
+
+| Entry | Contract | Acceptance |
+| --- | --- | --- |
+| Public home `/` | `library` accepts `q` and a scoped `cursor`. | Search published collection titles and book passages in current public releases. A matched passage opens the exact release at the section. The home without a query lists published collections. |
+| Workspace home `/work` | `workspace` opens `/work/search` with the query and selected scope. | Both homes use the same search control. Workspace search can include both libraries or narrow to workspace or public books. |
+| Workspace search `/work/search` | `publishingSearch` accepts `q`, `scope`, `versions`, `group`, and `cursor`. The existing default is workspace search. | Results show the matching edition, its latest, earlier, or published status, and the matching passage when available. Workspace version and group filters apply before paging. A cursor is bound to the query, filters and current authorization. |
+| Workspace reader `/work/books/{book}?edition=…` | `publishingBook` accepts exact `edition` and existing `compare` addresses. | Choose an edition and navigate directly to a named section. Full screen keeps reading controls and section navigation available. Copied citations point to exact private editions and remain subject to group access. |
+| Public reader `/read/{slug}/{release}` | `exactRelease` and `currentRelease` use the same reader. | Readers can open the current or an earlier available release and cite the release, book, or section. The copy action uses the exact release even on a current link. Withdrawal makes the exact address and the associated public citations unavailable. |
+| MCP | `searchKnowledge`, `resolvePublicRelease`, and `getReleasePassage`. | Public discovery is anonymous. Workspace search requires an enrolled agent and active reusable grants to exact editions. A single-use grant continues to be used through `getAgentEdition`. The public passage result includes rendered section text, publication date, and the canonical citation. |
+
+Section anchors use the existing reader-generated names, prefixed by the exact edition. Earlier public releases stay addressable through the release selector. Workspace editions carry saved version status. Draft discovery follows the private draft workflow.
+
+Public MCP results supply the collection slug, exact release, edition, and optional section key for `getReleasePassage`. Workspace MCP results supply the working group, exact edition, and grant for `getAgentEdition`. These fields let clients pass the search result directly to the corresponding read tool.
+
+### Saved references and homepage collections
+
+| Entry | Contract | Acceptance |
+| --- | --- | --- |
+| Reader → Saved references | `publishingSavedReferences` and `changePublishingSavedReference` at `/work/research`. | A signed-in reader saves the current book or named section in one click and can reopen or remove it from a private list. Exact release and edition locators survive new publications. After access loss or withdrawal the list shows an unavailable item with a remove action. |
+| Agent → sponsor’s saved references | MCP `saveResearchReference` uses the exact keys returned by discovery. | An enrolled agent saves an exact public edition or section for its registered sponsor. For private material use the exact edition and an active reusable grant. One-time grants retain their original read behavior. Both channels deduplicate equivalent locators. |
+| Workspace settings → public home | `saveHomepageCollections` posts `revision` and checked `collection` slugs in display order to `/work/branding`. `library` supports `browse=all`. | Administrators can check, uncheck, and reorder choices with drag handles or arrow keys. Saving an empty selection shows no featured cards. Upgraded sites retain the ordinary catalog until configured. Unavailable releases never appear on home. The complete public catalog and search stay available. A stale revision needs review. |
+
+[Browser acceptance](../tests/publishing/discovery.test.mts) · [Agent acceptance](../tests/publishing/agent-access.test.mts)
+
 ### Public library
 
 `GET /` · Anonymous or signed in · `library`
 
-Show the collection grid in title order. Display an initial empty state and a separate no-match state with **Clear search**. Search collection titles case-insensitively. The filter and continuation are bound together. A populated page shows up to 20 entries. After a withdrawal, discovery omits a collection whose latest release is unavailable. The JSON listing uses `listPublishedCollections`.
+Show the collection grid in title order. Display an initial empty state and a no-match state with **Clear search**. Search collection titles and book passages in current public releases. The query and continuation are bound together. Show up to 20 entries per page. After a withdrawal, discovery omits a collection whose latest release is unavailable. The JSON listing uses `listPublishedCollections`.
 
 | State | Start and action | Check |
 | --- | --- | --- |
@@ -37,7 +63,7 @@ Show the collection grid in title order. Display an initial empty state and a se
 
 `GET /read/{slug}` and `GET /read/{slug}/{release}` · Anonymous · `currentRelease`, `exactRelease`
 
-The current address resolves the latest release. An exact address resolves one saved release. The same release has the same layout from either address. The reader displays the ordered book sections, an exact citation link, and separate Markdown and XML downloads. Related links inside the release point to included exact editions. External reader mode first checks availability, then hands the visit to the configured origin with the path and query intact.
+The current address resolves the latest release. The exact address resolves one saved release. The reader displays section navigation, full-screen controls, copyable citations, available release versions, and separate Markdown and XML downloads. Related links inside the release point to included exact editions. External reader mode first checks availability, then hands the visit to the configured origin with the path and query intact.
 
 | State | Start and action | Check |
 | --- | --- | --- |
@@ -81,7 +107,22 @@ The first panel lists visible working groups and their roles. The second lists v
 
 `GET /work/groups/{group}` · Group reader, editor, publisher, or installation administrator · `publishingGroup`
 
-Show latest book entries and the link to **Import and export**. Editors and publishers can save books and create collections. The installation administrator sees **Group access** with the roster, verified email selector, and role options. A grant requires an account that has signed in and provided a verified address. `setPublishingGroupMember` also removes access using the same control.
+Books remains the default working-group tab. Editors and publishers can save books and create collections. People shows the roster, invitations and sponsored agent access. The installation administrator can grant or remove a person's role using a verified email with `setPublishingGroupMember`.
+
+### Agent access
+
+The People tab at `/work/groups/{group}?tab=people` shows requests and grants for the signed-in sponsor. An agent's continuation opens `?tab=people&request={requestId}` on that group. Each request identifies the agent, exact book and edition, reason, and whether access can be used once. The sponsor selects an expiry, grants or denies the request, or revokes active access with a reason. An administrator or member with read access may sponsor read access. The application uses the agent's name and book details in the tab.
+
+| State | Starting data and action | Acceptance |
+| --- | --- | --- |
+| Pending | An enrolled agent requests `knowledge:read` for an exact edition and shares the continuation. | The sponsor can review the correct edition. Other users cannot open or decide the request. |
+| Approved | Sponsor selects the expiry and grants access. | Only the enrolled agent can read the pinned edition. An identical retry of a one-use read returns that edition while approval remains valid. |
+| Denied or stale | Sponsor denies the request or submits an old decision. | A denial gives the agent no grant. An old form returns a conflict and links back to People. |
+| Revoked | Sponsor revokes the grant. | The next protected call fails, including a retry. An expired grant or loss of sponsor membership also ends access. |
+
+The browser submits `changePublishingAgentAccess` to `POST /work/groups/{group}/agent-access`. The cookie session, origin, CSRF token, expected revision and request key bind the decision. The stock installation starts with no enrolled agents. Each enrolled service identity is bound to a named agent and one sponsor by the installation configuration.
+
+[Agent access fixture](../tests/publishing/agent-access.test.mts) · [Enrollment and transport](architecture.md#standalone-agent-access)
 
 | State | Start and action | Check |
 | --- | --- | --- |
@@ -105,11 +146,46 @@ Search titles and saved Markdown over editions in visible groups. Filter to a vi
 
 [Search artwork](mockups/README.md#work-as-a-group-and-edit-books) · [Search and revoked-access fixture](../tests/publishing/page-states.test.mts)
 
+### Private book draft
+
+| Entry and authority | Contract | Acceptance |
+| --- | --- | --- |
+| Group Books or an exact edition, group editor | `createPublishingDraft` at `POST /work/drafts`. Book and exact base are paired when revising. | A new book starts in its outline. The working group and workspace offer resume links for drafts you can edit. |
+| Private outline and writing, owner | `publishingDraft` and `changePublishingDraft` at `/work/drafts/{draft}`. Submit the expected revision and JSON-encoded ordered outline with `save`, or `finish` with the preview revision. | Chapters and sections have stable IDs. Drag and keyboard reorder preserve section text and planning notes. Use the same Markdown editor for notes and section text. Conflict leaves the draft intact and points to the current edition for manual reconciliation. |
+| Preview, owner | `publishingDraftPreview` at `/work/drafts/{draft}/preview?revision=…`. | Preview is private, uses the book reader, and omits planning notes. Saving that revision atomically creates one exact edition, and a retry returns the same edition. |
+| Draft access, owner and enrolled agent | Browser `changePublishingDraft` accepts `grant` or `revoke` for a named enrolled agent. MCP exposes `listBookDrafts`, `getBookDraft`, `saveBookDraft`, `previewBookDraft`, and `saveBookDraftEdition`. | The owner grants 24 hours of access to one draft. MCP checks the grant and sponsor editor role on every request. A group reader, another editor, and an ungranted agent cannot see the draft. Saving an edition does not publish it. |
+
+Generated Markdown carries stable chapter and section anchors through existing edition readers, exact URLs, and transfers. Earlier editions and their addresses remain intact. Draft-only notes are stored separately from edition content and follow the owner’s sections when that owner revises the saved edition.
+
+### Sources and section media
+
+| Entry | Authority and contract | Acceptance |
+| --- | --- | --- |
+| `/work/groups/{group}/sources`, `/work/groups/{group}/sources/{source}` | Group members read sources. Editors register a website, uploaded file, or exact group book. Editors add, edit, or remove pinned passages. | Source details shows clickable uses grouped by book and edition, and by the owner’s drafts. A separate passage link opens its exact location. A removed source or passage disappears from selection. Existing inserts keep the version already cited. |
+| `/work/groups/{group}/media` | Group members browse files. Editors upload and organize files into named folders. | Search by name or filename, filter images, video and downloads, sort, preview, create or rename a folder, and move files. Raster images, PDF, plain text, MP4, and WebM are accepted. Images require a description. |
+| Section editor, owner | Existing `changePublishingDraft` saves ordered Markdown with managed links. Each placement has a stable ID, exact file revision or exact source and passage revisions, and display details. | Insert at the writing position. Select an inserted item to edit its details, replace it in place, or remove it. Preview and edition readers render the same placement. Existing ordinary Markdown links remain ordinary links. |
+| Named agent over MCP | `getDraftEvidence`, `saveDraftEvidence`, `changeDraftSectionEvidence`. Draft grant must explicitly include evidence access. | Agent can browse and capture supporting records in the working group, then modify placements in the exact private draft with its expected revision. Revocation ends access on the next call. A grant without this option cannot introduce or change managed items. |
+| Protected delivery | `publishing-evidence-list` and `publishing-evidence-change` at `/work/groups/{group}/evidence`. `publishing-evidence-file` at `/work/media/{revision}` and `publishing-evidence-public-file` at `/read/{slug}/{release}/media/{revision}`. | Private delivery checks group access. Public delivery requires an exact available release containing the file and explicit sharing permission. Private excerpts and original files cited as evidence stay inside their group. |
+
+Site links are recorded without fetching external content. Draft and edition citations pin revisions before rendering. The publishing release review will surface any inaccessible evidence in Phase 4.
+
+### Editorial and evidence review
+
+| Entry | Authority and contract | Acceptance |
+| --- | --- | --- |
+| Exact book edition and its Review tab | `/work/books/{book}/review?edition=…` opens one immutable candidate through `publishingEditorialReview`. Editors can assign or reassign a working-group member while a review is open. The review uses the candidate’s exact parent edition for comparison. | Open the same review from the reader, workspace, or Notices. The review includes section links and pinned references. No assignment is needed to read an edition with existing book access. |
+| Section findings and decision | The assigned human reviewer records a section finding, optionally with a quote that occurs in that exact section. They can request revision with a note, or approve the edition with an optional note. `changePublishingEditorialReview` uses the expected review revision to protect against stale writes. | Findings show the author and exact section. A final decision remains with its edition. After revising, the requester sends the new edition for a fresh review. |
+| Publisher status | The book and collection preview show the status of each selected edition. Editorial review is optional for human publishers. | An approval on an earlier edition does not approve a new one. Human publishers still confirm the exact release preview. |
+| Workspace and Notices | Open review tasks are visible to the assigned reviewer. Revision requests are visible to the requester until a later edition is sent for review. The existing Action required email rules cover those events. | Alerts follow all-book or selected-book rules and real-time, daily or weekly delivery. Pending email delivery checks the task, group access, current rule and verified primary address again. |
+| Named agent over MCP | `getEditorialReview` reads the assigned candidate and baseline with their pinned evidence. `recordEditorialFindings` attaches one or more findings to the candidate’s exact sections. The current reviewer can give a named sponsored agent 24-hour access and revoke it. Reassignment revokes existing review grants. | A grant applies to this edition and its baseline. The current reviewer’s group access is checked on each call. A same-payload retry returns the original receipt and a changed payload conflicts. Agents can contribute a recheck while their grant is active. All decisions require the assigned human reviewer. |
+
+The reviewed Explorer workflow is **Editorial and evidence review**, including the assignment, reader and findings, revision request, revised edition, and approval states. Review findings, discussion, and decisions are private working-group records and are separate from public release contents.
+
 ### Book
 
 `GET /work/books/{book}` · Scoped reader or editor · `publishingBook`, `savePublishingEdition`
 
-Default to the latest edition. Selecting `?edition=` pins the reader. The comparison binds the selected edition and `compare` to this book. The editor presents content and the selected same-group related edition when editing the head. The historical reader stays available while authorized. A stale base is rejected before creating a revision. Reopen the latest edition and reconcile changes before submitting again.
+Default to the latest edition. Selecting `?edition=` pins the reader. The comparison binds the selected edition and `compare` to this book. Revise edition opens a private outline based on the selected edition. The draft keeps the existing related-edition link when saved. The historical reader stays available while authorized. A stale base is rejected before creating a revision. Reopen the latest edition and reconcile changes before submitting again.
 
 | State | Start and action | Check |
 | --- | --- | --- |
@@ -124,35 +200,65 @@ Default to the latest edition. Selecting `?edition=` pins the reader. The compar
 
 `GET /work/collections/{id}` · Scoped reader, editor, publisher, or administrator · `publishingCollection`
 
-Group editors can create the collection and supply a unique public slug. Publishers and installation administrators can number the editions starting at 1 and enter review. Other group members can inspect release history. Published entries link to exact editions. Withdrawn entries show their status in history without a public link. A withdrawal applies to the selected release only.
+Group editors can create the collection and supply a unique public slug. Editors and publishers can assemble a private proposal. The publish role is required to open its release preview. Other group members can inspect release history. Published entries link to exact releases. Withdrawn entries show their status in history without a public link. A withdrawal applies to the selected release only.
 
 | State | Start and action | Check |
 | --- | --- | --- |
-| Empty history and ordered selection | Open a fresh collection as a publisher. Fill positions for a subset. | Unselected editions stay out of the review. Readers have history without the publish controls. |
+| Empty history and ordered selection | Open a fresh collection as a publisher. Add, reorder and save exact editions. | Unselected editions stay out of the review. Readers can view published release history. |
 | Several releases or mixed history | Publish twice and withdraw the most recent one. | Both entries remain in history. Only the still-readable release has a live exact link. |
 | Slug already taken | Create a second collection with the same slug. | HTTP 409. The original address remains assigned. |
 
 [Collection artwork](mockups/README.md#discover-read-and-publish) · [Collection fixture](../tests/publishing/page-states.test.mts)
 
-### Release review
+### Private collection proposal
 
-`POST /work/collections/{id}/preview` and `POST /work/collections/{id}/publish` · Publisher or installation administrator · `previewPublishingCollection`, `publishPublishingCollection`
-
-Review an ordered exact manifest of 1 to 100 editions, with one edition per book. A successful publish redirects to the exact reader. Confirming an already-published review returns the same exact address. A review belongs to its publisher and expires after 30 minutes. Denied reviews show a browser problem and leave the release history intact.
-
-| State | Start and action | Check |
+| Entry | Authority and contract | Acceptance |
 | --- | --- | --- |
-| Review ready | Select exact editions in a different order from their appearance in the group. | Preview and exact release agree with the selected order. |
-| Invalid selection | Repeat a position or select two editions of the same book. | HTTP 400 before a publishable review is created. |
-| Review expired or changed | Confirm after expiry. A changed projection is a separate service-level conflict. | HTTP 409 and an instruction to re-preview. No release for the expired review becomes available. |
+| Build a release | `publishingCollection` shows the builder to group editors and publishers. Native `publishing-proposal-data` and `publishing-proposal-change` use `/work/collections/{id}/proposal-data`. Requests are session scoped and writes require the application origin. | Start with the current available release order or the imported order for a never-published collection. Search exact editions, add or replace one book at a time, and reorder with drag or arrow keys. Save a private note with the exact ordered selection. |
+| Save and validate | One shared private proposal per collection. Saves use the expected proposal revision and exact base release including withdrawal state. An explicit update to the latest base keeps the selection. | A blocker prevents a save or preview. Blockers cover empty or duplicate books, unavailable editions, missing pinned evidence, and stale data. Warnings identify omitted related editions and evidence that stays private. |
+| Preview | `previewPublishingCollection` accepts the saved proposal revision. It validates the saved order again and stages the existing exact reader preview for a publisher. | Preview order matches the saved revision. Editing the proposal or changing its release base makes an unconfirmed preview stale. Successful release-confirmation retries return the same exact release. Existing direct edition submissions keep their separate contract. |
+| Agents | `findCollectionEditions`, `validateCollectionManifest`, and `saveCollectionProposal` require an explicit named 24-hour collection grant from a current group editor or publisher. | Search returns edition metadata and private proposal state for that collection. An agent save has a request identifier and retries return its receipt. Revocation and sponsor role loss end access. Agents cannot preview or publish through this grant. |
+
+The **Assemble a collection for release** Explorer workflow covers selecting, reordering, warning review, and reopening a saved proposal. Proposals appear only in authorized workspace and MCP requests.
+
+### Exact release review and approval
+
+| Entry | Authority and contract | Acceptance |
+| --- | --- | --- |
+| Stage a human preview | `POST /work/collections/{id}/preview` · `previewPublishingCollection` · Publisher. Staging pins the ordered exact editions and the public reader projection. | The preview displays the public manuscript, permitted files, citations, and excerpts. It lists omissions and offers the same Markdown and XML bytes as the eventual public release. Editorial approval stays optional. |
+| Exact review and decision | `GET\|POST /work/collections/{id}/reviews/{review}` · `publishingReleaseReview`, `changePublishingReleaseApproval`. The author of a human preview can reopen it. A current publisher can open a requested agent preview and approve or decline its displayed digest. | Requests appear on the collection’s Build a release tab. A decision applies to that named agent and exact preview only. Expired or changed previews explain how to start again. |
+| Private review artifacts | `publishing-review-file` serves `/work/collections/{id}/reviews/{review}/{asset}`. `publishing-review-media` serves `/work/collections/{id}/reviews/{review}/media/{revision}`. | The workspace checks authorization to see the exact preview before returning a frozen download or pinned file. Public addresses become live after confirmation. |
+| Human confirmation | `POST /work/collections/{id}/publish` · `publishPublishingCollection` · Publisher. The exact staged preview is confirmed by its author. | Project and approval checks run in the commit transaction. An unconfirmed review created under older preview rules must be opened afresh. A successful confirmation returns the exact public address and retries return that address. |
+| Agent staging and decision | `stageReleasePreview`, `requestReleaseApproval`, `getApprovalStatus` · Named agent with current collection proposal access. Staging retries use a request identifier. | The agent gets the exact private review address, digest, expiration, edition order, warnings, and public artifact metadata. Staging and requesting approval leave the public collection unchanged. |
+| Agent publication and readback | `publishApprovedRelease` · The same named agent submits the approved digest. The collection grant, current human publisher authority, saved proposal revision and release base, expiry, and public content are checked before commit. | Approval is human-only and preview-specific. A changed payload or a wrong digest cannot publish. A successful retry returns the original release address while the grant is active. `verifyPublishedArtifacts` checks the published downloads and files and reports whether this release is current. The existing exact release resource remains the public readback. |
+
+New releases store the public evidence snapshot and pin media by revision and digest. Private file links, captions, and unpublished excerpts stay out of that snapshot. Existing manuscript labels still appear as plain text. Exact releases already published continue through their existing compatibility path. The preview expires after 30 minutes.
 
 [Review artwork](mockups/README.md#discover-read-and-publish) · [Release service](../packages/publication/src/releases.ts)
+
+### Correct, supersede, or withdraw
+
+The collection’s Published releases tab is the entry point. A working-group publisher chooses an action for an exact release. The review shows the affected release, books and shared files, the scope of public unavailability, what happens to the current collection link, and how other releases are affected. Reasons are private. A correction notice has its own public text.
+
+| Entry | Authority and contract | Acceptance |
+| --- | --- | --- |
+| Choose and stage an exact change | `GET\|POST /work/collections/{id}/releases/{release}/change` · `publishingReleaseChange`, `stagePublishingReleaseChange`. Human publisher. | A correction notice leaves the original exact content and downloads intact. A successor uses a saved proposal and the same public projection as publication preview. Withdrawal uses the existing unavailability rules for the exact release, files, and data. The previous withdrawal endpoint opens this review. |
+| Confirm or decide | `GET\|POST /work/collections/{id}/changes/{review}` · `publishingReleaseChangeReview`, `confirmPublishingReleaseChange`. Human publisher. | The preview displays the exact change and requires explicit confirmation, or approval or decline for a named agent. A decision binds the collection, affected exact release, action, reason, impact, public correction text or successor preview, and expiry. An agent decision does not apply the change. |
+| Private successor artifacts | `publishing-change-file` at `/work/collections/{id}/changes/{review}/{asset}` and `publishing-change-media` at `/work/collections/{id}/changes/{review}/media/{revision}`. | The same authorization as the review protects the proposed release’s Markdown, XML, and shared media. After publication the successor has a new exact public address and becomes current. The original release shows a link to its successor while the successor is available. |
+| Request and verify over MCP | `inspectReleaseImpact`, `requestReleaseDisposition`, `getReleaseDispositionStatus`, `applyReleaseDisposition`. Named agent with an active collection proposal grant. | Inspect, request the exact change, and verify that an authorized publisher has approved it before applying. Reviews expire after 30 minutes. Changed impact, a changed successor proposal or artifact, withdrawn target, revoked grant, or loss of the approver’s publishing access requires a fresh authorized review. Exact retries return the same receipt. |
+| Read after a change | Exact browser reader and `getPublishedRelease` over public HTTP and MCP. | Available original content and its immutable downloads stay at the original address. Optional public correction metadata describes notices and successor availability. If the latest release is withdrawn, its current route and discovery entry close. An earlier available release keeps its exact link. A withdrawn release returns 404 on every public content surface. |
+
+The Historical knowledge archive carries applied release dispositions with the exact release and successor addresses, private reason, public notice, and recorded impact. Restore checks the two releases belong to the same collection and recreates read-only history. Pending changes, requests, and credentials are excluded.
+
+[Review artwork](mockups/README.md#discover-read-and-publish) · [Browser catalog](../apps/web/specs/sitemap.yaml) · [HTTP catalog](../apps/api/specs/openapi.yaml) · [MCP catalog](../apps/mcp/specs/mcp.yaml)
 
 ### Account
 
 `GET /work/account` · Signed-in participant
 
-Show the current username, verified email, password change action, and notice preferences. Username edits use the existing session. Email and password can require recent verification. An email address is saved only after an eight-digit code is confirmed. Retain a clear recovery path for an expired code, a conflicting login name, or an unavailable provider. Password fields are masked by default.
+The account workflow redesign keeps Profile as the default and puts Emails, Password, and Notifications at `?tab=emails`, `?tab=password`, and `?tab=notifications`. Existing `?edit=` account and provider return links select the corresponding tab. The workspace header provides a named Account icon on wide and narrow screens. Keyboard users can move through the same links, including the collapsed rail.
+
+Profile shows the display name and sign-in username. Emails lists the provider primary address and verified secondary addresses. Adding an address uses the eight-digit challenge. Promoting a verified secondary requires recent authentication, changes the primary on the provider, and leaves the previous primary available as a secondary. Removal applies to secondary addresses. The Password tab uses existing provider proof, recovery, and masked input. Notifications keeps inbox topic preferences separate from email rules.
 
 | State | Start and action | Check |
 | --- | --- | --- |
@@ -162,6 +268,7 @@ Show the current username, verified email, password change action, and notice pr
 | Email challenge | Request a code, attempt a resend during the wait, and try an incorrect code. | The code input and correction route remain available. |
 | Expired email code | Let the current challenge expire and submit. | The editor offers a new code and the saved address stays unchanged. |
 | Provider problem | Verification or write cannot be completed. | The account view offers the available retry, fresh proof, or recovery path for that condition. |
+| Email rules | Open Notifications as a signed-in account. Add a rule for all accessible books or select books, set a frequency, then reopen it. | A new account starts with no email subscriptions. Book updates are queued when a newly selected exact edition is published. The worker checks current access, rule scope, and the verified primary address before sending. Action-required rules are ready for review assignment events. |
 
 [Account artwork](mockups/README.md#sign-in-manage-an-account-and-brand-the-workspace) · [Credential fixture](../tests/publishing/account.test.mts) · [Account browser handlers](../apps/web/src/publishing/account.ts)
 
@@ -183,7 +290,7 @@ Show publication and withdrawal events scoped by current group access and the pa
 
 `GET /work/branding` · Installation administrator
 
-Offer separate logo, wordmark, and favicon PNG slots, each up to 1 MiB and 2048 pixels per side. Preview the selected file before saving. A revision conflict retains the selected file and offers **Review current settings**. The header preview reflects saved assets. A standalone favicon takes precedence over the logo. The default returns as slots are removed.
+Offer separate logo, wordmark, and favicon PNG slots, each up to 1 MiB and 2048 pixels per side. Preview the selected file before saving. A revision conflict retains the selected file and offers **Review current settings**. The header preview reflects saved assets. A standalone favicon takes precedence over the logo. The default returns as slots are removed. The Workspace settings page also manages the public home selection and order.
 
 | State | Start and action | Check |
 | --- | --- | --- |
@@ -228,7 +335,7 @@ Start with the list of visible groups. Within a group, readers can select exact 
 
 `GET /work/transfers?review={id}` with `POST /work/transfers` · Review owner with current permission
 
-Show the exact editions and collection manifest. Confirm the staged checksum before creating private records. Markdown creates a book. XML can preserve linked editions and privately stage an imported collection. Group uploads are limited to 8 MiB and Historical knowledge archives to 64 MiB. An unconfirmed review expires after 24 hours. The confirmed receipt can be reopened and links to the resulting records.
+Show the exact editions and collection manifest. Confirm the staged checksum before creating private records. Markdown creates a book. XML can preserve linked editions and privately stage an imported collection. Markdown uploads are limited to 8 MiB. Portable publishing XML and Historical knowledge archives are limited to 64 MiB. An unconfirmed review expires after 24 hours. The confirmed receipt can be reopened and links to the resulting records.
 
 | State | Start and action | Check |
 | --- | --- | --- |
@@ -243,7 +350,7 @@ Show the exact editions and collection manifest. Confirm the staged checksum bef
 
 `GET /work/transfers/{exportId}/preview` and `GET /work/transfers?download={exportId}` · Current read access to export scope
 
-Preview the record counts, exact saved ID and digest. The download returns an attachment and ETag for the exact file. Review snapshots stay within their working group. Installation backups and their downloads are restricted to its administrator. An unavailable export does not expose a preview or its bytes.
+Preview the scope, cutoff, and readable record counts. The download returns an attachment and ETag for the exact file. The MCP archive metadata includes the saved digest. Review snapshots stay within their working group. Installation backups and their downloads are restricted to its administrator. An unavailable export does not expose a preview or its bytes.
 
 [Snapshot artwork](mockups/README.md#import-export-and-recover) · [Snapshot preview](../apps/web/src/pages/publishing-transfer-preview.astro)
 
@@ -264,6 +371,20 @@ A backup queues work and appears in status. The stable link follows the most rec
 
 [Backup and recovery artwork](mockups/README.md#import-export-and-recover) · [Recovery fixture](../tests/publishing/transfers.test.mts)
 
+### Preserve and recover the publishing record
+
+| Entry | Authority and outcome |
+| --- | --- |
+| Portable XML | `/work/transfers` keeps exact-edition exports and private imports. The portable XML extension includes referenced source, passage, and file revisions and verified bytes. Import creates private copies and remaps their links. The ordinary exact public downloads retain their format and addresses. `exportExactRelease` retains the exact working-group editions from the chosen available release. |
+| Backup status | **Backup and restore** shows Queued, Creating, Ready, or Failed and the last completed file. `queueKnowledgeBackup`, `getKnowledgeBackup` and `verifyKnowledgeArchive` use the existing job and retained-file records. A failed run never changes the latest completed address. |
+| Archive coverage | Historical knowledge XML retains exact editions and releases, source and passage revisions, shared and private media revisions, citation backlinks, private drafts and saved references, editorial records, collection proposals, homepage order, applied corrections and group access. File bytes are verified against their digests. Personal records and group roles use the verified destination account for the archived email. Pending owner mappings retain data privately until the account exists. Credentials, sessions, agent grants, pending approvals and deployment configuration are outside the archive. |
+| Move an archive | `readKnowledgeArchive` and `uploadKnowledgeArchive` move bounded byte ranges. They are limited to a named agent with current installation preservation authority. Uploaded ranges are private, bound to the grant, checked for exact retries, and expire before an abandoned upload can be used. |
+| Stage restore | `getKnowledgeRestoreDestination` identifies this installation and checks whether it is empty. `stageKnowledgeRestore` checks the exact archive digest and size, selected mode, and destination, then validates the archive under a savepoint. The request expires after 30 minutes. The administrator can also upload and restore through the existing browser flow. |
+| Approve and apply | `GET\|POST /work/transfers/restore/{review}` gives a signed-in installation administrator `publishingRestoreApproval` and `decidePublishingRestore`. The decision binds the uploaded bytes, mode, destination identity and origin, and named agent grant. `getKnowledgeRestoreStatus` and `commitKnowledgeRestore` require that same grant. A changed proof, revoked scope, expired review, lost approver authority, or occupied destination blocks a new restore. An exact retry returns the same receipt. |
+| Verify the result | `verifyKnowledgeRestore` checks installed references and file bytes. Recovery reopens the preserved public addresses for available releases. Test copy restricts restored content to the destination administrator, including discovery, download, public HTTP and MCP. Existing sign-in configuration and addresses remain destination settings. |
+
+[Transfer and recovery artwork](mockups/README.md#import-export-and-recover) · [Browser catalog](../apps/web/specs/sitemap.yaml) · [HTTP catalog](../apps/api/specs/openapi.yaml) · [MCP catalog](../apps/mcp/specs/mcp.yaml)
+
 ## Browser action bindings
 
 These endpoints transition a page or return browser data. The preceding page states supply their visual references. JSON, redirects, and downloads use their wire or protocol checks.
@@ -272,31 +393,38 @@ These endpoints transition a page or return browser data. The preceding page sta
 | --- | --- | --- |
 | `POST /work/groups` | `createPublishingGroup` | Redirect to Workspace or show invalid input or duplicate name. |
 | `POST /work/groups/{group}/members` | `setPublishingGroupMember` | Redirect to current roster after assignment or removal. |
+| `POST /work/research` | `changePublishingSavedReference` | Save an exact locator or remove one owned by the signed-in reader. |
+| `POST /work/branding` | `saveHomepageCollections` | Save the checked order or reload available choices after a conflict. |
+| `POST /work/drafts` | `createPublishingDraft` | Start or resume a private outline. |
+| `POST /work/drafts/{draft}` | `changePublishingDraft` | Save the draft revision, save the preview as an edition, or manage named agent access. |
 | `POST /work/books` | `savePublishingEdition` | Redirect to the latest saved book, or show stale edition, denied role, unavailable record, or invalid input. |
 | `POST /work/collections` | `createPublishingCollection` | Redirect to collection history or reject an invalid or existing slug. |
 | `POST /work/collections/{id}/preview` | `previewPublishingCollection` | Render reviewed pins and order. |
 | `POST /work/collections/{id}/publish` | `publishPublishingCollection` | Redirect to the exact reader or show review recovery. |
-| `POST /work/collections/{id}/withdraw` | `withdrawPublishingCollection` | Redirect to history and revoke the selected public address and files. |
+| `POST /work/collections/{id}/withdraw` | `withdrawPublishingCollection` | Open the selected release’s withdrawal impact review. |
 | `GET /read/{slug}/{release}/download` and `GET /read/{slug}/{release}/download.xml` | `downloadRelease`, `downloadReleaseXml` | Stream Markdown or XML for an available exact release. |
-| `GET|PATCH /work/account/settings` | `publishing-account-read`, `publishing-account-write` | Read the current identity profile or save username or password. |
-| `GET|POST /work/account/verify` | `publishing-account-verify-provider`, `publishing-account-reauthenticate` | Start or continue a protected account edit through the provider. |
+| `GET\|PATCH /work/account/settings` | `publishing-account-read`, `publishing-account-write` | Read sign-in details or save the display name, username, or password. |
+| `GET\|POST /work/account/verify` | `publishing-account-verify-provider`, `publishing-account-reauthenticate` | Start or continue a protected account edit through the provider. |
 | `POST /work/account/email` and `POST /work/account/email/{changeId}` | `publishing-account-email`, `publishing-account-confirm-email` | Stage email verification or confirm the active challenge. |
+| `GET\|PATCH /work/account/emails` | `publishing-account-list-emails`, `publishing-account-manage-email` | List verified addresses, make a verified secondary address primary, or remove a secondary address. |
 | `PUT /work/account/notice-preferences` | `publishing-notice-preferences` | Save per-account enabled topic IDs. |
+| `GET\|POST /work/account/notification-rules`, `PUT\|DELETE /work/account/notification-rules/{rule}` | `publishing-notification-list`, `publishing-notification-create`, `publishing-notification-update`, `publishing-notification-delete` | Read available books and rules, create a rule, change its scope or frequency, or remove it. Rules start empty and are independent of the Notices inbox. |
 | `GET /work/branding/settings`, `PUT|DELETE /work/branding/settings/{asset}` | `publishing-brand-settings`, `publishing-brand-save`, `publishing-brand-remove` | Read, save or remove a revisioned asset. |
 | `GET /branding/{asset}/{digest}` | `publishing-brand-image` | Serve the selected brand asset by digest and slot. |
 | `GET /auth/sign-in`, `GET /auth/callback`, `POST /auth/sign-out` | `publishing-sign-in`, `publishing-auth-callback`, `publishing-sign-out` | Provider handoff, verified return, or end session. |
 | `GET /theme.css`, `GET /fonts/geist.woff2`, `GET /fonts/space-grotesk.woff2` | `publishing-theme`, `publishing-font-geist`, `publishing-font-space-grotesk` | Shared visual assets consumed by the browser shell. |
 
-[Native route declarations](../apps/web/src/publishing/product.ts) · [Approved operation IDs](openapi.yaml)
+[Native route declarations](../apps/web/src/publishing/product.ts) · [Approved operation IDs](../apps/api/specs/openapi.yaml)
 
 ### Native request details
 
 | Family | Inputs and authority | Outcome and recovery |
 | --- | --- | --- |
-| Account read and direct update | The bundled account session identifies the provider subject. PATCH uses JSON with `kind` and either `username` or `newPassword`. Writes require the application origin and an `Idempotency-Key`. | The read returns sign-in details and the recent-authentication requirement. Direct writes return a receipt. A conflict keeps the editor open. An unconfirmed write leads to a fresh read or password recovery. |
-| Email and renewed proof | Email start uses `{ kind: 'email', email }`. Confirmation uses the issued change ID and an eight-digit code. The selected protected editor is `email` or `password`. | The challenge returns an ID, expiry, and resend time. The previous verified address remains in place until confirmation. A used, expired, or inaccessible challenge cannot authorize a new write. |
+| Account read and direct update | The account session identifies the person. PATCH accepts `{ kind: 'display-name', displayName }`, `{ kind: 'username', username }`, or `{ kind: 'password', newPassword }`. Writes require the application origin and an `Idempotency-Key`. | The read returns provider sign-in details and the recent-authentication requirement. A display-name update returns `{ displayName }`. Credential writes return a receipt. A conflict keeps the editor open. An unconfirmed credential write leads to a fresh read or password recovery. |
+| Email and renewed proof | Add an address with `{ kind: 'email', email, purpose: 'secondary' }`. Confirm with the issued change ID and an eight-digit code. Make a verified secondary address primary with `{ action: 'make-primary', email }`. Removal uses `{ action: 'remove', email }`. | The challenge returns an ID, expiry, and resend time. Verification adds a secondary address. Promotion requires fresh proof and updates the existing provider account and local primary. The previous primary remains verified. Existing email change clients may omit `purpose` to verify and replace the primary in one flow. |
 | Branding | Administration and the application origin are required for writes. Select the `logo`, `wordmark`, or `favicon` slot and the current `expectedRevision`. PUT carries an `image/png` body. | A successful write returns the updated profile and revision. HTTP 409 lets the administrator review saved settings without losing the pending image. Digest-addressed public reads return the saved image or 404. |
 | Notice preferences | The signed-in account sends `{ enabledTopics: [...] }` from the owning application origin. Topics are the publication and withdrawal preferences presented in Account. | Confirm the saved set and use it on the next feed read. Unauthorized writes return 403. Malformed preferences return 422. |
+| Email notification rules | The signed-in account sends `{ event, frequency, bookIds }` for creation and updates. Events are `action-required` and `book-updated`. Frequencies are `real-time`, `daily`, and `weekly`. Use `null` for all accessible books or provide a list of authorized book IDs. Writes require the application origin. | Reads and successful writes return `{ books, rules }` for the signed-in account. Overlapping rules for the same event return 409. Unknown rule updates return 404. Malformed rules and inaccessible book selections return 422. |
 | Saved XML and public exact files | Workspace XML delivery uses the retained ID and current scope. Public files substitute the exact release ID in the reader address. | A successful response is a downloadable attachment. XML provides an ETag and byte count. HTML feedback stays on the corresponding reader or preview, and file access errors retain their response status. |
 
 ## Machine consumers
@@ -305,7 +433,8 @@ These endpoints transition a page or return browser data. The preceding page sta
 | --- | --- | --- |
 | Anonymous HTTP | `GET /api/v1/collections` → `listPublishedCollections` | Collection titles and stable slugs for currently discoverable releases. |
 | Anonymous HTTP | `GET /api/v1/collections/{slug}/releases/{release}` → `getPublishedRelease` | Exact release ID, title, ordered manifest and Markdown. Withdrawn or unknown exact release returns 404. |
-| MCP | `exact_release` at `treeseed://collections/{slug}/releases/{release}` → `getPublishedRelease` | Read the exact contracted JSON and hand humans to the exact reader. The standalone profile has no tool bindings. |
+| MCP | `exact_release` at `treeseed://collections/{slug}/releases/{release}` → `getPublishedRelease` | Read the exact public release without an account. |
+| MCP | `getMyGrant`, `requestAgentScope`, `getAgentScopeRequest`, `getAgentEdition` | An enrolled agent inspects its current grants, requests one exact edition, checks the sponsor's decision, and reads the edition while the grant is valid. The new agent operation contracts are MCP-only. |
 | Operator or extension developer | `trsd`, selected profile, profile lock, and the deployment stack | Resolve, build, launch, check readiness, and run a disposable publishing round trip before using an image or release package. |
 
 [HTTP catalog](openapi.yaml) · [MCP resource](mcp.yaml) · [Runtime architecture](architecture.md) · [Installation and extension workflows](workflows.md#installation-and-extension-workflows)

@@ -15,7 +15,13 @@ import { participantIdentities } from './participant-identities.ts';
 export const publishingBrokerClaim = 'treeseed_provider';
 
 export function publishingIdentityDestination(value?: string) {
-  return value && /^\/work\/invitations\/[0-9a-f-]{36}$/.test(value) ? value : '/work';
+  return value && (/^\/work\/invitations\/[0-9a-f-]{36}$/.test(value) ||
+    /^\/work\/drafts\/[0-9a-f-]{36}(?:\/preview\?revision=[1-9][0-9]{0,9})?$/.test(value) ||
+    /^\/work\/collections\/[0-9a-f-]{36}(?:\?tab=history|\/reviews\/[0-9a-f-]{36})?$/.test(value) ||
+    /^\/work\/collections\/[0-9a-f-]{36}\/(?:changes\/[0-9a-f-]{36}|releases\/[0-9a-f-]{36}\/change(?:\?action=(?:erratum|successor|withdraw))?)$/.test(value) ||
+    /^\/work\/transfers\/restore\/[0-9a-f-]{36}$/.test(value) ||
+    /^\/work\/books\/[0-9a-f-]{36}\/review\?edition=[0-9a-f-]{36}(?:&section=[a-z0-9-]{1,120})?$/.test(value) ||
+    /^\/work\/groups\/[0-9a-f-]{36}\?tab=people(?:&request=[0-9a-f-]{36})?$/.test(value)) ? value : '/work';
 }
 
 export type Actor = { id: string; email: string; administrator: boolean };
@@ -67,7 +73,9 @@ export async function publishingIdentity(pool: Pool, sessions: BrowserSessionSto
             SELECT $1, $2, $3 AND NOT EXISTS (SELECT 1 FROM tree_users WHERE administrator)
             ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email`, [subject, email, email.toLowerCase() === administratorEmail]);
           const binding = { issuer: issuer.href, provider: 'local', subject };
-          const name = typeof claims.name === 'string' && claims.name.trim() ? claims.name : email;
+          const { rows: [profile] } = await db.query<{ preferred_display_name: string | null }>(
+            'SELECT preferred_display_name FROM tree_users WHERE id=$1', [subject]);
+          const name = profile?.preferred_display_name ?? (typeof claims.name === 'string' && claims.name.trim() ? claims.name.trim() : email);
           const identity = await participantIdentities.enroll(db, standaloneWorkspaceId, subject, name.slice(0, 240), binding);
           if (!identity || identity.participantId !== subject) throw new PublishingError(403, 'The sign-in identity is unavailable.');
           await participantIdentities.saveVerifiedAddress(db, identity.id, standaloneWorkspaceId, email);

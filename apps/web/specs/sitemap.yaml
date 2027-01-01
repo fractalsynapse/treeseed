@@ -2,7 +2,7 @@ routes:
   library:
     label: Published collections
     path: /
-    operations: [listPublishedCollections]
+    operations: [listPublishedCollections, library]
   exact-release:
     label: Exact release
     path: /read/{slug}/{release}
@@ -15,6 +15,10 @@ routes:
     label: Export snapshot
     path: /work/transfers/{exportId}/preview
     operations: []
+  publishing-restore-approval:
+    label: Exact restore approval
+    path: /work/transfers/restore/{review}
+    operations: [publishingRestoreApproval, decidePublishingRestore]
   publishing-transfers:
     label: Import and export
     path: /work/transfers
@@ -23,10 +27,14 @@ routes:
     label: Search books
     path: /work/search
     operations: [publishingSearch]
+  saved-references:
+    label: Saved references
+    path: /work/research
+    operations: [publishingSavedReferences, changePublishingSavedReference]
   branding:
-    label: Workspace branding
+    label: Workspace settings
     path: /work/branding
-    operations: []
+    operations: [saveHomepageCollections]
   notices:
     label: Notices
     path: /work/account/notices
@@ -55,10 +63,54 @@ routes:
     label: Publishing group
     path: /work/groups/{group}
     operations: [publishingGroup]
+  publishing-agent-access:
+    label: Manage agent access
+    path: /work/groups/{group}/agent-access
+    operations: [changePublishingAgentAccess]
+  publishing-sources:
+    label: Sources
+    path: /work/groups/{group}/sources
+    operations: []
+  publishing-source:
+    label: Source details
+    path: /work/groups/{group}/sources/{source}
+    operations: []
+  publishing-media:
+    label: Media
+    path: /work/groups/{group}/media
+    operations: []
+  new-book-draft:
+    label: New book draft
+    path: /work/drafts
+    operations: [createPublishingDraft]
+  book-draft:
+    label: Book draft
+    path: /work/drafts/{draft}
+    operations: [publishingDraft, changePublishingDraft]
+  book-draft-preview:
+    label: Draft preview
+    path: /work/drafts/{draft}/preview
+    operations: [publishingDraftPreview]
   publishing-book:
     label: Publishing book
     path: /work/books/{book}
     operations: [publishingBook]
+  publishing-editorial-review:
+    label: Editorial review
+    path: /work/books/{book}/review
+    operations: [publishingEditorialReview, changePublishingEditorialReview]
+  publishing-release-review:
+    label: Exact release review
+    path: /work/collections/{id}/reviews/{review}
+    operations: [publishingReleaseReview, changePublishingReleaseApproval]
+  publishing-release-change:
+    label: Choose and review a release change
+    path: /work/collections/{id}/releases/{release}/change
+    operations: [publishingReleaseChange, stagePublishingReleaseChange]
+  publishing-release-change-review:
+    label: Confirm or approve an exact release change
+    path: /work/collections/{id}/changes/{review}
+    operations: [publishingReleaseChangeReview, confirmPublishingReleaseChange]
   publishing-collection:
     label: Publishing collection
     path: /work/collections/{id}

@@ -1,18 +1,37 @@
 ---
-import ExportSelector from '../../../../packages/ui/src/exports/ExportSelector.astro';
 import PageFrame from '../../../../packages/ui/src/public/PageFrame.astro';
+import NavigationIcon from '../../../../packages/ui/src/workspace/NavigationIcon.astro';
 import treeseedLogo from '../../../../packages/ui/src/assets/treeseed-logo.png';
-const { title, body, signedIn } = Astro.props;
-const { publishingAccountUrl = '/work/account', publishingBrandProfile } = Astro.locals as {
+const { title, body, signedIn, hideTitle } = Astro.props;
+const { publishingAccountUrl = '/work/account', publishingBrandProfile, publishingBrandPage, publishingResearchPage } = Astro.locals as {
   publishingAccountUrl?: string;
   publishingBrandProfile?: () => Promise<import('../../../../packages/workspace/src/branding-contract.ts').BrandProfile>;
+  publishingResearchPage?: boolean;
+  publishingBrandPage?: (request: Request) => Promise<object | null>;
 };
-const branding = (await publishingBrandProfile?.())?.profile.branding;
+const profile = (await publishingBrandProfile?.())?.profile;
+const branding = profile?.branding;
+const siteName = profile?.name || 'TreeSeed';
 const logo = branding?.logoPath ?? treeseedLogo.src;
 const path = Astro.url.pathname;
 const workspace = signedIn && (path === '/work' || path.startsWith('/work/'));
 const reader = path.startsWith('/read/') && Astro.response.status < 400;
-const onLibrary = path === '/';
+const accountPath = new URL(publishingAccountUrl, Astro.url).pathname;
+const inAccount = path === accountPath || path.startsWith('/work/account/');
+const admin = workspace && Boolean(await publishingBrandPage?.(Astro.request));
+const rail = [
+  { name: 'Workspace', icon: 'home', href: '/work', current: path === '/work' && !Astro.url.hash },
+  { name: 'Find knowledge', icon: 'search', href: '/work/search', current: path === '/work/search' },
+  { name: 'Saved references', icon: 'bookmark', href: '/work/research', current: path === '/work/research' },
+  { name: 'Books', icon: 'books', href: '/work#working-groups', current: path.startsWith('/work/groups/') || path.startsWith('/work/books/') || path.startsWith('/work/drafts/') },
+  { name: 'Collections', icon: 'collections', href: '/work#collections', current: path.startsWith('/work/collections/') },
+  { name: 'Public library', icon: 'library', href: '/', current: false },
+] as const;
+const headerLinks = [
+  ...(admin ? [{ name: 'Workspace administration', icon: 'admin' as const, href: '/work/branding', current: path === '/work/branding' }] : []),
+  { name: 'Import and export', icon: 'transfer' as const, href: '/work/transfers', current: path.startsWith('/work/transfers') },
+  { name: 'Account', icon: 'account' as const, href: publishingAccountUrl, current: inAccount },
+];
 ---
 <PageFrame {title} product="TreeSeed" icon={branding?.faviconPath ?? logo} skipLink>
   <link slot="head" rel="stylesheet" href="/theme.css" />
@@ -21,55 +40,42 @@ const onLibrary = path === '/';
       <div class="publishing-masthead">
         <a class="publishing-brand" href="/">
           <img class="brand-logo" src={logo} alt="" />
-          {branding?.wordmarkPath ? <img class="brand-wordmark" src={branding.wordmarkPath} alt="TreeSeed" /> : 'TreeSeed'}
+          {branding?.wordmarkPath ? <img class="brand-wordmark" src={branding.wordmarkPath} alt={siteName} /> : siteName}
         </a>
         {workspace ? (
-          <>
-            <details class="workspace-menu">
-              <summary>Menu</summary>
-              <nav aria-label="Compact workspace navigation">
-                <a href="/work" aria-current={path === '/work' ? 'page' : undefined}>Workspace</a>
-                <a href="/work#working-groups">Working groups</a>
-                <a href="/work#collections">Collections</a>
-                <a href="/work/search">Search books</a>
-                <a href="/work/transfers">Import and export</a>
-                <a href="/">Public library</a>
-                <a href={publishingAccountUrl}>Account</a>
-              </nav>
-            </details>
-            <nav class="masthead-actions" aria-label="Account">
-              <div class="masthead-export"><ExportSelector choices={[{ name: 'Import and export', url: '/work/transfers', label: 'Download editions, import a book, or manage backups.' }]} /></div>
-              <a class="account-link" href={publishingAccountUrl}><span class="account-dot" aria-hidden="true"></span>Account</a>
-              <form method="post" action="/auth/sign-out"><button type="submit" class="quiet-action">Sign out</button></form>
-            </nav>
-          </>
+          <nav class="masthead-actions workspace-utilities" aria-label="Workspace tools">
+            {headerLinks.map(link => <a class="shell-icon" href={link.href} aria-label={link.name}
+              aria-current={link.current ? 'page' : undefined}><NavigationIcon name={link.icon} />
+              <span class="shell-tooltip" aria-hidden="true">{link.name}</span></a>)}
+          </nav>
         ) : (
           <nav class="masthead-actions" aria-label="Main navigation">
-            <a class="nav-link" href="/" aria-current={onLibrary ? 'page' : undefined}>Library</a>
             {!signedIn && <a class="nav-link" href="/work/account/access">Sign-in options</a>}
             <a class="secondary-action" href={signedIn ? '/work' : '/auth/sign-in'}>{signedIn ? 'Workspace' : 'Sign in'}</a>
           </nav>
         )}
       </div>
     </header>
-    <div class:list={[{ 'workspace-layout': workspace, 'public-layout': !workspace }]}>
+    <div class:list={[{ 'workspace-layout': workspace, 'public-layout': !workspace }]} data-publishing-shell={workspace ? '' : undefined}>
       {workspace && (
-        <nav class="workspace-rail" aria-label="Workspace navigation">
-          <a href="/work" aria-current={path === '/work' ? 'page' : undefined}>Workspace</a>
-          <a href="/work#working-groups" class:list={[{ 'section-current': path.startsWith('/work/groups/') || path.startsWith('/work/books/') }]}>Working groups</a>
-          <a href="/work#collections" class:list={[{ 'section-current': path.startsWith('/work/collections/') }]}>Collections</a>
-          <a href="/work/search" aria-current={path === '/work/search' ? 'page' : undefined}>Search books</a>
-          <a href="/work/transfers" aria-current={path === '/work/transfers' ? 'page' : undefined}>Import and export</a>
-          <a class="rail-public" href="/">Public library <span aria-hidden="true">↗</span></a>
+        <nav id="publishing-rail" class="workspace-rail" aria-label="Workspace navigation">
+          {rail.filter(link => link.icon !== 'bookmark' || publishingResearchPage).map(link => <a href={link.href} aria-label={link.name} aria-current={link.current ? 'location' : undefined}>
+            <NavigationIcon name={link.icon} /><span class="rail-label">{link.name}</span>
+            <span class="shell-tooltip" aria-hidden="true">{link.name}</span>
+          </a>)}
+          <button type="button" data-publishing-rail-toggle class="shell-icon rail-toggle"
+            aria-controls="publishing-rail" aria-expanded="true" aria-label="Collapse sidebar" hidden>
+            <NavigationIcon name="sidebar" /><span class="shell-tooltip" aria-hidden="true">Collapse sidebar</span>
+          </button>
         </nav>
       )}
       <main id="main" class:list={['publishing-main', { 'collection-reader': reader }]}>
         {reader && <a class="parent-link" href="/">← Published collections</a>}
-        {workspace && path !== '/work' && <a class="parent-link" href="/work">← Workspace</a>}
-        {!reader && (
+        {workspace && !inAccount && path !== '/work' && <a class="parent-link" href="/work">← Workspace</a>}
+        <slot name="tabs" />
+        {!reader && !hideTitle && (
           <header class="publishing-title">
             <h1>{title}</h1>
-            {onLibrary && <p>Browse published collections, read linked books, and download exact releases in Markdown.</p>}
           </header>
         )}
         <Fragment set:html={body} />
@@ -78,9 +84,16 @@ const onLibrary = path === '/';
     </div>
     {!workspace && (
       <footer class="publishing-footer">
-        <a class="publishing-brand" href="/">TreeSeed</a>
-        <a href="/">Published collections</a>
+        <div class="publishing-footer-brand">
+          <span>Managed by</span><img src={treeseedLogo.src} alt="" width="24" height="24" /><strong>TreeSeed</strong>
+        </div>
       </footer>
     )}
   </div>
 </PageFrame>
+<script>
+  // Keep the navigation module external for publishing pages with a self-only script policy.
+  if (document.querySelector('[data-publishing-shell]')) void import('./publishing-navigation.js');
+  if (document.querySelector('[data-homepage-order]')) void import('./publishing-homepage-order.js');
+  if (document.querySelector('[data-publication-reader]')) void import('./publishing-reader-controls.js');
+</script>

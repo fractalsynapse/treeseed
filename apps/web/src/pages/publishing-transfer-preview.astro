@@ -14,12 +14,17 @@ catch (error) {
 if (!exportPreview) return Astro.redirect('/auth/sign-in', 303);
 const { entry, counts } = exportPreview;
 const current = entry.profile === 'current_edition';
+const countLabels = {
+  group: 'Working groups', book: 'Books', document: 'Books', edition: 'Editions', collection: 'Collections',
+  release: 'Published releases', pinned_source: 'Sources', pinned_passage: 'Passages', pinned_file: 'Files',
+  owned_draft: 'Drafts', owned_reference: 'Saved references', owned_editorial: 'Editorial reviews', proposal: 'Collection proposals',
+};
 const scope = current ? 'Working group editions' : 'Historical knowledge backup';
 const snapshot = { snapshotId: entry.id, asOf: entry.created_at.toISOString(), sha256: entry.sha256,
   exactXmlUrl: new URL('/work/transfers?download=' + entry.id, Astro.url.origin).href, counts };
 Astro.response.headers.set('Cache-Control', 'private, no-store');
 ---
 <PublishingView title="Export snapshot" body="" signedIn>
-  <SnapshotPreview {snapshot} {scope} access={current ? 'Working group access required.' : 'Installation administrator access required.'}
+  <SnapshotPreview {snapshot} {scope} {countLabels} technicalDetails={false} access={current ? 'Working group access required.' : 'Installation administrator access required.'}
     historyPath={entry.group_id ? '/work/transfers?group=' + entry.group_id : '/work/transfers'} />
 </PublishingView>

@@ -52,10 +52,44 @@ patches:
         name: ../../packages/access/src/invitation-delivery.js
       - id: publishing-transfers
         name: ../../packages/publication/src/publishing-transfers.js
+      - id: publishing-preservation
+        name: ../../packages/publication/src/publishing-preservation.js
       - id: publishing-accounts
         name: ../../packages/access/src/publishing-accounts.js
       - id: publishing-branding
         name: ../../packages/workspace/src/publishing-branding.js
+      - id: publishing-evidence
+        name: ../../packages/knowledge/src/publishing-evidence.js
+      - id: publishing-evidence-operations
+        name: ../../packages/knowledge/src/evidence-operations.js
+      - id: publishing-evidence-web
+        name: ../../apps/web/src/publishing/evidence-feature.js
+      - id: publishing-release-approvals
+        name: ../../packages/publication/src/collection-approvals.js
+      - id: publishing-release-approval-operations
+        name: ../../packages/publication/src/collection-approval-operations.js
+      - id: publishing-release-dispositions
+        name: ../../packages/publication/src/collection-dispositions.js
+      - id: publishing-release-review-artifacts
+        name: ../../apps/web/src/publishing/release-review-artifacts.js
+      - id: publishing-collection-proposals
+        name: ../../packages/publication/src/collection-proposals.js
+      - id: publishing-proposal-operations
+        name: ../../packages/publication/src/collection-proposal-operations.js
+      - id: publishing-proposal-web
+        name: ../../apps/web/src/publishing/collection-proposal-feature.js
+      - id: publishing-editorial
+        name: ../../packages/knowledge/src/publishing-editorial.js
+      - id: publishing-editorial-operations
+        name: ../../packages/knowledge/src/editorial-operations.js
+      - id: publishing-drafts
+        name: ../../packages/knowledge/src/publishing-drafts.js
+      - id: publishing-drafts-web
+        name: ../../apps/web/src/publishing/drafts-feature.js
+      - id: publishing-research-references
+        name: ../../packages/knowledge/src/research-references.js
+      - id: publishing-homepage-collections
+        name: ../../packages/publication/src/homepage-collections.js
       - id: publishing-search
         name: ../../packages/knowledge/src/publishing-search.js
       - id: publishing-notices
@@ -180,5 +214,7 @@ patches:
         name: ../../packages/workspace/src/capability-grant-operations.js
       - id: sponsored-grant-operations
         name: ../../packages/access/src/sponsored-grant-operations.js
+      - id: publishing-agent-access
+        name: ../../packages/access/src/publishing-agent-access.js
       - id: publishing-invitations
         name: ../../packages/workspace/src/publishing-invitations.js

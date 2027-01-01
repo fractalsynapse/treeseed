@@ -1,5 +1,5 @@
 version: 1
-digest: 77a2f7342bf9b9ce5adb48074ee8944e53d5b6aa6916d982b668ab06513ae952
+digest: 068bb9c6f41aaa15c94e122aaff4d5fe729f6a1fcccfcf096e21ab898f75bf85
 name: publication
 plugins:
   - publishing-database
@@ -35,12 +35,17 @@ plugins:
   - publishing-books
   - publishing-identity
   - installed-workspace-identity
+  - publishing-evidence
+  - publishing-drafts
   - historical-knowledge
   - workspace-notice-operations
   - default-public-record-policy
   - identity-connection-operations
+  - publishing-agent-access
   - publishing-transfers
   - publishing-accounts
+  - publishing-evidence-operations
+  - publishing-editorial
   - publishing-notice-browser
   - publishing-access
   - default-workspace-access
@@ -48,13 +53,24 @@ plugins:
   - publishing-invitations
   - publishing-collections
   - default-invitation-delivery
+  - publishing-editorial-operations
   - workspace-account-assembly
   - default-workspace-sign-in
   - invitation-account-delivery
+  - publishing-preservation
+  - publishing-evidence-web
+  - publishing-collection-proposals
+  - publishing-research-references
+  - publishing-homepage-collections
   - publishing-search
   - publishing-browser
   - published-collection-operations
   - workspace-sign-in
+  - publishing-release-approvals
+  - publishing-release-dispositions
+  - publishing-proposal-operations
+  - publishing-proposal-web
+  - publishing-drafts-web
   - publishing-reader-web
   - publishing-access-web
   - publishing-account-web
@@ -62,8 +78,22 @@ plugins:
   - publishing-search-web
   - publishing-notices-web
   - publishing-transfer-web
+  - publishing-release-approval-operations
+  - publishing-release-review-artifacts
   - publishing-workspace-web
 routes:
+  - id: publishing-sources
+    pattern: /work/groups/[group]/sources
+  - id: publishing-source
+    pattern: /work/groups/[group]/sources/[source]
+  - id: publishing-media
+    pattern: /work/groups/[group]/media
+  - id: new-book-draft
+    pattern: /work/drafts
+  - id: book-draft
+    pattern: /work/drafts/[draft]
+  - id: book-draft-preview
+    pattern: /work/drafts/[draft]/preview
   - id: library
     pattern: /
   - id: exact-release
@@ -74,10 +104,14 @@ routes:
     pattern: /work
   - id: publishing-group
     pattern: /work/groups/[group]
+  - id: publishing-agent-access
+    pattern: /work/groups/[group]/agent-access
   - id: create-publishing-group
     pattern: /work/groups
   - id: set-publishing-group-member
     pattern: /work/groups/[group]/members
+  - id: publishing-editorial-review
+    pattern: /work/books/[book]/review
   - id: publishing-book
     pattern: /work/books/[book]
   - id: save-publishing-edition
@@ -86,6 +120,12 @@ routes:
     pattern: /work/collections/[id]
   - id: create-publishing-collection
     pattern: /work/collections
+  - id: publishing-release-review
+    pattern: /work/collections/[id]/reviews/[review]
+  - id: publishing-release-change
+    pattern: /work/collections/[id]/releases/[release]/change
+  - id: publishing-release-change-review
+    pattern: /work/collections/[id]/changes/[review]
   - id: preview-publishing-collection
     pattern: /work/collections/[id]/preview
   - id: publish-publishing-collection
@@ -102,15 +142,142 @@ routes:
     pattern: /work/account
   - id: branding
     pattern: /work/branding
+  - id: saved-references
+    pattern: /work/research
   - id: search
     pattern: /work/search
   - id: notices
     pattern: /work/account/notices
   - id: transfer-preview
     pattern: /work/transfers/[exportId]/preview
+  - id: publishing-restore-approval
+    pattern: /work/transfers/restore/[review]
   - id: publishing-transfers
     pattern: /work/transfers
 operations:
+  - id: exportExactRelease
+    owner: publishing-preservation
+    replace: false
+  - id: queueKnowledgeBackup
+    owner: publishing-preservation
+    replace: false
+  - id: getKnowledgeBackup
+    owner: publishing-preservation
+    replace: false
+  - id: verifyKnowledgeArchive
+    owner: publishing-preservation
+    replace: false
+  - id: readKnowledgeArchive
+    owner: publishing-preservation
+    replace: false
+  - id: uploadKnowledgeArchive
+    owner: publishing-preservation
+    replace: false
+  - id: getKnowledgeRestoreDestination
+    owner: publishing-preservation
+    replace: false
+  - id: stageKnowledgeRestore
+    owner: publishing-preservation
+    replace: false
+  - id: getKnowledgeRestoreStatus
+    owner: publishing-preservation
+    replace: false
+  - id: commitKnowledgeRestore
+    owner: publishing-preservation
+    replace: false
+  - id: verifyKnowledgeRestore
+    owner: publishing-preservation
+    replace: false
+  - id: getDraftEvidence
+    owner: publishing-evidence-operations
+    replace: false
+  - id: saveDraftEvidence
+    owner: publishing-evidence-operations
+    replace: false
+  - id: changeDraftSectionEvidence
+    owner: publishing-evidence-operations
+    replace: false
+  - id: stageReleasePreview
+    owner: publishing-release-approval-operations
+    replace: false
+  - id: requestReleaseApproval
+    owner: publishing-release-approval-operations
+    replace: false
+  - id: getApprovalStatus
+    owner: publishing-release-approval-operations
+    replace: false
+  - id: publishApprovedRelease
+    owner: publishing-release-approval-operations
+    replace: false
+  - id: verifyPublishedArtifacts
+    owner: publishing-release-approval-operations
+    replace: false
+  - id: inspectReleaseImpact
+    owner: publishing-release-dispositions
+    replace: false
+  - id: requestReleaseDisposition
+    owner: publishing-release-dispositions
+    replace: false
+  - id: getReleaseDispositionStatus
+    owner: publishing-release-dispositions
+    replace: false
+  - id: applyReleaseDisposition
+    owner: publishing-release-dispositions
+    replace: false
+  - id: findCollectionEditions
+    owner: publishing-proposal-operations
+    replace: false
+  - id: validateCollectionManifest
+    owner: publishing-proposal-operations
+    replace: false
+  - id: saveCollectionProposal
+    owner: publishing-proposal-operations
+    replace: false
+  - id: getEditorialReview
+    owner: publishing-editorial-operations
+    replace: false
+  - id: recordEditorialFindings
+    owner: publishing-editorial-operations
+    replace: false
+  - id: listBookDrafts
+    owner: publishing-drafts
+    replace: false
+  - id: getBookDraft
+    owner: publishing-drafts
+    replace: false
+  - id: saveBookDraft
+    owner: publishing-drafts
+    replace: false
+  - id: previewBookDraft
+    owner: publishing-drafts
+    replace: false
+  - id: saveBookDraftEdition
+    owner: publishing-drafts
+    replace: false
+  - id: createPublishingDraft
+    owner: publishing-drafts-web
+    replace: false
+  - id: publishingDraft
+    owner: publishing-drafts-web
+    replace: false
+  - id: changePublishingDraft
+    owner: publishing-drafts-web
+    replace: false
+  - id: publishingDraftPreview
+    owner: publishing-drafts-web
+    replace: false
+  - id: saveResearchReference
+    owner: publishing-research-references
+    replace: false
+  - id: searchKnowledge
+    owner: publishing-search
+    replace: false
+  - id: resolvePublicRelease
+    owner: publishing-search
+    replace: false
+  - id: getReleasePassage
+    owner: publishing-search
+    replace: false
   - id: library
     owner: publishing-reader-web
     replace: false
@@ -132,6 +299,9 @@ operations:
   - id: publishingGroup
     owner: publishing-workspace-web
     replace: false
+  - id: changePublishingAgentAccess
+    owner: publishing-workspace-web
+    replace: false
   - id: createPublishingGroup
     owner: publishing-workspace-web
     replace: false
@@ -139,6 +309,12 @@ operations:
     owner: publishing-workspace-web
     replace: false
   - id: publishingBook
+    owner: publishing-workspace-web
+    replace: false
+  - id: publishingEditorialReview
+    owner: publishing-workspace-web
+    replace: false
+  - id: changePublishingEditorialReview
     owner: publishing-workspace-web
     replace: false
   - id: savePublishingEdition
@@ -153,13 +329,40 @@ operations:
   - id: previewPublishingCollection
     owner: publishing-workspace-web
     replace: false
+  - id: publishingReleaseReview
+    owner: publishing-workspace-web
+    replace: false
+  - id: changePublishingReleaseApproval
+    owner: publishing-workspace-web
+    replace: false
+  - id: publishingReleaseChange
+    owner: publishing-workspace-web
+    replace: false
+  - id: stagePublishingReleaseChange
+    owner: publishing-workspace-web
+    replace: false
+  - id: publishingReleaseChangeReview
+    owner: publishing-workspace-web
+    replace: false
+  - id: confirmPublishingReleaseChange
+    owner: publishing-workspace-web
+    replace: false
   - id: publishPublishingCollection
     owner: publishing-workspace-web
     replace: false
   - id: withdrawPublishingCollection
     owner: publishing-workspace-web
     replace: false
+  - id: saveHomepageCollections
+    owner: publishing-branding-web
+    replace: false
   - id: publishingSearch
+    owner: publishing-search-web
+    replace: false
+  - id: publishingSavedReferences
+    owner: publishing-search-web
+    replace: false
+  - id: changePublishingSavedReference
     owner: publishing-search-web
     replace: false
   - id: publishingNotices
@@ -174,11 +377,29 @@ operations:
   - id: submitPublishingTransfer
     owner: publishing-transfer-web
     replace: false
+  - id: publishingRestoreApproval
+    owner: publishing-transfer-web
+    replace: false
+  - id: decidePublishingRestore
+    owner: publishing-transfer-web
+    replace: false
   - id: listPublishedCollections
     owner: published-collection-operations
     replace: false
   - id: getPublishedRelease
     owner: published-collection-operations
+    replace: false
+  - id: getMyGrant
+    owner: publishing-agent-access
+    replace: false
+  - id: requestAgentScope
+    owner: publishing-agent-access
+    replace: false
+  - id: getAgentScopeRequest
+    owner: publishing-agent-access
+    replace: false
+  - id: getAgentEdition
+    owner: publishing-agent-access
     replace: false
 migrations:
   - id: publishing-database/001_publishing_core.sql
@@ -205,3 +426,29 @@ migrations:
     checksum: 2aa07b01b39923b7b7e4fdef34dc1718b4e34f66d54f582e47f00042f5566189
   - id: publishing-invitations/012_publishing_invitations.sql
     checksum: b90356f09e690c16c0c85e6a3864f7e7292aa4406e900f57bf76c30a2c3f86d7
+  - id: publishing-accounts/017_publishing_account_preferences.sql
+    checksum: aa0ebb7dd29c92ca80560f0775f3f61941427273368eaed7f10069d0013c79f2
+  - id: publishing-notice-browser/018_publishing_notification_rules.sql
+    checksum: ee256ccc2e3ac70fe38969c8891c8d37bf75ce2f5a612e8bba4a0b5593c4e77a
+  - id: publishing-agent-access/019_publishing_agent_access.sql
+    checksum: de684ffb501ed78407b34ea11189d6a540555bc82872c7628435a4afa3ba6f17
+  - id: publishing-research-references/020_publishing_research_references.sql
+    checksum: 147951741ddbb2d3ed535b51ea2f3bd5d1bfe8defe7b1641304dd4726e728478
+  - id: publishing-homepage-collections/021_publishing_homepage_collections.sql
+    checksum: 57426788e2d4b4ac9ecbf455e0fd9755ed3b44348eba8164c69d2c52a49a5a7d
+  - id: publishing-drafts/022_publishing_book_drafts.sql
+    checksum: 34d75c76554b8ac6eec4b6c62e1ea0231dcdaf6695a429b4d22088f405eebc8a
+  - id: publishing-evidence/023_publishing_evidence.sql
+    checksum: b2c384adef3f5083890850563d79fc301a1aceb5aabb70af1c3bcb8298ef13dd
+  - id: publishing-drafts/024_publishing_draft_evidence_access.sql
+    checksum: 50a281118d37429504ec9e4207f4034971a58fe9b933eb8298f8dbbcd963c90e
+  - id: publishing-editorial/025_publishing_editorial_reviews.sql
+    checksum: 1cec41491f86b78599a725575cd1f73bdc0fd306cd9e740f2fac785a7f5f5a1b
+  - id: publishing-collection-proposals/026_publishing_collection_proposals.sql
+    checksum: 36475756259ea33d1546627f6065b0a69d7d647464c8626a65255ff92c48b29c
+  - id: publishing-release-approvals/027_publishing_release_approvals.sql
+    checksum: bf41710a932226c3fd202576c9d5124f0a0648451dee052dd7a5ae56151524fb
+  - id: publishing-release-dispositions/028_publishing_release_dispositions.sql
+    checksum: e6d2f29c8a95b051b8798081484b1fb3af682419fb7a9a4ffd584dc24aae8110
+  - id: publishing-transfers/029_publishing_preservation.sql
+    checksum: 9d74633d748dc0fcf011f01f118ce08e52a364fc18175d91246e6d8b98ce6334

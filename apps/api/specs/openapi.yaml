@@ -50,6 +50,21 @@ paths:
       operationId: library
       x-phase: publishing
       x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: read}
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 160
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 2048
+        - {name: browse, in: query, required: false, schema: {const: all}}
       responses:
         '200':
           description: Browser response
@@ -116,6 +131,42 @@ paths:
       operationId: publishingSearch
       x-phase: publishing
       x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: read}
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 160
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 2048
+        - name: group
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: scope
+          in: query
+          required: false
+          schema:
+            enum:
+              - all
+              - public
+              - workspace
+        - name: versions
+          in: query
+          required: false
+          schema:
+            enum:
+              - all
+              - latest
+              - earlier
       responses:
         '200':
           description: Browser search results
@@ -187,9 +238,46 @@ paths:
       x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: read}
       parameters:
         - {name: book, in: path, required: true, schema: {type: string}}
+        - name: edition
+          in: query
+          required: false
+          schema: &a1
+            type: string
+            format: uuid
+        - name: compare
+          in: query
+          required: false
+          schema: *a1
       responses:
         '200':
           description: Browser response
+  /work/books/{book}/review:
+    parameters:
+      - {name: book, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: edition, in: query, required: false, description: Exact edition required by the browser route, schema: {type: string, format: uuid}}
+      - {name: section, in: query, required: false, schema: {type: string, maxLength: 120}}
+    get:
+      operationId: publishingEditorialReview
+      summary: Open the exact edition’s editorial review and evidence.
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: read}
+      responses:
+        '200': {description: Exact edition review or assignment form}
+        '303': {description: Sign in and return to the exact review}
+        '404': {description: Working group, edition, or review unavailable}
+    post:
+      operationId: changePublishingEditorialReview
+      summary: Assign a reviewer, record a finding, submit a verdict, or manage a named agent’s access.
+      description: Same-origin browser form with action and expected review revision (0 before assignment). Assignment uses reviewer. Findings use section, optional quote, and text. A revision request requires text. Agent access uses agent.
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: write}
+      responses:
+        '200': {description: Browser response}
+        '303': {description: Redirect to the exact review}
+        '403': {description: Assigned reviewer or group editor authority required}
+        '404': {description: Working group, edition, or review unavailable}
+        '409': {description: Review version changed or a final decision already exists}
+        '422': {description: Invalid reviewer, section, quote, or finding}
   /work/collections:
     post:
       operationId: createPublishingCollection
@@ -211,6 +299,7 @@ paths:
   /work/collections/{id}/preview:
     post:
       operationId: previewPublishingCollection
+      description: Browser form accepts the saved proposal revision or the existing exact-edition selection. Proposal previews recheck version, release base, and validation before staging.
       x-phase: publishing
       x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: write}
       parameters:
@@ -218,6 +307,31 @@ paths:
       responses:
         '200':
           description: Browser response
+  /work/collections/{id}/reviews/{review}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: review, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: publishingReleaseReview
+      summary: Reopen a human preview or inspect an agent’s approval request as a publisher.
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: read}
+      responses:
+        '200': {description: Private exact preview and current decision}
+        '303': {description: Sign in and return to this exact review}
+        '404': {description: Preview is unavailable to this participant}
+    post:
+      operationId: changePublishingReleaseApproval
+      summary: Approve or decline the exact staged digest as a human publisher.
+      description: Same-origin browser form submits decision (approve or decline) and the staged digest.
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: write}
+      responses:
+        '200': {description: Browser response}
+        '303': {description: Return to the exact review and its recorded decision}
+        '403': {description: Human publisher authority required}
+        '404': {description: Approval request unavailable}
+        '409': {description: Expired preview, stale binding, or existing decision}
   /work/collections/{id}/publish:
     post:
       operationId: publishPublishingCollection
@@ -231,6 +345,7 @@ paths:
   /work/collections/{id}/withdraw:
     post:
       operationId: withdrawPublishingCollection
+      description: Opens the selected release’s withdrawal impact review. This continuation does not withdraw public content.
       x-phase: publishing
       x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: write}
       parameters:
@@ -238,8 +353,2066 @@ paths:
       responses:
         '200':
           description: Browser response
+  /work/collections/{id}/releases/{release}/change:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: release, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: publishingReleaseChange
+      description: Show the available changes and public impact for the exact release.
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: read}
+      responses:
+        '200': {description: Browser response}
+        '303': {description: Sign in and return, or continue to the exact review or receipt}
+        '403': {description: Human publisher authority required}
+        '404': {description: Release or review unavailable}
+        '409': {description: Change expired, changed, or cannot be applied}
+    post:
+      operationId: stagePublishingReleaseChange
+      description: Stage a private exact change with action, reason, and any public correction notice. A successor pins the current saved proposal revision and its public preview.
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: write}
+      responses:
+        '200': {description: Browser response}
+        '303': {description: Sign in and return, or continue to the exact review or receipt}
+        '403': {description: Human publisher authority required}
+        '404': {description: Release or review unavailable}
+        '409': {description: Change expired, changed, or cannot be applied}
+  /work/collections/{id}/changes/{review}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: review, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: publishingReleaseChangeReview
+      description: Show the staged change, impact, and any successor preview.
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: read}
+      responses:
+        '200': {description: Browser response}
+        '303': {description: Sign in and return, or continue to the exact review or receipt}
+        '403': {description: Human publisher authority required}
+        '404': {description: Release or review unavailable}
+        '409': {description: Change expired, changed, or cannot be applied}
+    post:
+      operationId: confirmPublishingReleaseChange
+      description: Same-origin publisher submits the exact digest and confirm, approve, or decline. Approving an agent request does not apply it.
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: write}
+      responses:
+        '200': {description: Browser response}
+        '303': {description: Sign in and return, or continue to the exact review or receipt}
+        '403': {description: Human publisher authority required}
+        '404': {description: Release or review unavailable}
+        '409': {description: Change expired, changed, or cannot be applied}
+  /api/v1/agents/groups/{group}/grants:
+    get:
+      operationId: getMyGrant
+      summary: Inspect current grants in a working group.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+      x-channel: mcp
+      parameters:
+        - {name: group, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Inspect current grants in a working group.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublishingAgentGrants'}
+        '401': {description: Agent identity required}
+        '403': {description: Scope unavailable or grant no longer permits this action}
+        '404': {description: Record unavailable}
+        '409': {description: Request key already used with different input}
+  /api/v1/agents/groups/{group}/scope-requests:
+    post:
+      operationId: requestAgentScope
+      summary: Ask your sponsor for permission to read one exact book edition.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+      x-channel: mcp
+      parameters:
+        - {name: group, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, pattern: '^[a-zA-Z0-9_-]{8,100}$'}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PublishingScopeInput'}
+      responses:
+        '200':
+          description: Ask your sponsor for permission to read one exact book edition.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublishingScopeRequest'}
+        '401': {description: Agent identity required}
+        '403': {description: Scope unavailable or grant no longer permits this action}
+        '404': {description: Record unavailable}
+        '409': {description: Request key already used with different input}
+  /api/v1/agents/scope-requests/{requestId}:
+    get:
+      operationId: getAgentScopeRequest
+      summary: Read the decision on your scope request.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+      x-channel: mcp
+      parameters:
+        - {name: requestId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Read the decision on your scope request.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublishingScopeRequest'}
+        '401': {description: Agent identity required}
+        '403': {description: Scope unavailable or grant no longer permits this action}
+        '404': {description: Record unavailable}
+        '409': {description: Request key already used with different input}
+  /api/v1/agents/groups/{group}/editions/{edition}/read:
+    post:
+      operationId: getAgentEdition
+      summary: Read the exact edition covered by the selected grant. Reuse the request key when retrying.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+      x-channel: mcp
+      parameters:
+        - {name: group, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: edition, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: grant, in: query, required: true, schema: {type: string, pattern: '^grant_[a-f0-9-]{36}$'}}
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, pattern: '^[a-zA-Z0-9_-]{8,100}$'}}
+      responses:
+        '200':
+          description: Read the exact edition covered by the selected grant. Reuse the request key when retrying.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublishingAgentEdition'}
+        '401': {description: Agent identity required}
+        '403': {description: Scope unavailable or grant no longer permits this action}
+        '404': {description: Record unavailable}
+        '409': {description: Request key already used with different input}
+  /work/groups/{group}/agent-access:
+    post:
+      operationId: changePublishingAgentAccess
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: write}
+      parameters:
+        - {name: group, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [action, record, revision, key, csrf]
+              properties:
+                action: {enum: [approve, deny, revoke]}
+                record: {type: string}
+                revision: {type: integer, minimum: 1}
+                key: {type: string}
+                csrf: {type: string}
+                hours: {enum: [1, 24, 168]}
+                reason: {type: string, maxLength: 240}
+      responses:
+        '200': {description: Browser response}
+        '303': {description: Return to the working group People tab}
+        '403': {description: This browser session cannot manage the request}
+        '404': {description: The group or record is unavailable}
+        '409': {description: Review the latest request or grant}
+  /api/v1/discovery/search:
+    get:
+      operationId: searchKnowledge
+      summary: Find exact editions and matching sections. Workspace search uses active
+        reusable grants.
+      x-phase: publishing
+      x-policy: &a1
+        actor: public
+        scope: publishing
+        capability: public:read
+        effect: read
+      x-channel: mcp
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 160
+        - name: scope
+          in: query
+          required: false
+          schema:
+            enum:
+              - public
+              - workspace
+        - name: versions
+          in: query
+          required: false
+          schema:
+            enum:
+              - all
+              - latest
+              - earlier
+        - name: group
+          in: query
+          required: false
+          schema: &a2
+            type: string
+            format: uuid
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 2048
+      responses:
+        "200":
+          description: Find exact editions and matching sections. Workspace search uses
+            active reusable grants.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublishingDiscoveryPage"
+        "400":
+          description: Invalid filters or page link
+        "403":
+          description: Workspace search needs an enrolled agent
+        "404":
+          description: Record unavailable
+  /api/v1/discovery/collections/{slug}:
+    get:
+      operationId: resolvePublicRelease
+      summary: Resolve a public collection to its exact release, edition links and
+        available earlier releases.
+      x-phase: publishing
+      x-policy: *a1
+      x-channel: mcp
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema: &a3
+            type: string
+            maxLength: 100
+            pattern: ^[a-z0-9]+(?:-[a-z0-9]+)*$
+        - name: release
+          in: query
+          required: false
+          schema: *a2
+      responses:
+        "200":
+          description: Resolve a public collection to its exact release, edition links and
+            available earlier releases.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublishingReleaseResolution"
+        "400":
+          description: Invalid filters or page link
+        "403":
+          description: Workspace search needs an enrolled agent
+        "404":
+          description: Record unavailable
+  /api/v1/discovery/collections/{slug}/{release}/{edition}/{section}:
+    get:
+      operationId: getReleasePassage
+      summary: Read a section and its citation in an available exact release.
+      x-phase: publishing
+      x-policy: *a1
+      x-channel: mcp
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema: *a3
+        - name: release
+          in: path
+          required: true
+          schema: *a2
+        - name: edition
+          in: path
+          required: true
+          schema: *a2
+        - name: section
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[a-z0-9-]+$
+            maxLength: 120
+      responses:
+        "200":
+          description: Read a section and its citation in an available exact release.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublishingReleasePassage"
+        "400":
+          description: Invalid filters or page link
+        "403":
+          description: Workspace search needs an enrolled agent
+        "404":
+          description: Record unavailable
+  /work/research:
+    get:
+      operationId: publishingSavedReferences
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: read}
+      parameters:
+        - {name: page, in: query, required: false, schema: {type: integer, minimum: 1}}
+      responses:
+        '200': {description: The signed-in reader's private saved references}
+    post:
+      operationId: changePublishingSavedReference
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: write}
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: {enum: [save, remove]}
+                reference: {type: string, format: uuid}
+                edition: {type: string, format: uuid}
+                book: {type: string, format: uuid}
+                slug: {type: string, maxLength: 100}
+                release: {type: string, format: uuid}
+                section: {type: string, maxLength: 2000000}
+      responses:
+        '200': {description: Reference saved for the signed-in reader}
+        '303': {description: Return to Saved references}
+        '400': {description: Invalid reference locator}
+        '403': {description: Invalid origin or unavailable authority}
+        '404': {description: Reference, edition, or section unavailable}
+  /work/branding:
+    post:
+      operationId: saveHomepageCollections
+      summary: Replace the homepage selection with checked collections in submitted order.
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: write}
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [revision]
+              properties:
+                revision: {type: integer, minimum: 1}
+                collection:
+                  type: array
+                  uniqueItems: true
+                  items: {type: string, pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$', maxLength: 100}
+      responses:
+        '200': {description: Browser settings response}
+        '303': {description: Return to Workspace settings}
+        '403': {description: Installation administrator required}
+        '409': {description: Settings or available collections changed}
+  /api/v1/agents/research-references:
+    post:
+      operationId: saveResearchReference
+      summary: Save an exact public or granted workspace reference to the enrolled sponsor's private list.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+      x-channel: mcp
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PublishingReferenceInput'}
+      responses:
+        '200':
+          description: The saved reference. Repeated saves of the same locator return the existing record.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublishingSavedReference'}
+        '400': {description: Provide either slug and release or group and grant}
+        '401': {description: Agent identity required}
+        '403': {description: Sponsor or reusable exact-edition grant unavailable}
+        '404': {description: Release, edition, or section unavailable}
+  /work/drafts:
+    post:
+      operationId: createPublishingDraft
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: write}
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [group]
+              properties:
+                group: {type: string, format: uuid}
+                book: {type: string, format: uuid}
+                base: {type: string, format: uuid}
+      responses:
+        '200': {description: Browser response}
+        '303': {description: Open the private outline}
+        '403': {description: Editor role required}
+        '404': {description: Group or base edition unavailable}
+  /work/drafts/{draft}:
+    get:
+      operationId: publishingDraft
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: read}
+      parameters:
+        - {name: draft, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200': {description: Private outline and writing surface}
+        '404': {description: Draft unavailable}
+    post:
+      operationId: changePublishingDraft
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: write}
+      parameters:
+        - {name: draft, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: {enum: [save, finish, grant, revoke]}
+                revision: {type: integer, minimum: 1}
+                outline: {type: string, contentMediaType: application/json, description: JSON encoding of PublishingDraftOutline}
+                agent: {type: string}
+                evidence: {enum: ["yes", "no"]}
+      responses:
+        '200': {description: Outline revision, exact edition, or draft access result}
+        '400': {description: Invalid outline or input}
+        '403': {description: Origin or editor authority unavailable}
+        '404': {description: Draft unavailable}
+        '409': {description: Draft or base changed. The draft remains saved.}
+  /work/drafts/{draft}/preview:
+    get:
+      operationId: publishingDraftPreview
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: read}
+      parameters:
+        - {name: draft, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: revision, in: query, required: false, schema: {type: integer, minimum: 1}}
+      responses:
+        '200': {description: Read the requested private draft revision}
+        '404': {description: Draft unavailable}
+        '409': {description: Draft changed since this preview address was issued}
+  /api/v1/agents/book-drafts:
+    get:
+      operationId: listBookDrafts
+      summary: List private drafts explicitly shared with this agent.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+      x-channel: mcp
+      responses:
+        '200':
+          description: PublishingDraftList
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublishingDraftList'}
+        '401': {description: Agent identity required}
+        '403': {description: Draft grant or sponsor editor role unavailable}
+        '404': {description: Draft unavailable}
+        '409': {description: Draft or base changed}
+        '422': {description: Draft is not ready to save}
+  /api/v1/agents/book-drafts/{draft}:
+    get:
+      operationId: getBookDraft
+      summary: Read the exact shared draft, including private planning notes.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+      x-channel: mcp
+      parameters:
+        - {name: draft, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: PublishingBookDraft
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublishingBookDraft'}
+        '401': {description: Agent identity required}
+        '403': {description: Draft grant or sponsor editor role unavailable}
+        '404': {description: Draft unavailable}
+        '409': {description: Draft or base changed}
+        '422': {description: Draft is not ready to save}
+    put:
+      operationId: saveBookDraft
+      summary: Replace the ordered outline and content at the given draft revision. Keep identifiers for unchanged chapters and sections.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+      x-channel: mcp
+      parameters:
+        - {name: draft, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PublishingDraftWrite'}
+      responses:
+        '200':
+          description: PublishingBookDraft
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublishingBookDraft'}
+        '401': {description: Agent identity required}
+        '403': {description: Draft grant or sponsor editor role unavailable}
+        '404': {description: Draft unavailable}
+        '409': {description: Draft or base changed}
+        '422': {description: Draft is not ready to save}
+  /api/v1/agents/book-drafts/{draft}/preview:
+    get:
+      operationId: previewBookDraft
+      summary: Render a specific draft revision as reader Markdown without planning notes.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+      x-channel: mcp
+      parameters:
+        - {name: draft, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: revision, in: query, required: true, schema: {type: integer, minimum: 1}}
+      responses:
+        '200':
+          description: PublishingDraftPreview
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublishingDraftPreview'}
+        '401': {description: Agent identity required}
+        '403': {description: Draft grant or sponsor editor role unavailable}
+        '404': {description: Draft unavailable}
+        '409': {description: Draft or base changed}
+        '422': {description: Draft is not ready to save}
+  /api/v1/agents/book-drafts/{draft}/edition:
+    post:
+      operationId: saveBookDraftEdition
+      summary: Save a specific draft revision as a private exact edition. A successful retry returns the same edition.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+      x-channel: mcp
+      parameters:
+        - {name: draft, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PublishingDraftRevision'}
+      responses:
+        '200':
+          description: PublishingDraftEdition
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublishingDraftEdition'}
+        '401': {description: Agent identity required}
+        '403': {description: Draft grant or sponsor editor role unavailable}
+        '404': {description: Draft unavailable}
+        '409': {description: Draft or base changed}
+        '422': {description: Draft is not ready to save}
+  /api/v1/agents/book-drafts/{draft}/evidence:
+    get:
+      operationId: getDraftEvidence
+      summary: Browse authorized group media or source passages from one granted draft.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+      x-channel: mcp
+      parameters:
+        - {name: draft, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: kind, in: query, required: true, schema: {enum: [file, passage]}}
+        - {name: q, in: query, required: false, schema: {type: string, maxLength: 160}}
+        - {name: folder, in: query, required: false, schema: {type: string, maxLength: 50}}
+        - {name: page, in: query, required: false, schema: {type: integer, minimum: 1}}
+        - {name: type, in: query, required: false, schema: {enum: [image, video, download]}}
+        - {name: sort, in: query, required: false, schema: {enum: [name, recent]}}
+      responses:
+        '200':
+          description: Authorized result
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublishingEvidenceLibrary'}
+        '400': {description: Invalid locator, file, or edit}
+        '401': {description: Enrolled service identity required}
+        '403': {description: Draft evidence access required}
+        '404': {description: The selected record is unavailable}
+        '409': {description: Draft or library record changed}
+    post:
+      operationId: saveDraftEvidence
+      summary: Capture a source, a passage, or an uploaded file for the granted draft’s working group.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+      x-channel: mcp
+      parameters:
+        - {name: draft, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [entry]
+              properties:
+                entry: {$ref: '#/components/schemas/PublishingEvidenceCapture'}
+      responses:
+        '200':
+          description: Authorized result
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublishingEvidenceRecord'}
+        '400': {description: Invalid locator, file, or edit}
+        '401': {description: Enrolled service identity required}
+        '403': {description: Draft evidence access required}
+        '404': {description: The selected record is unavailable}
+        '409': {description: Draft or library record changed}
+  /api/v1/agents/book-drafts/{draft}/section-evidence:
+    post:
+      operationId: changeDraftSectionEvidence
+      summary: Insert, edit, replace, or remove a managed item within one draft section.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+      x-channel: mcp
+      parameters:
+        - {name: draft, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision, section, action]
+              properties:
+                revision: {type: integer, minimum: 1}
+                section: {type: string, format: uuid}
+                action: {enum: [insert, edit, replace, remove]}
+                placement: {type: string, format: uuid}
+                item: {$ref: '#/components/schemas/PublishingEvidencePlacement'}
+                after: {type: string, maxLength: 4000}
+      responses:
+        '200':
+          description: Authorized result
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublishingBookDraft'}
+        '400': {description: Invalid locator, file, or edit}
+        '401': {description: Enrolled service identity required}
+        '403': {description: Draft evidence access required}
+        '404': {description: The selected record is unavailable}
+        '409': {description: Draft or library record changed}
+  /api/v1/agents/books/{book}/editions/{edition}/editorial-review:
+    parameters:
+      - {name: book, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: edition, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: getEditorialReview
+      summary: Read the granted exact editorial candidate, baseline, and cited evidence.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+      x-channel: mcp
+      responses:
+        '200':
+          description: Exact private editorial review
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublishingEditorialReview'}
+        '401': {description: Enrolled service identity required}
+        '403': {description: Active named review grant required}
+        '404': {description: Exact review unavailable}
+    post:
+      operationId: recordEditorialFindings
+      summary: Send one or more exact section findings to the assigned human reviewer.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+      x-channel: mcp
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [request, findings]
+              properties:
+                request: {type: string, format: uuid}
+                findings: {$ref: '#/components/schemas/PublishingEditorialFindingsInput'}
+      responses:
+        '200':
+          description: Stable receipt for this agent request
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublishingEditorialFindingsReceipt'}
+        '401': {description: Enrolled service identity required}
+        '403': {description: Active named review grant required}
+        '404': {description: Exact review unavailable}
+        '409': {description: Request identifier already used with a different payload}
+        '422': {description: Finding does not match the exact section}
+  /api/v1/agents/collections/{id}/proposal:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: findCollectionEditions
+      summary: Find exact working-group editions and the private proposal for a granted collection.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+      x-channel: mcp
+      parameters:
+        - {name: q, in: query, required: false, schema: {type: string, maxLength: 160}}
+        - {name: page, in: query, required: false, schema: {type: integer, minimum: 1, maximum: 10000}}
+        - {name: book, in: query, required: false, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Granted collection and matching exact edition choices
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CollectionProposalDiscovery'}
+        '401': {description: Enrolled agent required}
+        '403': {description: Active named collection grant required}
+    post:
+      operationId: saveCollectionProposal
+      summary: Save the ordered exact editions and a private note to a granted collection without staging a release.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+      x-channel: mcp
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [request, proposal]
+              properties:
+                request: {type: string, format: uuid}
+                proposal: {$ref: '#/components/schemas/CollectionProposalInput'}
+      responses:
+        '200':
+          description: Saved private proposal or validation issues
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CollectionProposalSaveResult'}
+        '401': {description: Enrolled agent required}
+        '403': {description: Active named collection grant required}
+        '409': {description: Proposal, release base, or request payload changed}
+  /api/v1/agents/collections/{id}/proposal/validate:
+    post:
+      operationId: validateCollectionManifest
+      summary: Check an exact edition selection and release base without saving or creating a preview.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+      x-channel: mcp
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [proposal]
+              properties:
+                proposal: {$ref: '#/components/schemas/CollectionProposalInput'}
+      responses:
+        '200':
+          description: Validation issues for the proposed manifest
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CollectionProposalValidation'}
+        '401': {description: Enrolled agent required}
+        '403': {description: Active named collection grant required}
+  /api/v1/agents/collections/{id}/previews:
+    post:
+      operationId: stageReleasePreview
+      summary: Stage an exact preview of the saved proposal without publishing it.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+      x-channel: mcp
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision, request]
+              properties:
+                revision: {type: integer, minimum: 1}
+                request: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Authorized release workflow result
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CollectionReleaseApprovalView'}
+        '401': {description: Enrolled agent required}
+        '403': {description: Active collection grant and applicable approval required}
+        '404': {description: Exact review or release unavailable}
+        '409': {description: Preview, approval, or request binding changed}
+  /api/v1/agents/collections/{id}/previews/{review}/approval:
+    post:
+      operationId: requestReleaseApproval
+      summary: Send the exact preview digest to the collection’s human publishers for approval.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+      x-channel: mcp
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: review, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [digest]
+              properties:
+                digest: {type: string, pattern: '^[0-9a-f]{64}$'}
+      responses:
+        '200':
+          description: Authorized release workflow result
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CollectionReleaseApprovalView'}
+        '401': {description: Enrolled agent required}
+        '403': {description: Active collection grant and applicable approval required}
+        '404': {description: Exact review or release unavailable}
+        '409': {description: Preview, approval, or request binding changed}
+    get:
+      operationId: getApprovalStatus
+      summary: Read the status of an exact private release approval request.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+      x-channel: mcp
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: review, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Authorized release workflow result
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CollectionReleaseApprovalView'}
+        '401': {description: Enrolled agent required}
+        '403': {description: Active collection grant and applicable approval required}
+        '404': {description: Exact review or release unavailable}
+        '409': {description: Preview, approval, or request binding changed}
+  /api/v1/agents/collections/{id}/previews/{review}/commit:
+    post:
+      operationId: publishApprovedRelease
+      summary: Publish only a current preview with a matching human approval. Retrying returns the original exact release.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+      x-channel: mcp
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: review, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [digest]
+              properties:
+                digest: {type: string, pattern: '^[0-9a-f]{64}$'}
+      responses:
+        '200':
+          description: Authorized release workflow result
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CollectionReleaseReceipt'}
+        '401': {description: Enrolled agent required}
+        '403': {description: Active collection grant and applicable approval required}
+        '404': {description: Exact review or release unavailable}
+        '409': {description: Preview, approval, or request binding changed}
+  /api/v1/agents/collections/{id}/previews/{review}/artifacts:
+    get:
+      operationId: verifyPublishedArtifacts
+      summary: Verify the approved release’s exact downloads and pinned public files after publishing.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+      x-channel: mcp
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: review, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Authorized release workflow result
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CollectionReleaseArtifactVerification'}
+        '401': {description: Enrolled agent required}
+        '403': {description: Active collection grant and applicable approval required}
+        '404': {description: Exact review or release unavailable}
+        '409': {description: Preview, approval, or request binding changed}
+  /api/v1/agents/collections/{id}/releases/{release}/impact:
+    get:
+      operationId: inspectReleaseImpact
+      summary: Inspect the public availability, exact release, and affected material.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+      x-channel: mcp
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: release, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Authorized release change result
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CollectionReleaseImpact'}
+        '401': {description: Enrolled agent required}
+        '403': {description: Current collection grant or exact human approval required}
+        '404': {description: Exact release or review unavailable}
+        '409': {description: Approval, exact change, or request binding changed}
+  /api/v1/agents/collections/{id}/releases/{release}/changes:
+    post:
+      operationId: requestReleaseDisposition
+      summary: Stage an exact correction, successor, or withdrawal and request human approval.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+      x-channel: mcp
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: release, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [change, request]
+              properties:
+                change: {$ref: '#/components/schemas/CollectionDispositionInput'}
+                request: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Authorized release change result
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CollectionDispositionReview'}
+        '401': {description: Enrolled agent required}
+        '403': {description: Current collection grant or exact human approval required}
+        '404': {description: Exact release or review unavailable}
+        '409': {description: Approval, exact change, or request binding changed}
+  /api/v1/agents/collections/{id}/changes/{review}:
+    get:
+      operationId: getReleaseDispositionStatus
+      summary: Read the decision for the named agent’s exact requested change.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+      x-channel: mcp
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: review, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Authorized release change result
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CollectionDispositionReview'}
+        '401': {description: Enrolled agent required}
+        '403': {description: Current collection grant or exact human approval required}
+        '404': {description: Exact release or review unavailable}
+        '409': {description: Approval, exact change, or request binding changed}
+  /api/v1/agents/collections/{id}/changes/{review}/commit:
+    post:
+      operationId: applyReleaseDisposition
+      summary: Apply the exact approved change and return a stable receipt.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+      x-channel: mcp
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: review, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [digest]
+              properties:
+                digest: {type: string, pattern: '^[0-9a-f]{64}$'}
+      responses:
+        '200':
+          description: Authorized release change result
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CollectionDispositionReceipt'}
+        '401': {description: Enrolled agent required}
+        '403': {description: Current collection grant or exact human approval required}
+        '404': {description: Exact release or review unavailable}
+        '409': {description: Approval, exact change, or request binding changed}
+  /work/transfers/restore/{review}:
+    parameters:
+      - {name: review, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: publishingRestoreApproval
+      description: Show the reviewed archive, mode, exact destination, and current decision to the installation administrator.
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: read}
+      responses:
+        '200': {description: Private restore approval page}
+        '303': {description: Sign in and return to the same review}
+        '403': {description: Installation administrator required}
+        '404': {description: Review unavailable}
+    post:
+      operationId: decidePublishingRestore
+      description: Approve or decline the staged restore digest from the owning browser origin. Approval does not restore records.
+      x-phase: publishing
+      x-policy: {actor: browser_context, scope: publishing, capability: publishing:browser, effect: write}
+      responses:
+        '200': {description: Browser response}
+        '303': {description: Reopen the reviewed decision}
+        '403': {description: Installation administrator required}
+        '409': {description: Stale approval, expired request, or nonempty destination}
+  /api/v1/agents/preservation/exports:
+    post:
+      operationId: exportExactRelease
+      summary: Prepare a portable export from the release’s exact working-group editions and pinned evidence.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+      x-channel: mcp
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [request, collection, release]
+              properties:
+                request: {type: string, format: uuid}
+                collection: {type: string, format: uuid}
+                release: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Authorized preservation result
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublishingArchiveFile'}
+        '401': {description: Enrolled agent required}
+        '403': {description: Active installation grant or exact human approval required}
+        '404': {description: File, backup job or exact restore request unavailable}
+        '409': {description: Changed archive, destination, approval, or request binding}
+  /api/v1/agents/preservation/backups:
+    post:
+      operationId: queueKnowledgeBackup
+      summary: Queue one installation backup.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+      x-channel: mcp
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [request]
+              properties:
+                request: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Authorized preservation result
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublishingArchiveBackup'}
+        '401': {description: Enrolled agent required}
+        '403': {description: Active installation grant or exact human approval required}
+        '404': {description: File, backup job or exact restore request unavailable}
+        '409': {description: Changed archive, destination, approval, or request binding}
+  /api/v1/agents/preservation/backups/{job}:
+    get:
+      operationId: getKnowledgeBackup
+      summary: Read the current state and exact artifact, when ready.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+      x-channel: mcp
+      parameters:
+        - {name: job, in: path, required: true, schema: {type: string, pattern: '^(xml_backup_)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'}}
+      responses:
+        '200':
+          description: Authorized preservation result
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublishingArchiveBackup'}
+        '401': {description: Enrolled agent required}
+        '403': {description: Active installation grant or exact human approval required}
+        '404': {description: File, backup job or exact restore request unavailable}
+        '409': {description: Changed archive, destination, approval, or request binding}
+  /api/v1/agents/preservation/archives/{archive}/verification:
+    get:
+      operationId: verifyKnowledgeArchive
+      summary: Verify the digest and readability of one exact retained XML file.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+      x-channel: mcp
+      parameters:
+        - {name: archive, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Authorized preservation result
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublishingArchiveFile'}
+        '401': {description: Enrolled agent required}
+        '403': {description: Active installation grant or exact human approval required}
+        '404': {description: File, backup job or exact restore request unavailable}
+        '409': {description: Changed archive, destination, approval, or request binding}
+  /api/v1/agents/preservation/archives/{archive}/bytes:
+    get:
+      operationId: readKnowledgeArchive
+      summary: Read a bounded part of the exact retained archive.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+      x-channel: mcp
+      parameters:
+        - {name: archive, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: offset, in: query, required: true, schema: {type: integer, minimum: 0, maximum: 67108864}}
+      responses:
+        '200':
+          description: Authorized preservation result
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublishingArchiveChunk'}
+        '401': {description: Enrolled agent required}
+        '403': {description: Active installation grant or exact human approval required}
+        '404': {description: File, backup job or exact restore request unavailable}
+        '409': {description: Changed archive, destination, approval, or request binding}
+  /api/v1/agents/preservation/uploads/{archive}:
+    put:
+      operationId: uploadKnowledgeArchive
+      summary: Store a resumable bounded part of an incoming archive at this installation.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+      x-channel: mcp
+      parameters:
+        - {name: archive, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [offset, totalBytes, data]
+              properties:
+                offset: {type: integer, minimum: 0, maximum: 67108864}
+                totalBytes: {type: integer, minimum: 1, maximum: 67108864}
+                data: {type: string, minLength: 4, maxLength: 349528, pattern: '^[A-Za-z0-9+/]+={0,2}$'}
+      responses:
+        '200':
+          description: Authorized preservation result
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublishingArchiveUpload'}
+        '401': {description: Enrolled agent required}
+        '403': {description: Active installation grant or exact human approval required}
+        '404': {description: File, backup job or exact restore request unavailable}
+        '409': {description: Changed archive, destination, approval, or request binding}
+  /api/v1/agents/preservation/destination:
+    get:
+      operationId: getKnowledgeRestoreDestination
+      summary: Inspect the identity and availability of this installation.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+      x-channel: mcp
+      responses:
+        '200':
+          description: Authorized preservation result
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublishingRestoreDestination'}
+        '401': {description: Enrolled agent required}
+        '403': {description: Active installation grant or exact human approval required}
+        '404': {description: File, backup job or exact restore request unavailable}
+        '409': {description: Changed archive, destination, approval, or request binding}
+  /api/v1/agents/preservation/restores:
+    post:
+      operationId: stageKnowledgeRestore
+      summary: Bind uploaded bytes, restore mode, and an empty destination to a human approval request.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+      x-channel: mcp
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [archive, sha256, mode, destination, request]
+              properties:
+                archive: {type: string, format: uuid}
+                sha256: {type: string, pattern: '^[0-9a-f]{64}$'}
+                mode: {enum: [recovery, test-copy]}
+                destination: {type: string, format: uuid}
+                request: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Authorized preservation result
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublishingRestoreReview'}
+        '401': {description: Enrolled agent required}
+        '403': {description: Active installation grant or exact human approval required}
+        '404': {description: File, backup job or exact restore request unavailable}
+        '409': {description: Changed archive, destination, approval, or request binding}
+  /api/v1/agents/preservation/restores/{review}:
+    get:
+      operationId: getKnowledgeRestoreStatus
+      summary: Read the decision on an exact restore request.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+      x-channel: mcp
+      parameters:
+        - {name: review, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Authorized preservation result
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublishingRestoreReview'}
+        '401': {description: Enrolled agent required}
+        '403': {description: Active installation grant or exact human approval required}
+        '404': {description: File, backup job or exact restore request unavailable}
+        '409': {description: Changed archive, destination, approval, or request binding}
+  /api/v1/agents/preservation/restores/{review}/commit:
+    post:
+      operationId: commitKnowledgeRestore
+      summary: Restore only the archive, mode, and destination approved by a human administrator.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: write}
+      x-channel: mcp
+      parameters:
+        - {name: review, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [digest]
+              properties:
+                digest: {type: string, pattern: '^[0-9a-f]{64}$'}
+      responses:
+        '200':
+          description: Authorized preservation result
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublishingRestoreResult'}
+        '401': {description: Enrolled agent required}
+        '403': {description: Active installation grant or exact human approval required}
+        '404': {description: File, backup job or exact restore request unavailable}
+        '409': {description: Changed archive, destination, approval, or request binding}
+  /api/v1/agents/preservation/restores/{review}/verification:
+    get:
+      operationId: verifyKnowledgeRestore
+      summary: Read back the applied restore and verify archived references and file bytes.
+      x-phase: publishing
+      x-policy: {actor: scoped_agent, scope: publishing, capability: agent:access, effect: read}
+      x-channel: mcp
+      parameters:
+        - {name: review, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Authorized preservation result
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublishingRestoreResult'}
+        '401': {description: Enrolled agent required}
+        '403': {description: Active installation grant or exact human approval required}
+        '404': {description: File, backup job or exact restore request unavailable}
+        '409': {description: Changed archive, destination, approval, or request binding}
 components:
   schemas:
+    PublishingArchiveFile:
+      type: object
+      additionalProperties: false
+      required: [archive, sha256, bytes, cutoff, profile]
+      properties:
+        archive: {type: string, format: uuid}
+        sha256: {type: string, pattern: '^[0-9a-f]{64}$'}
+        bytes: {type: integer, minimum: 1}
+        cutoff: {type: string, format: date-time}
+        profile: {enum: [current_edition, historical_knowledge]}
+    PublishingArchiveBackup:
+      type: object
+      additionalProperties: false
+      required: [job, state, requestedAt]
+      properties:
+        job: {type: string, pattern: '^(xml_backup_)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'}
+        state: {enum: [queued, creating, ready, failed]}
+        requestedAt: {type: string, format: date-time}
+        file: {$ref: '#/components/schemas/PublishingArchiveFile'}
+        problem: {type: string}
+    PublishingArchiveChunk:
+      type: object
+      additionalProperties: false
+      required: [offset, data, nextOffset, file]
+      properties:
+        offset: {type: integer, minimum: 0}
+        data: {type: string}
+        nextOffset: {type: [integer, 'null'], minimum: 0}
+        file: {$ref: '#/components/schemas/PublishingArchiveFile'}
+    PublishingArchiveUpload:
+      type: object
+      additionalProperties: false
+      required: [archive, receivedBytes, totalBytes]
+      properties:
+        archive: {type: string, format: uuid}
+        receivedBytes: {type: integer, minimum: 0}
+        totalBytes: {type: integer, minimum: 1}
+    PublishingRestoreDestination:
+      type: object
+      additionalProperties: false
+      required: [id, name, origin, empty]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        origin: {type: string, format: uri}
+        empty: {type: boolean}
+    PublishingRestoreReview:
+      type: object
+      additionalProperties: false
+      required: [review, path, digest, archive, mode, destination, expiresAt, source, cutoff, status, counts]
+      properties:
+        review: {type: string, format: uuid}
+        path: {type: string}
+        digest: {type: string, pattern: '^[0-9a-f]{64}$'}
+        archive: {$ref: '#/components/schemas/PublishingArchiveFile'}
+        mode: {enum: [recovery, test-copy]}
+        destination: {$ref: '#/components/schemas/PublishingRestoreDestination'}
+        source: {type: string}
+        cutoff: {type: string, format: date-time}
+        expiresAt: {type: string, format: date-time}
+        status: {enum: [pending, approved, declined, expired, stale, restored]}
+        counts: {type: object, additionalProperties: {type: integer, minimum: 0}}
+        receipt: {$ref: '#/components/schemas/PublishingRestoreResult'}
+    PublishingRestoreResult:
+      type: object
+      additionalProperties: false
+      required: [snapshot, archive, mode, destination, counts]
+      properties:
+        snapshot: {type: string}
+        archive: {$ref: '#/components/schemas/PublishingArchiveFile'}
+        mode: {enum: [recovery, test-copy]}
+        destination: {$ref: '#/components/schemas/PublishingRestoreDestination'}
+        counts: {type: object, additionalProperties: {type: integer, minimum: 0}}
+    CollectionDispositionInput:
+      type: object
+      additionalProperties: false
+      required: [action, reason]
+      properties:
+        action: {enum: [erratum, successor, withdraw]}
+        reason: {type: string, minLength: 1, maxLength: 2000}
+        notice: {type: string, minLength: 1, maxLength: 3000}
+        proposalRevision: {type: integer, minimum: 1}
+      oneOf:
+        - properties: {action: {const: erratum}}
+          required: [notice]
+          not: {required: [proposalRevision]}
+        - properties: {action: {const: successor}}
+          required: [proposalRevision]
+          not: {required: [notice]}
+        - properties: {action: {const: withdraw}}
+          not: {anyOf: [{required: [notice]}, {required: [proposalRevision]}]}
+    CollectionReleaseImpact:
+      type: object
+      additionalProperties: false
+      required: [id, title, number, path, available, current, currentAvailable, otherAvailable, canSupersede, books, sharedFiles]
+      properties:
+        id: {type: string, format: uuid}
+        title: {type: string}
+        number: {type: integer, minimum: 1}
+        path: {type: string}
+        available: {type: boolean}
+        current: {type: boolean}
+        currentAvailable: {type: boolean}
+        otherAvailable: {type: integer, minimum: 0}
+        canSupersede: {type: boolean}
+        books:
+          type: array
+          items: {$ref: '#/components/schemas/CollectionDispositionEdition'}
+        sharedFiles: {type: integer, minimum: 0}
+    CollectionDispositionEdition:
+      type: object
+      additionalProperties: false
+      required: [id, title, number]
+      properties:
+        id: {type: string, format: uuid}
+        title: {type: string}
+        number: {type: integer, minimum: 1}
+    CollectionDispositionReview:
+      type: object
+      additionalProperties: false
+      required: [review, digest, path, expiresAt, status, change, impact]
+      properties:
+        review: {type: string, format: uuid}
+        digest: {type: string, pattern: '^[0-9a-f]{64}$'}
+        path: {type: string}
+        expiresAt: {type: string, format: date-time}
+        status: {enum: [pending, approved, declined, stale, expired, applied]}
+        change: {$ref: '#/components/schemas/CollectionDispositionInput'}
+        impact: {$ref: '#/components/schemas/CollectionReleaseImpact'}
+        successor:
+          type: object
+          additionalProperties: false
+          required: [editions, artifacts, warnings]
+          properties:
+            editions:
+              type: array
+              items: {$ref: '#/components/schemas/CollectionDispositionEdition'}
+            artifacts:
+              type: array
+              items: {$ref: '#/components/schemas/CollectionReleaseArtifact'}
+            warnings: {type: array, items: {type: string}}
+        receipt: {$ref: '#/components/schemas/CollectionDispositionReceipt'}
+    CollectionDispositionReceipt:
+      type: object
+      additionalProperties: false
+      required: [action, release, available]
+      properties:
+        action: {enum: [erratum, successor, withdraw]}
+        release: {type: string, format: uuid}
+        available: {type: boolean}
+        successor: {$ref: '#/components/schemas/CollectionReleaseReceipt'}
+    PublicCollectionCorrections:
+      type: object
+      additionalProperties: false
+      required: [errata]
+      properties:
+        errata:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [notice, publishedAt]
+            properties:
+              notice: {type: string}
+              publishedAt: {type: string, format: date-time}
+        successor:
+          type: object
+          additionalProperties: false
+          required: [id, available]
+          properties:
+            id: {type: string, format: uuid}
+            available: {type: boolean}
+            path: {type: string}
+    CollectionReleaseReceipt:
+      type: object
+      additionalProperties: false
+      required: [id, slug, path]
+      properties:
+        id: {type: string, format: uuid}
+        slug: {type: string}
+        path: {type: string}
+    CollectionReleaseArtifact:
+      type: object
+      additionalProperties: false
+      required: [name, path, mime, bytes, sha256]
+      properties:
+        name: {type: string}
+        path: {type: string}
+        mime: {type: string}
+        bytes: {type: integer, minimum: 0}
+        sha256: {type: string, pattern: '^[0-9a-f]{64}$'}
+    CollectionReleaseApprovalView:
+      type: object
+      additionalProperties: false
+      required: [preview, digest, path, title, expiresAt, status, editions, artifacts, warnings]
+      properties:
+        preview: {type: string, format: uuid}
+        digest: {type: string, pattern: '^[0-9a-f]{64}$'}
+        path: {type: string}
+        title: {type: string}
+        expiresAt: {type: string, format: date-time}
+        status: {enum: [staged, pending, approved, declined, stale, expired, published]}
+        editions:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, title, number]
+            properties:
+              id: {type: string, format: uuid}
+              title: {type: string}
+              number: {type: integer, minimum: 1}
+        artifacts:
+          type: array
+          items: {$ref: '#/components/schemas/CollectionReleaseArtifact'}
+        warnings:
+          type: array
+          items: {type: string}
+        release: {$ref: '#/components/schemas/CollectionReleaseReceipt'}
+    CollectionReleaseArtifactVerification:
+      type: object
+      additionalProperties: false
+      required: [release, artifacts, current]
+      properties:
+        release: {$ref: '#/components/schemas/CollectionReleaseReceipt'}
+        artifacts:
+          type: array
+          items: {$ref: '#/components/schemas/CollectionReleaseArtifact'}
+        current: {type: boolean}
+    CollectionProposalBase:
+      anyOf:
+        - type: object
+          additionalProperties: false
+          required: [id, withdrawn]
+          properties:
+            id: {type: string, format: uuid}
+            withdrawn: {type: boolean}
+        - {type: 'null'}
+    CollectionProposalInput:
+      type: object
+      additionalProperties: false
+      required: [revision, base, editions]
+      properties:
+        revision: {type: integer, minimum: 0}
+        base: {$ref: '#/components/schemas/CollectionProposalBase'}
+        editions:
+          type: array
+          maxItems: 100
+          items: {type: string, format: uuid}
+        note: {type: string, maxLength: 4000}
+    CollectionProposalEdition:
+      type: object
+      additionalProperties: false
+      required: [id, book, title, number, path]
+      properties:
+        id: {type: string, format: uuid}
+        book: {type: string, format: uuid}
+        title: {type: string}
+        number: {type: integer, minimum: 1}
+        path: {type: string}
+        editorial: {enum: [pending, changes-requested, approved]}
+    CollectionProposalValidation:
+      type: object
+      additionalProperties: false
+      required: [ready, issues]
+      properties:
+        ready: {type: boolean}
+        issues:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [severity, code, message]
+            properties:
+              severity: {enum: [blocking, warning]}
+              code: {enum: [empty, unavailable_edition, duplicate_book, missing_evidence, private_evidence, omitted_related, stale_base, stale_revision]}
+              message: {type: string}
+              edition: {type: string, format: uuid}
+    CollectionProposalState:
+      type: object
+      additionalProperties: false
+      required: [collection, title, revision, base, latest, baseNumber, latestNumber, editions, note]
+      properties:
+        collection: {type: string, format: uuid}
+        title: {type: string}
+        revision: {type: integer, minimum: 0}
+        base: {$ref: '#/components/schemas/CollectionProposalBase'}
+        latest: {$ref: '#/components/schemas/CollectionProposalBase'}
+        baseNumber: {type: [integer, 'null']}
+        latestNumber: {type: [integer, 'null']}
+        editions:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, item]
+            properties:
+              id: {type: string, format: uuid}
+              item:
+                anyOf:
+                  - {$ref: '#/components/schemas/CollectionProposalEdition'}
+                  - {type: 'null'}
+        note: {type: string}
+    CollectionProposalDiscovery:
+      type: object
+      additionalProperties: false
+      required: [proposal, items, more]
+      properties:
+        proposal: {$ref: '#/components/schemas/CollectionProposalState'}
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/CollectionProposalEdition'}
+        more: {type: boolean}
+    CollectionProposalSaveResult:
+      type: object
+      additionalProperties: false
+      required: [validation, saved]
+      properties:
+        validation: {$ref: '#/components/schemas/CollectionProposalValidation'}
+        saved:
+          anyOf:
+            - {$ref: '#/components/schemas/CollectionProposalState'}
+            - {type: 'null'}
+    PublishingEditorialFindingInput:
+      type: object
+      additionalProperties: false
+      required: [section, text]
+      properties:
+        section: {type: string, minLength: 1, maxLength: 120}
+        quote: {type: string, minLength: 1, maxLength: 1600}
+        text: {type: string, minLength: 1, maxLength: 4000}
+    PublishingEditorialFindingsInput:
+      type: array
+      minItems: 1
+      maxItems: 20
+      items: {$ref: '#/components/schemas/PublishingEditorialFindingInput'}
+    PublishingEditorialFindingsReceipt:
+      type: object
+      additionalProperties: false
+      required: [edition, findings]
+      properties:
+        edition: {type: string, format: uuid}
+        findings:
+          type: array
+          items: {type: string, format: uuid}
+    PublishingEditorialSnapshot:
+      type: object
+      additionalProperties: false
+      required: [id, number, title, markdown, path, sections, evidence]
+      properties:
+        id: {type: string, format: uuid}
+        number: {type: integer, minimum: 1}
+        title: {type: string}
+        markdown: {type: string}
+        path: {type: string}
+        sections:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, title, text]
+            properties:
+              id: {type: string}
+              title: {type: string}
+              text: {type: string}
+        evidence:
+          type: object
+          additionalProperties:
+            type: object
+            required: [type, title]
+            properties:
+              type: {enum: [file, citation]}
+              kind: {enum: [image, video, download]}
+              title: {type: string}
+              location: {type: string}
+              attribution: {type: string}
+              description: {type: string}
+              excerpt: {type: string}
+              url: {type: string}
+    PublishingEditorialReview:
+      type: object
+      additionalProperties: false
+      required: [book, path, candidate, baseline, status, reviewer, note, findings]
+      properties:
+        book: {type: string, format: uuid}
+        path: {type: string}
+        candidate: {$ref: '#/components/schemas/PublishingEditorialSnapshot'}
+        baseline:
+          anyOf:
+            - {$ref: '#/components/schemas/PublishingEditorialSnapshot'}
+            - {type: 'null'}
+        status: {enum: [pending, changes-requested, approved]}
+        reviewer: {type: string}
+        note: {type: string}
+        findings:
+          type: array
+          items:
+            type: object
+            required: [id, author, kind, section, text]
+            properties:
+              id: {type: string, format: uuid}
+              author: {type: string}
+              kind: {enum: [human, agent]}
+              section: {type: string}
+              quote: {type: string}
+              text: {type: string}
+    PublishingEvidencePlacement:
+      type: object
+      additionalProperties: false
+      required: [revision, label]
+      properties:
+        revision: {type: string, format: uuid}
+        sourceRevision: {type: string, format: uuid}
+        label: {type: string, minLength: 1, maxLength: 160}
+        alt: {type: string, maxLength: 400}
+        caption: {type: string, maxLength: 400}
+    PublishingEvidenceCapture:
+      type: object
+      additionalProperties: false
+      required: [type]
+      properties:
+        type: {enum: [source, passage, file]}
+        title: {type: string, maxLength: 160}
+        attribution: {type: string, maxLength: 400}
+        sourceKind: {enum: [website, upload, book]}
+        original: {type: string, maxLength: 2000}
+        file: {type: string, format: uuid}
+        edition: {type: string, format: uuid}
+        source: {type: string, format: uuid}
+        location: {type: string, maxLength: 160}
+        link: {type: string, maxLength: 2000}
+        excerpt: {type: string, maxLength: 262144}
+        publicExcerpt: {type: boolean}
+        filename: {type: string, maxLength: 160}
+        mime: {type: string, maxLength: 100}
+        base64: {type: string, maxLength: 2796204}
+        description: {type: string, maxLength: 400}
+        share: {type: boolean}
+        folder: {type: string, format: uuid}
+    PublishingEvidenceRecord:
+      type: object
+      required: [id, revision, type, title]
+      properties:
+        id: {type: string, format: uuid}
+        revision: {type: string, format: uuid}
+        type: {enum: [file, source, passage, folder]}
+        title: {type: string}
+        sourceRevision: {type: string, format: uuid}
+        sourceTitle: {type: string}
+        source: {type: string, format: uuid}
+        filename: {type: string}
+        mime: {type: string}
+        description: {type: string}
+        location: {type: string}
+        excerpt: {type: string}
+    PublishingEvidenceLibrary:
+      type: object
+      required: [items, folders, more]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/PublishingEvidenceRecord'}}
+        folders: {type: array, items: {$ref: '#/components/schemas/PublishingEvidenceRecord'}}
+        more: {type: boolean}
+    PublishingDraftOutline:
+      type: object
+      additionalProperties: false
+      required: [title, chapters]
+      properties:
+        title: {type: string, minLength: 1, maxLength: 160}
+        chapters:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, title, sections]
+            properties:
+              id: {type: string, format: uuid}
+              title: {type: string, minLength: 1, maxLength: 160}
+              sections:
+                type: array
+                maxItems: 500
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [id, title, notes, markdown]
+                  properties:
+                    id: {type: string, format: uuid}
+                    title: {type: string, minLength: 1, maxLength: 160}
+                    notes: {type: string, maxLength: 262144}
+                    markdown: {type: string, maxLength: 2000000}
+    PublishingDraftRevision:
+      type: object
+      additionalProperties: false
+      required: [revision]
+      properties:
+        revision: {type: integer, minimum: 1}
+    PublishingDraftWrite:
+      type: object
+      additionalProperties: false
+      required: [revision, outline]
+      properties:
+        revision: {type: integer, minimum: 1}
+        outline: {$ref: '#/components/schemas/PublishingDraftOutline'}
+    PublishingBookDraft:
+      type: object
+      required: [draft, group, book, base, baseNumber, revision, outline, saved]
+      additionalProperties: false
+      properties:
+        draft: {type: string, format: uuid}
+        group: {type: string, format: uuid}
+        book: {type: [string, 'null'], format: uuid}
+        base: {type: [string, 'null'], format: uuid}
+        baseNumber: {type: [integer, 'null']}
+        revision: {type: integer, minimum: 1}
+        outline: {$ref: '#/components/schemas/PublishingDraftOutline'}
+        saved:
+          anyOf: [{type: 'null'}, {$ref: '#/components/schemas/PublishingDraftEdition'}]
+    PublishingDraftList:
+      type: object
+      required: [items]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [draft, group, title, revision, expiresAt]
+            properties:
+              draft: {type: string, format: uuid}
+              group: {type: string, format: uuid}
+              title: {type: string}
+              revision: {type: integer}
+              expiresAt: {type: string, format: date-time}
+    PublishingDraftPreview:
+      type: object
+      additionalProperties: false
+      required: [draft, revision, title, markdown]
+      properties:
+        draft: {type: string, format: uuid}
+        revision: {type: integer}
+        title: {type: string}
+        markdown: {type: string}
+    PublishingDraftEdition:
+      type: object
+      additionalProperties: false
+      required: [book, edition, number, path]
+      properties:
+        book: {type: string, format: uuid}
+        edition: {type: string, format: uuid}
+        number: {type: integer, minimum: 1}
+        path: {type: string}
+    PublishingReferenceInput:
+      type: object
+      additionalProperties: false
+      required: [edition]
+      properties:
+        edition: {type: string, format: uuid}
+        section: {type: string, minLength: 1, maxLength: 2000000}
+        slug: {type: string, pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$', maxLength: 100}
+        release: {type: string, format: uuid}
+        group: {type: string, format: uuid}
+        grant: {type: string, pattern: '^grant_[a-f0-9-]{36}$'}
+      oneOf:
+        - required: [slug, release]
+          not: {anyOf: [{required: [group]}, {required: [grant]}]}
+        - required: [group, grant]
+          not: {anyOf: [{required: [slug]}, {required: [release]}]}
+    PublishingSavedReference:
+      type: object
+      additionalProperties: false
+      required: [reference, edition, url]
+      properties:
+        reference: {type: string, format: uuid}
+        edition: {type: string, format: uuid}
+        section: {type: string}
+        url: {type: string, format: uri}
+    PublishingScopeInput:
+      type: object
+      additionalProperties: false
+      required: [capability, target, purpose]
+      properties:
+        capability: {const: knowledge:read}
+        target: {type: string, format: uuid}
+        purpose: {type: string, minLength: 1, maxLength: 240}
+        maxUses: {const: 1}
+    PublishingScopeRequest:
+      type: object
+      additionalProperties: false
+      required: [requestId, status, continuation]
+      properties:
+        requestId: {type: string, format: uuid}
+        status: {enum: [awaiting_sponsor, approved, denied, expired, revoked, exhausted]}
+        continuation: {type: string}
+        grant: {$ref: '#/components/schemas/PublishingEffectiveGrant'}
+    PublishingEffectiveGrant:
+      type: object
+      additionalProperties: false
+      required: [grantId, capability, target, expiresAt, remainingUses]
+      properties:
+        grantId: {type: string}
+        capability: {const: knowledge:read}
+        target: {type: string, format: uuid}
+        expiresAt: {type: string, format: date-time}
+        remainingUses: {enum: [null, 0, 1]}
+    PublishingAgentGrants:
+      type: object
+      additionalProperties: false
+      required: [agent, group, grants]
+      properties:
+        agent: {type: string}
+        group: {type: string, format: uuid}
+        grants:
+          type: array
+          items: {$ref: '#/components/schemas/PublishingEffectiveGrant'}
+    PublishingAgentEdition:
+      type: object
+      additionalProperties: false
+      required: [id, book_id, number, title, markdown, related]
+      properties:
+        id: {type: string, format: uuid}
+        book_id: {type: string, format: uuid}
+        number: {type: integer}
+        title: {type: string}
+        markdown: {type: string}
+        related: {type: [string, "null"], format: uuid}
+    PublishingDiscoveryPage:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+        - nextCursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublishingDiscoveryHit"
+        nextCursor:
+          type:
+            - string
+            - "null"
+    PublishingDiscoveryHit:
+      type: object
+      additionalProperties: false
+      required:
+        - kind
+        - title
+        - url
+        - status
+      properties:
+        kind:
+          enum:
+            - collection
+            - edition
+        title: &a1
+          type: string
+        url: *a1
+        collection: *a1
+        slug:
+          type: string
+          maxLength: 100
+          pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$'
+        group: *a1
+        bookId: &a2
+          type: string
+          format: uuid
+        groupId: *a2
+        edition: *a2
+        number:
+          type: integer
+        status:
+          enum:
+            - published
+            - latest
+            - earlier
+            - granted
+        section: &a3
+          type: string
+          pattern: ^[a-z0-9-]+$
+          maxLength: 120
+        sectionTitle: *a1
+        excerpt: *a1
+        release: *a2
+        grantId: *a1
+    PublishingReleaseVersion:
+      type: object
+      additionalProperties: false
+      required:
+        - release
+        - title
+        - publishedAt
+        - url
+        - current
+      properties:
+        release: *a2
+        title: *a1
+        publishedAt:
+          type: string
+          format: date-time
+        url: *a1
+        current:
+          type: boolean
+    PublishingReleaseResolution:
+      type: object
+      additionalProperties: false
+      required:
+        - release
+        - versions
+        - editions
+      properties:
+        release:
+          $ref: "#/components/schemas/PublishingReleaseVersion"
+        versions:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublishingReleaseVersion"
+        editions:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              - edition
+              - bookId
+              - title
+              - number
+              - url
+              - sections
+            properties:
+              edition: *a2
+              bookId: *a2
+              title: *a1
+              number:
+                type: integer
+              url: *a1
+              sections:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: false
+                  required:
+                    - section
+                    - title
+                    - url
+                  properties:
+                    section: *a3
+                    title: *a1
+                    url: *a1
+    PublishingReleasePassage:
+      type: object
+      additionalProperties: false
+      required:
+        - release
+        - collection
+        - publishedAt
+        - edition
+        - bookTitle
+        - number
+        - section
+        - sectionTitle
+        - text
+        - url
+        - citation
+      properties:
+        release: *a2
+        collection: *a1
+        publishedAt:
+          type: string
+          format: date-time
+        edition: *a2
+        bookTitle: *a1
+        number:
+          type: integer
+        section: *a3
+        sectionTitle: *a1
+        text: *a1
+        url: *a1
+        citation: *a1
     PublishedRelease:
       type: object
       required: [id, title, manifest, markdown]
@@ -248,6 +2421,7 @@ components:
         id: {type: string, format: uuid}
         title: {type: string}
         markdown: {type: string}
+        corrections: {$ref: '#/components/schemas/PublicCollectionCorrections'}
         manifest:
           type: array
           items:

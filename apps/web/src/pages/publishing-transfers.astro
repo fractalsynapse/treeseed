@@ -1,8 +1,14 @@
 ---
 import PublishingView from "./PublishingView.astro";
+import PageTabs from '../../../../packages/ui/src/workspace/PageTabs.astro';
 import { loadPublishingView } from "./publishing-view.ts";
-const view = await loadPublishingView(Astro.locals, Astro.request.method === 'POST' ? 'submitPublishingTransfer' : 'publishingTransfers', Astro.request, Astro.params, Astro.response);
+const view = await loadPublishingView<{ canBackup?: boolean }>(Astro.locals, Astro.request.method === 'POST' ? 'submitPublishingTransfer' : 'publishingTransfers', Astro.request, Astro.params, Astro.response);
 if (view instanceof Response) return view;
 Astro.response.status = view.status;
+const backup = Astro.url.searchParams.has('backup') || Astro.url.searchParams.get('tab') === 'backup';
+const tabs = [{ label: 'Import and export', href: '/work/transfers?tab=files', current: !backup },
+  { label: 'Backup and restore', href: '/work/transfers?tab=backup', current: backup }];
 ---
-<PublishingView title={view.title} body={view.body} signedIn={view.signedIn} />
+<PublishingView title={view.title} body={view.body} signedIn={view.signedIn}>
+  {view.canBackup && <PageTabs slot="tabs" label="Transfers" {tabs} />}
+</PublishingView>

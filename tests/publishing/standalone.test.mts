@@ -5,7 +5,7 @@ import { chromium, type Page } from 'playwright';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { publishingClient } from '../../apps/api/src/client.ts';
 import { captureMockup } from './mockup-capture.mts';
-import { realmFixture } from './state-fixture.mts';
+import { realmFixture, withdrawFixtureRelease } from './state-fixture.mts';
 
 const origin = process.env.TREESEED_ACCEPTANCE_ORIGIN;
 const mailOrigin = process.env.TREESEED_ACCEPTANCE_MAIL_ORIGIN;
@@ -162,8 +162,10 @@ test('a group publishes exact linked editions and withdraws their public release
     await submit(admin, groupUrl + '/members', { email: 'reader@treeseed.local', role: 'reader' });
     assert.equal((await reader.request.get(groupUrl)).status(), 200);
     await admin.goto(groupUrl);
-    await admin.getByText('reader@treeseed.local · reader', { exact: true }).waitFor();
     await captureMockup(admin, 'working-group-empty');
+    await admin.getByRole('link', { name: 'People', exact: true }).click();
+    await admin.getByText('reader@treeseed.local · reader', { exact: true }).waitFor();
+    await captureMockup(admin, 'working-group-people');
     await submit(reader, '/work/books', { group, title: 'Denied', markdown: '# Denied' }, 403);
 
     const book = await submit(admin, '/work/books', { group, title: 'Handbook', markdown: '# Welcome\n\nOriginal wording' });
@@ -182,7 +184,8 @@ test('a group publishes exact linked editions and withdraws their public release
     }
     await admin.goto('/work/search?q=Original+wording&group=' + group);
     const searchResult = admin.getByRole('link', { name: 'Handbook', exact: true });
-    assert.equal(await searchResult.getAttribute('href'), book + '?edition=' + original);
+    const exactMatch = book + '?edition=' + original + '#edition-' + original + '-welcome';
+    assert.equal(await searchResult.getAttribute('href'), exactMatch);
     await captureMockup(admin, 'workspace-search');
     const secondBook = await submit(admin, '/work/books', { group, title: 'Checklist', markdown: '# Checklist\n\nReview the handbook.', related: original });
     await admin.goto(secondBook!);
@@ -190,7 +193,7 @@ test('a group publishes exact linked editions and withdraws their public release
     const collection = await submit(admin, '/work/collections', { group, title: 'Operations handbook', slug: 'operations' });
     if (process.env.TREESEED_MOCKUP_DIRECTORY) {
       await admin.goto(collection!);
-      await admin.getByRole('heading', { name: 'Order editions for this release' }).waitFor();
+      await admin.getByRole('heading', { name: 'Books in this release' }).waitFor();
       await captureMockup(admin, 'collection-order');
       await reader.goto(collection!);
       await reader.getByRole('heading', { name: 'Release history' }).waitFor();
@@ -214,7 +217,7 @@ test('a group publishes exact linked editions and withdraws their public release
     await submit(admin, groupUrl + '/members', { email: 'reader@treeseed.local', role: 'publisher' });
     if (process.env.TREESEED_MOCKUP_DIRECTORY) {
       await reader.goto(collection!);
-      await reader.getByRole('heading', { name: 'Order editions for this release' }).waitFor();
+      await reader.getByRole('heading', { name: 'Books in this release' }).waitFor();
     }
     await submit(reader, collection + '/publish', { review }, 404);
     await submit(admin, '/work/books', { group, title: 'Handbook', markdown: '# Welcome\n\nUpdated wording', book: book!.split('/').at(-1)!, base: original });
@@ -227,18 +230,34 @@ test('a group publishes exact linked editions and withdraws their public release
     await captureMockup(admin, 'edition-comparison');
     if (process.env.TREESEED_MOCKUP_DIRECTORY) {
       await admin.goto(collection!);
-      const positions = admin.getByRole('spinbutton');
-      for (const [position, edition] of [checklist, original].entries()) {
-        await positions.and(admin.locator(`[name="position-${edition}"]`)).fill(String(position + 1));
+      for (const name of ['Checklist', 'Handbook']) {
+        await admin.getByRole('button', { name: 'Add a book' }).click();
+        await admin.getByRole('button', { name: 'Add ' + name + ' · Edition 1', exact: true }).click();
       }
+      await admin.getByRole('button', { name: 'Save proposal' }).click();
+      await admin.getByText('Private proposal saved.').waitFor();
       await admin.getByRole('button', { name: 'Preview release' }).click();
       await admin.getByRole('heading', { name: 'Preview · Operations handbook' }).waitFor();
       await captureMockup(admin, 'release-review');
     }
+    const rule = await reader.request.post('/work/account/notification-rules', {
+      headers: { Origin: origin! }, data: { event: 'book-updated', frequency: 'real-time', bookIds: [book!.split('/').at(-1)!] },
+    });
+    assert.equal(rule.status(), 200, await rule.text());
     const exact = await submit(admin, collection + '/publish', { review });
     assert.equal(await submit(admin, collection + '/publish', { review }), exact);
     assert.ok(exact);
     const releaseId = exact.split('/').at(-1)!;
+    if (mailOrigin) {
+      const { expect } = await import('@playwright/test');
+      await expect.poll(async () => {
+        const { messages } = await (await fetch(new URL('/api/v1/messages', mailOrigin))).json() as {
+          messages: { Subject: string; To: { Address: string }[] }[];
+        };
+        return messages.filter(message => message.Subject === 'New TreeSeed book editions' &&
+          message.To.some(recipient => recipient.Address === 'reader@treeseed.local')).length;
+      }, { timeout: 15_000 }).toBe(1);
+    }
     const publicApi = publishingClient(new URL(origin!));
     assert.deepEqual(await publicApi.collections(), [{ slug: 'operations', title: 'Operations handbook' }]);
     const published = await publicApi.release('operations', releaseId);
@@ -280,11 +299,11 @@ test('a group publishes exact linked editions and withdraws their public release
     assert.match(await (await visitor.request.get(exact + '/download')).text(), /Original wording/);
     assert.doesNotMatch(await (await visitor.request.get(exact + '/download')).text(), /Updated wording/);
     if (process.env.TREESEED_MOCKUP_DIRECTORY) {
-      await admin.goto(collection!);
+      await admin.goto(collection! + '?tab=history');
       await admin.getByRole('heading', { name: 'Release history' }).waitFor();
       await captureMockup(admin, 'collection-history');
     }
-    await submit(admin, collection + '/withdraw', { release: exact.split('/').at(-1)! });
+    await withdrawFixtureRelease(admin, collection!, exact.split('/').at(-1)!);
     assert.equal((await visitor.request.get(exact)).status(), 404);
     assert.equal((await visitor.request.get('/read/operations')).status(), 404);
     assert.equal((await visitor.request.get(exact + '/download')).status(), 404);
@@ -294,8 +313,8 @@ test('a group publishes exact linked editions and withdraws their public release
       const unavailable = await visitor.goto(exact);
       assert.equal(unavailable?.status(), 404);
       await captureMockup(visitor, 'collection-unavailable');
-      await admin.goto(collection!);
-      await admin.getByText(`Withdrawn · ${releaseId}`, { exact: true }).waitFor();
+      await admin.goto(collection! + '?tab=history');
+      await admin.getByText('Release 1 · Withdrawn', { exact: true }).waitFor();
       await captureMockup(admin, 'collection-withdrawn');
     }
   } finally {

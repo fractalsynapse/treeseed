@@ -9,10 +9,10 @@ export function transferRecord(kind: string, id: string, data: Json, display: { 
   return { key: xmlKey(kind, id), kind, id, fields: [{ name: 'data', value: data }], ...display };
 }
 
-export function transferXml(profile: XmlProfile, id: string, asOf: string, source: string, records: XmlRecord[]) {
+export function transferXml(profile: XmlProfile, id: string, asOf: string, source: string, records: XmlRecord[], documentLimit = knowledgeFileLimits.document) {
   const xml = [...knowledgeXml(publishingXmlFormat, { id, profile, asOf }, source, records)].join('');
   const bytes = Buffer.byteLength(xml);
-  if (bytes > (profile === 'historical_knowledge' ? knowledgeFileLimits.archive : knowledgeFileLimits.document)) {
+  if (bytes > (profile === 'historical_knowledge' ? knowledgeFileLimits.archive : documentLimit)) {
     throw new KnowledgeFileError(413, 'The export exceeds the file size limit for this format.');
   }
   return { xml, bytes, sha256: createHash('sha256').update(xml).digest('hex') };

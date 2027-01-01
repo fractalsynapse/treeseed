@@ -1,0 +1,55 @@
+.book-draft-editor { min-width: 0; }
+.book-draft-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.book-draft-header > div:first-child { min-width: 0; flex: 1; }
+.book-draft-header h1 { margin: 0; overflow-wrap: anywhere; }
+.book-draft-editor .draft-book-title { width: 100%; max-width: 43rem; font: inherit; font-size: clamp(24px, 3.4vw, 43px); font-weight: 680; }
+.draft-badges, .draft-icon-row, .draft-action-row, .draft-preview-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.draft-icon-row { flex-wrap: nowrap; }
+.draft-badges { margin-block: 8px 12px; }
+.draft-badges span { border-radius: 99px; background: var(--surface); padding: 2px 10px; font-size: 13px; font-weight: 650; }
+.draft-badges .draft-badge { background: var(--highlight, #f2ead5); }
+.draft-mode-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-block: 12px 8px; }
+.draft-mode-heading h2 { margin: 0; }
+.draft-edit-fields { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
+.draft-layout { display: grid; grid-template-columns: minmax(250px, .85fr) minmax(0, 1.15fr); gap: 16px; align-items: start; }
+.draft-layout h3 { margin-top: 0; }
+.draft-layout .panel { min-width: 0; }
+.draft-order-tools { justify-content: end; margin-block-end: 12px; }
+.draft-chapters, .draft-sections, .draft-writing-sections { list-style: none; padding: 0; margin: 0; }
+.draft-sections { padding-inline-start: 26px; }
+.draft-order-row { display: flex; align-items: center; gap: 2px; border-block-start: 1px solid var(--divider); padding: 3px 0; scroll-margin-top: 12px; }
+.draft-order-row.selected, .draft-item[aria-current] { background: var(--selection, #e0eee4); }
+.draft-order-row[data-dragging] { opacity: .55; }
+.book-draft-editor .shell-icon { border-color: transparent; background-color: transparent; flex: none; }
+.book-draft-editor .draft-handle { cursor: grab; touch-action: none; }
+.book-draft-editor .draft-order-row .shell-icon { width: 34px; min-width: 30px; padding-inline: 2px; }
+.book-draft-editor .draft-item { flex: 1; min-width: 0; text-align: start; white-space: normal; word-break: break-word;
+  padding: 8px; min-height: 36px; color: inherit; background: transparent; border: none; border-radius: 4px; }
+.book-draft-editor .draft-item:is(:hover, [aria-current]) { background: var(--selection, #e0eee4); }
+.draft-plan label, .draft-write-contents label { display: grid; gap: 6px; margin-block: 12px; }
+.draft-note-preview { padding: 12px; background: var(--canvas); border-radius: 6px; overflow-wrap: anywhere; }
+.draft-note-preview p { margin-block: 4px; }
+.draft-writing-sections button:hover { text-decoration: underline; }
+.book-draft-editor .draft-action-row, .draft-preview-actions { margin-block: 12px; gap: 10px; }
+.draft-preview-actions > .panel { flex: 1 0 100%; }
+.draft-writing > .secondary { margin-block: 0 6px; }
+.draft-plan .mdxeditor, .draft-writing .mdxeditor { border: 1px solid var(--divider); border-radius: 7px; }
+.draft-plan .mdxeditor-toolbar, .draft-writing .mdxeditor-toolbar { flex-wrap: wrap; position: static; }
+.draft-plan [contenteditable="true"], .draft-writing [contenteditable="true"] { min-height: 100px; overflow-wrap: anywhere; }
+.draft-writing .mdxeditor-contenteditable-wrapper > [contenteditable="true"] { min-height: 230px; }
+.draft-writing .cm-editor, .draft-plan .cm-editor { max-width: 100%; }
+.draft-writing textarea, .draft-plan textarea { width: 100%; }
+.draft-remove { color: var(--danger, #922937); }
+.draft-agent-panel { margin-block: 18px; }
+.book-revise-action { margin-block-end: 12px; }
+.book-draft-editor:fullscreen, .book-draft-editor.draft-focus-overlay { padding: clamp(16px, 4vw, 48px); background: var(--canvas); overflow: auto; }
+.book-draft-editor.draft-focus-overlay { position: fixed; inset: 0; z-index: 40; }
+@media (max-width: 820px) {
+  .draft-layout { grid-template-columns: minmax(0, 1fr); }
+  .draft-writing-sections { display: flex; flex-wrap: wrap; gap: 4px; }
+}
+.release-content code .token:is(.keyword, .tag, .operator) { color: #785395; }
+.release-content code .token:is(.string, .attr-value) { color: #176644; }
+.release-content code .token:is(.number, .boolean, .constant) { color: #a34c1d; }
+.release-content code .token:is(.property, .function, .class-name) { color: #245f91; }
+.release-content code .token.comment { color: #53635b; }

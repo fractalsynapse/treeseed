@@ -5,6 +5,7 @@ import type { Pool, PoolClient } from 'pg';
 import type { Actor } from '../../access/src/publishing-identity.ts';
 import { PublishingError, recordId, titleText } from '../../runtime/src/record-input.ts';
 import { assignGroupRole, persistedWorkspaceDirectory, saveWorkspaceGroup } from './directory.ts';
+import { privateTestCopy } from './installation-test-copy.ts';
 import { inTransaction } from '../../runtime/src/postgres.ts';
 
 type Database = Pick<PoolClient, 'query'>;
@@ -15,6 +16,7 @@ const ranks = { reader: 1, editor: 2, publisher: 3 };
 
 async function requireGroupRole(db: Database, actor: Actor, group: string, role: GroupRole) {
   recordId(group);
+  if (!actor.administrator && await privateTestCopy(db)) throw new PublishingError(404, 'Record unavailable.');
   const { rows: [membership] } = await db.query<{ role: GroupRole | null }>(
     'SELECT m.role FROM tree_groups g LEFT JOIN tree_members m ON m.group_id = g.id AND m.user_id = $2 WHERE g.id = $1 AND g.workspace_id = $3',
   [group, actor.id, standaloneWorkspaceId]);
@@ -24,6 +26,7 @@ async function requireGroupRole(db: Database, actor: Actor, group: string, role:
 
 export function workingGroups(pool: Pool) {
   async function groups(actor: Actor) {
+    if (!actor.administrator && await privateTestCopy(pool)) return [];
     const { rows } = await pool.query<{ id: string; name: string; role: GroupRole }>(
       "SELECT g.id, g.name, CASE WHEN $2 THEN 'publisher' ELSE m.role END AS role FROM tree_groups g LEFT JOIN tree_members m ON m.group_id = g.id AND m.user_id = $1 WHERE g.workspace_id = $3 AND ($2 OR m.role IS NOT NULL) ORDER BY g.name",
       [actor.id, actor.administrator, standaloneWorkspaceId]);

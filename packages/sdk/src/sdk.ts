@@ -41,6 +41,7 @@ export type PluginManifest = {
   operations?: string[];
   commands?: string[];
   migrations?: string[];
+  appendedMigrations?: string[];
   prepare?: boolean;
   prepareRequires?: string[];
   inputs?: string[];
@@ -61,7 +62,7 @@ type Bindings<T> = {
 };
 
 type PluginResources = Pick<PluginManifest,
-  'provides' | 'defaultProvider' | 'defaultComponentProvider' | 'configSchema' | 'routes' | 'webComponents' | 'migrations' | 'prepareRequires' | 'inputs' | 'catalogs' | 'catalogFragments' | 'catalogScoped' | 'native' | 'commandRequires'>;
+  'provides' | 'defaultProvider' | 'defaultComponentProvider' | 'configSchema' | 'routes' | 'webComponents' | 'migrations' | 'appendedMigrations' | 'prepareRequires' | 'inputs' | 'catalogs' | 'catalogFragments' | 'catalogScoped' | 'native' | 'commandRequires'>;
 
 export type Plugin = PluginResources & {
   sdk: typeof sdkVersion;

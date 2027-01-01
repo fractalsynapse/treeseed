@@ -10,6 +10,7 @@ interface Props {
   earlier?: boolean;
   countLabels?: Record<string, string>;
   showZeroCounts?: boolean;
+  technicalDetails?: boolean;
   downloadPrefix?: string;
   access: string;
   xmlUrl?: string;
@@ -17,7 +18,7 @@ interface Props {
   historyPath?: string;
   returnPath?: string;
 }
-const { snapshot, scope, publicCurrent, currentEdition, earlier, access, xmlUrl, countLabels = { book: 'Books', edition: 'Editions', relationship: 'Relationships', collection: 'Collections' }, showZeroCounts, downloadPrefix = 'treeseed', changePath, historyPath, returnPath } = Astro.props;
+const { snapshot, scope, publicCurrent, currentEdition, earlier, access, xmlUrl, countLabels = { book: 'Books', edition: 'Editions', relationship: 'Relationships', collection: 'Collections' }, showZeroCounts, technicalDetails = true, downloadPrefix = 'treeseed', changePath, historyPath, returnPath } = Astro.props;
 const currentExact = currentEdition && !xmlUrl;
 const download = new URL(snapshot.exactXmlUrl);
 download.searchParams.set('attachment', 'true');
@@ -76,7 +77,7 @@ const totals = Object.entries(countLabels).flatMap(([kind, label]) => {
     <h2>Snapshot</h2>
     <dl class="xml-facts">
       <div><dt>Scope</dt><dd>{scope}</dd></div>
-      <div><dt>Snapshot</dt><dd>{snapshot.snapshotId}</dd></div>
+      {technicalDetails && <div><dt>Snapshot</dt><dd>{snapshot.snapshotId}</dd></div>}
       <div><dt>As of</dt><dd><time datetime={snapshot.asOf}>{dateLabel} at {timeLabel} ET</time></dd></div>
       <div><dt>Format</dt><dd>XML</dd></div>
     </dl>
@@ -86,7 +87,7 @@ const totals = Object.entries(countLabels).flatMap(([kind, label]) => {
         {totals.map(({ label, count }) => <div><dt>{label}</dt><dd>{count}</dd></div>)}
       </dl> : <p>No records in this scope.</p>}
     </div>
-    <details class="xml-checksum"><summary>SHA-256 checksum</summary><code>{snapshot.sha256}</code></details>
+    {technicalDetails && <details class="xml-checksum"><summary>SHA-256 checksum</summary><code>{snapshot.sha256}</code></details>}
     {(changePath || historyPath || (returnPath && !currentExact)) && <nav class="xml-actions" aria-label="Export options">
       {changePath && <a href={changePath}>Change scope</a>}
       {historyPath && <a href={historyPath}>Export history</a>}
